@@ -22,11 +22,14 @@ fi
 while IFS= read -r file; do
     case $file in
         '') ;;
-        ios/* | Package.swift | Peregrine.podspec) ios=true ;;
+        # No platform job uses these. Releases verify every platform anyway.
+        *.md | LICENSE | */LICENSE | .gitignore | Peregrine.podspec) ;;
+        .github/workflows/release.yml) ;;
+        scripts/changed-platforms.sh | scripts/check-live.sh | scripts/set-version.sh) ;;
+        ios/* | Package.swift | .swiftpm/* | scripts/ios-simulator.sh) ios=true ;;
         web/*) web=true ;;
         android/*) android=true ;;
-        *.md | LICENSE) ;;
-        # Shared files, such as workflows and scripts, and anything unrecognized.
+        # ci.yml, which defines every platform job, and anything unrecognized.
         *) ios=true web=true android=true ;;
     esac
 done <<<"$files"
