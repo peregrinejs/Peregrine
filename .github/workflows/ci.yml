@@ -133,9 +133,16 @@ jobs:
     steps:
       - name: Require every job to have succeeded or been skipped
         run: |
-          echo "changes: $CHANGES, others: $RESULTS"
-          [ "$CHANGES" = success ] && [ "$FAILED" = false ]
+          echo "changes: $CHANGES, all: $RESULTS"
+          [ "$CHANGES" = success ]
+          # List what is allowed, not what is not: a job that never gets a
+          # runner has the result "abandoned", not "failure" or "cancelled".
+          for result in $RESULTS; do
+            case $result in
+              success | skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
         env:
           CHANGES: ${{ needs.changes.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
