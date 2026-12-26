@@ -16,11 +16,13 @@ let package = Package(
     targets: [
         .target(
             name: "Peregrine",
-            dependencies: []
+            dependencies: [],
+            path: "ios/Sources/Peregrine"
         ),
         .testTarget(
             name: "PeregrineTests",
-            dependencies: ["Peregrine"]
+            dependencies: ["Peregrine"],
+            path: "ios/Tests/PeregrineTests"
         ),
     ]
 )
