@@ -23,12 +23,11 @@ root:
 
 ```sh
 xcodebuild build -scheme Peregrine -destination 'generic/platform=iOS Simulator'
-xcodebuild test -scheme Peregrine -destination 'platform=iOS Simulator,name=<simulator>'
+xcodebuild test -scheme Peregrine -destination "id=$(scripts/ios-simulator.sh)"
 (cd ios && swiftlint --strict .)
 ```
 
-The test command currently fails: `ios/Tests` holds only a template test, which
-does not compile.
+`scripts/ios-simulator.sh` picks an available iPhone simulator.
 
 `swift build` and `swift test` do not work on a Mac, because the library uses
 UIKit.

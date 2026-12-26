@@ -61,11 +61,16 @@ jobs:
           echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
       - run: swiftlint --strict .
         working-directory: ios
-      # Only the library is built: the PeregrineTests target does not compile.
       - run: |
           xcodebuild build \
             -scheme Peregrine \
             -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+      - run: |
+          simulator=$(scripts/ios-simulator.sh)
+          xcodebuild test \
+            -scheme Peregrine \
+            -destination "id=$simulator" \
             CODE_SIGNING_ALLOWED=NO
 
   web:
