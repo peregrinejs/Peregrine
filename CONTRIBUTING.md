@@ -94,10 +94,12 @@ changed.
    git push origin X.Y.Z
    ```
 
-5. Publish a GitHub Release for the tag. This starts the release workflow, which
-   checks that the tag matches the versions in the files, verifies all three
-   platforms, then publishes web to npm and Android to Maven Central in separate
-   jobs.
+   This starts the release workflow, which checks that the tag matches the
+   versions in the files, verifies all three platforms, then publishes web to npm
+   and Android to Maven Central in separate jobs.
+
+5. Optionally, create a GitHub Release for the tag to hold release notes. It does
+   not publish anything.
 
 iOS has no publish job: SwiftPM reads the tag directly, so the iOS release is
 available as soon as the tag is pushed.
