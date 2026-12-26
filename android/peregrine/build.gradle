@@ -6,7 +6,6 @@ plugins {
     id 'signing'
 }
 
-def VERSION = System.getenv("GITHUB_REF_NAME")
 def SIGNING_KEY_ID = System.getenv("SIGNING_KEY_ID")
 def SIGNING_KEY = System.getenv("SIGNING_KEY")
 def SIGNING_PASSWORD = System.getenv("SIGNING_PASSWORD")
@@ -65,7 +64,7 @@ afterEvaluate {
             release(MavenPublication) {
                 group "com.peregrinejs"
                 artifactId 'peregrine'
-                version VERSION
+                version rootProject.version
 
                 afterEvaluate {
                     from components.release
@@ -78,8 +77,8 @@ afterEvaluate {
 
                     licenses {
                         license {
-                            name = "GNU General Public License version 3"
-                            url = "https://opensource.org/licenses/gpl-3.0.html"
+                            name = "MIT License"
+                            url = "https://opensource.org/licenses/MIT"
                         }
                     }
 
@@ -92,9 +91,9 @@ afterEvaluate {
                     }
 
                     scm {
-                        connection = "scm:git:https://github.com/peregrinejs/Peregrine-Android.git"
-                        developerConnection = "scm:git:ssh://git@github.com:peregrinejs/Peregrine-Android.git"
-                        url = "https://github.com/peregrinejs/Peregrine-Android"
+                        connection = "scm:git:https://github.com/peregrinejs/peregrine.git"
+                        developerConnection = "scm:git:ssh://git@github.com/peregrinejs/peregrine.git"
+                        url = "https://github.com/peregrinejs/peregrine"
                     }
                 }
             }
