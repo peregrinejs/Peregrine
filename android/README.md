@@ -1,3 +1,86 @@
 # Peregrine for Android
 
-TODO
+Peregrine for Android is a native container for hybrid apps. It runs a web app in a `WebView` and lets it call native functions and observe native events.
+
+## Installation
+
+Peregrine is available on [Maven Central](https://central.sonatype.com/artifact/com.peregrinejs/peregrine) and requires `minSdk` 24 or higher.
+
+```groovy
+dependencies {
+    implementation 'com.peregrinejs:peregrine:<version>'
+
+    // Peregrine's API uses types from these libraries
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.7.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.5.1'
+}
+```
+
+## Usage
+
+Configure a `WebFrame` and display it with a `WebFrameFragment`. This example loads the web app in `src/main/assets/www/`:
+
+```kotlin
+import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
+import com.peregrinejs.Event
+import com.peregrinejs.WebFrame
+import com.peregrinejs.WebFrameFragment
+import com.peregrinejs.ext.uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+
+class MainActivity : AppCompatActivity() {
+    private val count = MutableStateFlow(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val configuration = WebFrame.Configuration(
+            baseUrl = assets.uri("www"),
+            functions = mapOf(
+                "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
+                "increment" to { call ->
+                    count.value += 1
+                    call.respond()
+                },
+            ),
+            observables = mapOf(
+                "count$" to count.map { Event(it) },
+            ),
+        )
+
+        // The fragment may have been restored, in which case it needs a new frame
+        val fragment = supportFragmentManager.findFragmentById(android.R.id.content) as? WebFrameFragment
+            ?: WebFrameFragment().also {
+                supportFragmentManager.beginTransaction().add(android.R.id.content, it).commit()
+            }
+
+        fragment.frame = WebFrame(this, configuration)
+    }
+}
+```
+
+- **`baseUrl`**: use `assets.uri(...)` to load the app from the device's assets, or a remote URL to load it from a server. Remote URLs require the `INTERNET` permission.
+- **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.
+- **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`).
+- **`pathHandlers`**: optional `WebViewAssetLoader.PathHandler`s, served to the web view under `https://peregrine/__user__/`.
+
+Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
+
+## Development
+
+Run these from the `android/` directory with `ANDROID_HOME` set:
+
+```sh
+./gradlew check
+./gradlew build
+```
+
+The version comes from the `GITHUB_REF_NAME` environment variable, which is the release tag (such as `1.2.3`) in CI. Otherwise it is `0.0.0-local`, which cannot be published to a remote repository.
+
+## License
+
+[MIT](LICENSE)

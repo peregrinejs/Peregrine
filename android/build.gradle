@@ -6,7 +6,11 @@ plugins {
     id 'io.github.gradle-nexus.publish-plugin' version '1.3.0'
 }
 
-def VERSION = System.getenv("GITHUB_REF_NAME")
+// Releases take their version from the tag (X.Y.Z). Anything else, such as a
+// local build or a CI build of a branch, gets an obvious non-release version.
+def REF_NAME = System.getenv("GITHUB_REF_NAME")
+def IS_RELEASE = REF_NAME ==~ /\d+\.\d+\.\d+/
+def VERSION = IS_RELEASE ? REF_NAME : "0.0.0-local"
 def SONATYPE_USERNAME = System.getenv("SONATYPE_USERNAME")
 def SONATYPE_PASSWORD = System.getenv("SONATYPE_PASSWORD")
 
@@ -16,11 +20,22 @@ version = VERSION
 nexusPublishing {
     repositories {
         sonatype {
-            nexusUrl = uri("https://s01.oss.sonatype.org/service/local/")
-            snapshotRepositoryUrl = uri("https://s01.oss.sonatype.org/content/repositories/snapshots/")
+            // https://central.sonatype.org/publish/publish-portal-ossrh-staging-api/
+            nexusUrl = uri("https://ossrh-staging-api.central.sonatype.com/service/local/")
+            snapshotRepositoryUrl = uri("https://central.sonatype.com/repository/maven-snapshots/")
             username = SONATYPE_USERNAME
             password = SONATYPE_PASSWORD
         }
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def publishes = graph.allTasks.any {
+        it instanceof PublishToMavenRepository || it.name == "initializeSonatypeStagingRepository"
+    }
+
+    if (publishes && !IS_RELEASE) {
+        throw new GradleException("Cannot publish without a release version: GITHUB_REF_NAME must be a tag like 1.2.3, but was '${REF_NAME ?: ""}'")
     }
 }
 
