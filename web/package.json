@@ -25,16 +25,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/peregrinejs/peregrine.git",
+    "url": "git+https://github.com/peregrinejs/Peregrine.git",
     "directory": "web"
   },
   "author": "Daniel Imhoff <dwieeb@gmail.com>",
   "license": "MIT",
   "packageManager": "pnpm@7",
   "bugs": {
-    "url": "https://github.com/peregrinejs/peregrine/issues"
+    "url": "https://github.com/peregrinejs/Peregrine/issues"
   },
-  "homepage": "https://github.com/peregrinejs/peregrine/tree/main/web#readme",
+  "homepage": "https://github.com/peregrinejs/Peregrine/tree/main/web#readme",
   "devDependencies": {
     "@imhoff/eslint-config": "2.0.0",
     "@imhoff/prettier-config": "^1.2.0",

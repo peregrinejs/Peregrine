@@ -9,6 +9,6 @@ Pod::Spec.new do |spec|
   spec.social_media_url = "https://twitter.com/Peregrine_JS"
   spec.platform         = :ios, "14.0"
   spec.swift_versions   = "5"
-  spec.source           = { :git => "https://github.com/peregrinejs/peregrine.git", :tag => "#{spec.version}" }
+  spec.source           = { :git => "https://github.com/peregrinejs/Peregrine.git", :tag => "#{spec.version}" }
   spec.source_files     = "ios/Sources/Peregrine/**/*.swift"
 end

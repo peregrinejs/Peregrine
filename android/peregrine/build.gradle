@@ -89,9 +89,9 @@ afterEvaluate {
                     }
 
                     scm {
-                        connection = "scm:git:https://github.com/peregrinejs/peregrine.git"
-                        developerConnection = "scm:git:ssh://git@github.com/peregrinejs/peregrine.git"
-                        url = "https://github.com/peregrinejs/peregrine"
+                        connection = "scm:git:https://github.com/peregrinejs/Peregrine.git"
+                        developerConnection = "scm:git:ssh://git@github.com/peregrinejs/Peregrine.git"
+                        url = "https://github.com/peregrinejs/Peregrine"
                     }
                 }
             }
