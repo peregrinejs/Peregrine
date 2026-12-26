@@ -1,0 +1,26 @@
+# Changelog
+
+All three Peregrine packages (iOS, Android, and web) share this changelog. Each
+entry should say which platforms changed. A release may contain no changes for
+some platforms, because all three are always released together.
+
+## Unreleased
+
+- **iOS, Android, web:** The three libraries now live in one repository, with
+  their git histories preserved.
+- **iOS, Android, web:** All packages now share one version number, starting
+  with 0.14.0. Use the same version of the web and native packages in an app.
+- **Android, web:** The version jumps from 0.2.x (0.2.0 on Android, 0.2.1 on
+  web) to 0.14.0 to line up with iOS, which was at 0.13.2. No versions in
+  between were published.
+
+## Earlier releases
+
+Releases before the monorepo are not described here. Their tags are:
+
+- iOS: plain tags up to `0.13.2`
+- Android: `android-*`, up to `android-0.2.0`
+- Web: `web-v*`, up to `web-v0.2.1`
+
+The `android-*` and `web-v*` tags are historical. New releases use one plain
+tag, such as `0.14.0`.
