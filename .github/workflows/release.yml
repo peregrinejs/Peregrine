@@ -2,7 +2,9 @@ name: Release
 
 # Publishes web to npm and Android to Maven Central. SwiftPM needs only the tag.
 #
-# If one publish job fails, rerun that job: both skip versions already live.
+# If one publish job fails, rerun that job: both skip versions already live. A
+# new version takes a while to appear on Maven Central, so read "If a publish job
+# fails" in CONTRIBUTING.md before rerunning that one.
 
 on:
   release:
