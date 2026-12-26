@@ -21,11 +21,8 @@ some platforms, because all three are always released together.
 
 ## Earlier releases
 
-Releases before the monorepo are not described here. Their tags are:
-
-- iOS: plain tags up to `0.13.2`
-- Android: `android-*`, up to `android-0.2.0`
-- Web: `web-v*`, up to `web-v0.2.1`
-
-The `android-*` and `web-v*` tags are historical. New releases use one plain
-tag, such as `0.14.0`.
+Releases before the monorepo are not described here. Tags up to `0.13.2` in this
+repository are iOS releases. Android and web releases up to 0.2.x are tagged in
+their original repositories,
+[Peregrine-Android](https://github.com/peregrinejs/Peregrine-Android) and
+[Peregrine-Web](https://github.com/peregrinejs/Peregrine-Web).

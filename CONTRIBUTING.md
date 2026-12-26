@@ -114,8 +114,8 @@ so it would not see a tag like `ios-0.14.0`. Android also uses the tag as its
 version, exactly as written.
 
 Never move or reuse a tag that has been pushed. SwiftPM users may already have
-resolved it. The `web-v*` and `android-*` tags are from before the monorepo; do
-not add more.
+resolved it. Plain tags up to `0.13.2` are iOS-only releases from before the
+monorepo.
 
 ### If a publish job fails
 
