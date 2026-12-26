@@ -27,7 +27,7 @@ the [changelog](CHANGELOG.md).
 ## Install
 
 Replace `X.Y.Z` with the
-[release](https://github.com/peregrinejs/peregrine/releases) you want. These
+[release](https://github.com/peregrinejs/peregrine/tags) you want. These
 examples pin an exact version to keep the packages in step.
 
 ### iOS
