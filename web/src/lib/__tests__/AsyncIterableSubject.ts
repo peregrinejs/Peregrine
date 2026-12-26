@@ -16,27 +16,20 @@ it('should emit a single value and continue looping', async () => {
   subject.next(1)
 })
 
-it('should throw error when attempting to send new value before consumption', async () => {
+it('should queue values until they are consumed', async () => {
   const subject = new AsyncIterableSubject<number>()
   subject.next(1)
-  expect(() => subject.next(2)).toThrowError(
-    'Cannot feed value--previous value(s) are unconsumed',
-  )
-})
+  subject.next(2)
+  subject.done()
+  subject.next(3)
 
-it('should throw error when iterating more than once', async () => {
-  const subject = new AsyncIterableSubject<number>()
-  const subscribe = async () => {
-    for await (const _ of subject) {
-      // ignore
-    }
+  const values: number[] = []
+
+  for await (const value of subject) {
+    values.push(value)
   }
 
-  subscribe()
-
-  expect(() => subscribe()).rejects.toThrowError(
-    'Cannot iterate more than once',
-  )
+  expect(values).toEqual([1, 2])
 })
 
 it('should iterate and emit correct values', async () => {

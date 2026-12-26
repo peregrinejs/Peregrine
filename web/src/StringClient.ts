@@ -5,6 +5,7 @@ import type Connector from './Connector'
 import type Data from './Data'
 import type RemoteObservableEvent from './RemoteObservableEvent'
 import AsyncIterableSubject from './lib/AsyncIterableSubject'
+import Broadcast from './lib/Broadcast'
 import Deferred from './lib/Deferred'
 import { detectPlatform } from './lib/Platform'
 import assert from './lib/assert'
@@ -35,8 +36,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     RemoteFunction<unknown, unknown>
   > = new Map()
 
-  private readonly _observableCache: Map<string, AsyncIterableSubject<any>[]> =
-    new Map()
+  private readonly _broadcasts: Map<string, Broadcast<any>> = new Map()
 
   private _connector: Deferred<Connector> | null = null
   private _context: Window | null = null
@@ -82,12 +82,14 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     assert(typeof name === 'string', ErrorMessages.BAD_ENDPOINT_NAME)
 
     if (name.endsWith('$')) {
-      const observables = this._observableCache.get(name) ?? []
-      const ob = new AsyncIterableSubject()
+      let broadcast = this._broadcasts.get(name)
 
-      this._observableCache.set(name, [ob, ...observables])
+      if (!broadcast) {
+        broadcast = new Broadcast()
+        this._broadcasts.set(name, broadcast)
+      }
 
-      return ob as unknown as T[N]
+      return broadcast.observe() as T[N]
     } else {
       let fn = this._functionCache.get(name)
 
@@ -132,11 +134,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   private async _subscribeToEvents(): Promise<void> {
     for await (const event of this._events) {
-      const observables = this._observableCache.get(event.observable) ?? []
-
-      for (const ob of observables) {
-        ob.next(event.data)
-      }
+      this._broadcasts.get(event.observable)?.next(event.data)
     }
   }
 
