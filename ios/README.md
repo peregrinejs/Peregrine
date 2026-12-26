@@ -75,14 +75,40 @@ for await (const status of client.status$) {
 - `functions`: functions the web content can call. Each receives a `Call` and
   should finish with `respond` or `fail`.
 - `observables`: Combine publishers of `Event?` values. Names must end in `$`.
-- `pathHandlers`: handlers that serve files at a path, such as
-  `InternalStoragePathHandler(directory:)`. The web content gets their URLs from
-  `client.url(path)`.
+- `pathHandlers`: handlers that serve data at a path. Use
+  `InternalStoragePathHandler(directory:)` for files, or
+  [write your own](#custom-path-handlers).
 - `webViewOptions`: web view settings. `scrollView.bounces` is `false` by
   default.
 
 Read request data from `call.request` as `data`, `text`, or `json(_:)`. Respond
 with nothing, `Data`, a `String`, or any `Encodable` value.
+
+### Custom path handlers
+
+Implement `PathHandler` to serve anything else:
+
+```swift
+struct GreetingPathHandler: PathHandler {
+    func handle(path: String) -> PathHandlerResponse {
+        let data = Data("Hello, \(path)!".utf8)
+
+        return PathHandlerResponse(
+            statusCode: 200,
+            responseHeaders: [
+                "Content-Type": "text/plain; charset=utf-8",
+                "Content-Length": "\(data.count)"
+            ],
+            data: data
+        )
+    }
+}
+```
+
+With `pathHandlers: ["greetings": GreetingPathHandler()]`, the web content can
+fetch `await client.url('greetings/world')`, and `path` is `world`. Peregrine
+does not add `Content-Type` or `Content-Length`, so include both. Handlers are
+called on a background queue.
 
 ## Documentation
 
