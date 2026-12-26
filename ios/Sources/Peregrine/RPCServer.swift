@@ -232,6 +232,8 @@ internal final class RPCServer: Server, ServerProtocol {
         guard let handler = subscriptionHandler else {
             queuedEvents.append((event, key))
 
+            // Invalid UTF-8 must be replaced, not rejected as `String(data:encoding:)` does.
+            // swiftlint:disable:next optional_data_string_conversion
             let decodedValue = String(decoding: value, as: UTF8.self)
 
             log(

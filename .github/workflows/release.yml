@@ -1,0 +1,106 @@
+name: Release
+
+# Publishes web to npm and Android to Maven Central. SwiftPM needs only the tag.
+#
+# If one publish job fails, rerun that job: both skip versions already live.
+
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # This also rejects tags that are not a plain X.Y.Z.
+      - run: scripts/set-version.sh --check "$GITHUB_REF_NAME"
+
+  verify:
+    name: Verify
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  npm:
+    name: Publish to npm
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: npm
+        run: |
+          name=$(node -p 'encodeURIComponent(require("./package.json").name)')
+          ../scripts/check-live.sh "https://registry.npmjs.org/$name/$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.npm.outputs.live == 'false'
+        with:
+          package_json_file: web/package.json
+      # Trusted publishing needs Node.js 22.14 and npm 11.5.1 or later.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.npm.outputs.live == 'false'
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        if: steps.npm.outputs.live == 'false'
+      # The package's prepare script builds dist.
+      - run: npm publish --access public
+        if: steps.npm.outputs.live == 'false'
+
+  android:
+    name: Publish to Maven Central
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: maven
+        run: |
+          url=https://repo1.maven.org/maven2/com/peregrinejs/peregrine
+          ../scripts/check-live.sh "$url/$GITHUB_REF_NAME/peregrine-$GITHUB_REF_NAME.pom" | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.maven.outputs.live == 'false'
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: steps.maven.outputs.live == 'false'
+        with:
+          cache-disabled: true
+      # The version comes from GITHUB_REF_NAME.
+      - run: ./gradlew publishToSonatype closeAndReleaseSonatypeStagingRepository
+        if: steps.maven.outputs.live == 'false'
+        env:
+          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
