@@ -32,9 +32,15 @@ jobs:
           persist-credentials: false
       - id: changes
         # A pull request is checked out as a merge commit whose first parent is
-        # the base branch. Releases have no base, so they verify everything.
-        run: scripts/changed-platforms.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
-        shell: bash
+        # the base branch. Releases have no base, so `git diff` fails and every
+        # platform is verified.
+        run: |
+          changed() {
+            ! git diff --quiet "$BASE" HEAD -- .github/workflows/ci.yml "$@" ':!*.md'
+          }
+          if changed ios Package.swift scripts/ios-simulator.sh; then echo ios=true; fi | tee -a "$GITHUB_OUTPUT"
+          if changed web; then echo web=true; fi | tee -a "$GITHUB_OUTPUT"
+          if changed android; then echo android=true; fi | tee -a "$GITHUB_OUTPUT"
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
 
