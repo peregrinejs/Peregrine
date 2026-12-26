@@ -42,8 +42,9 @@ jobs:
     name: iOS
     needs: changes
     if: needs.changes.outputs.ios == 'true'
-    # macos-latest is arm64, where jobs were often dropped after 15 minutes in
-    # the queue.
+    # Temporary: GitHub is short of arm64 Macs and drops jobs that wait 15 minutes.
+    # Go back to macos-latest once that improves, expected by the end of February
+    # 2027: https://github.com/orgs/community/discussions/211885
     runs-on: macos-26-intel
     timeout-minutes: 30
     env:
