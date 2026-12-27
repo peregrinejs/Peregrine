@@ -1,4 +1,5 @@
 import { from } from 'rxjs'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import BaseConnector from '../BaseConnector'
 import type Connection from '../Connection'
@@ -51,8 +52,8 @@ const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
 const flush = () => wait(0)
 
 // The project does not include types for Node modules.
-const v8 = jest.requireActual('v8') as any
-const vm = jest.requireActual('vm') as any
+const v8 = await vi.importActual<any>('v8')
+const vm = await vi.importActual<any>('vm')
 
 const collectGarbage = async () => {
   v8.setFlagsFromString('--expose-gc')
@@ -75,11 +76,11 @@ const collect = <T>(iterable: AsyncIterable<T>): T[] => {
 }
 
 beforeEach(() => {
-  jest.spyOn(console, 'debug').mockImplementation(() => undefined)
+  vi.spyOn(console, 'debug').mockImplementation(() => undefined)
 })
 
 afterEach(() => {
-  jest.restoreAllMocks()
+  vi.restoreAllMocks()
 })
 
 it('should deliver events when another observable is never read', async () => {
@@ -228,7 +229,7 @@ it('should only keep events in memory for observables that are kept', async () =
   const kept$ = client.get('b$')
   const dropped = emitTracked('a$')
   const kept = emitTracked('b$')
-  jest.mocked(console.debug).mockClear() // the mock holds on to logged events
+  vi.mocked(console.debug).mockClear() // the mock holds on to logged events
   await collectGarbage()
 
   expect(dropped.deref()).toBeUndefined()

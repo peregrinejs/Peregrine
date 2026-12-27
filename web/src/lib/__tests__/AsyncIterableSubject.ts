@@ -1,3 +1,5 @@
+import { expect, it } from 'vitest'
+
 import wait from '../../lib/wait'
 import AsyncIterableSubject from '../AsyncIterableSubject'
 

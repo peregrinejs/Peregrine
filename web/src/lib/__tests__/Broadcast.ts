@@ -1,3 +1,5 @@
+import { expect, it, vi } from 'vitest'
+
 import Broadcast from '../Broadcast'
 import wait from '../wait'
 
@@ -7,8 +9,8 @@ const iterate = <T>(iterable: AsyncIterable<T>) =>
 const end = { value: undefined, done: true }
 
 // The project does not include types for Node modules.
-const v8 = jest.requireActual('v8') as any
-const vm = jest.requireActual('vm') as any
+const v8 = await vi.importActual<any>('v8')
+const vm = await vi.importActual<any>('vm')
 
 const collectGarbage = async () => {
   v8.setFlagsFromString('--expose-gc')
