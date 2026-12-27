@@ -29,7 +29,7 @@ class WebFrame(val context: Context, val configuration: Configuration) {
          */
         internal val observables: RemoteObservables = emptyMap(),
 
-        private val pathHandlers: Map<Path, WebViewAssetLoader.PathHandler> = emptyMap(),
+        internal val pathHandlers: Map<Path, WebViewAssetLoader.PathHandler> = emptyMap(),
     ) {
         /**
          * Whether or not the app will load from assets on the device.
