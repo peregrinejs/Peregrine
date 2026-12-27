@@ -323,6 +323,60 @@ it('should not keep a call after its response', async () => {
   expect(connector['invocations'].size).toBe(0)
 })
 
+it('should reject waiting calls when the client disconnects', async () => {
+  const respond: ((response: Response) => void)[] = []
+  const fetch = () =>
+    new Promise<Response>((resolve) => {
+      respond.push(resolve)
+    })
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const context = { fetch } as unknown as Window
+  const connector = new iOSConnector({ context, events })
+  const client = new StringClient<
+    Record<'a' | 'b' | 'c', () => Promise<unknown>>
+  >({ connector, events })
+
+  const connectClient = async () => {
+    const connected = client.connect()
+    await wait(0)
+    FakeEventSource.last.onopen?.()
+    await connected
+  }
+
+  const text = (body: string) =>
+    new Response(body, { headers: { 'Content-Type': 'text/plain' } })
+
+  await connectClient()
+  const calls = Promise.allSettled([client.invoke('a'), client.invoke('b')])
+  await wait(0)
+  expect(respond).toHaveLength(2)
+
+  await client.disconnect()
+  expect(connector['invocations'].size).toBe(0)
+
+  await connectClient()
+  const newCall = client.invoke('c')
+  await wait(0)
+
+  // The first request can still finish, but its call has already failed.
+  const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+  respond[0](text('late'))
+  await wait(0)
+  expect(logDebug.mock.calls).toContainEqual(
+    expect.arrayContaining([
+      expect.stringContaining('could not find invocation'),
+    ]),
+  )
+
+  respond[2](text('new'))
+  expect(await newCall).toBe('new')
+  const reason = new Error(ErrorMessages.NOT_CONNECTED)
+  expect(await calls).toEqual([
+    { status: 'rejected', reason },
+    { status: 'rejected', reason },
+  ])
+})
+
 it('should report a failed fetch as an error response', async () => {
   const received = await invoke(async () => {
     throw new TypeError('Load failed')

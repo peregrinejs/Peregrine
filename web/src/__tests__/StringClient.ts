@@ -453,3 +453,32 @@ it('should not be connected after connecting again fails', async () => {
     notConnected,
   ])
 })
+
+it('should reject waiting calls even if disconnecting fails', async () => {
+  const onUnhandledRejection = vi.fn()
+  process.on('unhandledRejection', onUnhandledRejection)
+
+  try {
+    const events = new AsyncIterableSubject<RemoteObservableEvent>()
+    const connector = new TestConnector({ context: {} as Window, events })
+    const connection = connector.createConnection()
+    const error = new Error('no disconnection')
+    vi.spyOn(connector, 'createConnection').mockReturnValue(connection)
+    vi.spyOn(connection, 'disconnect').mockRejectedValue(error)
+    const client = new StringClient<EchoInterface>({ connector, events })
+    await client.connect()
+    const call = client.get('echo')('hi')
+    expect(await settle([call])).toEqual(['pending'])
+
+    expect(await settle([client.disconnect(), call])).toEqual([
+      error,
+      notConnected,
+    ])
+    expect(connector['invocations'].size).toBe(0)
+    await flush()
+  } finally {
+    process.off('unhandledRejection', onUnhandledRejection)
+  }
+
+  expect(onUnhandledRejection).not.toHaveBeenCalled()
+})

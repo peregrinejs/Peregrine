@@ -1,0 +1,4 @@
+body: 'Function calls that are still waiting for a response when you call `disconnect()` now fail with "Client is not connected." Before, they waited forever on Android, and could still finish on iOS. Only the call in the web app fails: the native function may still run to the end.'
+time: 2026-12-27T10:42:52.992778-07:00
+custom:
+    Platforms: web
