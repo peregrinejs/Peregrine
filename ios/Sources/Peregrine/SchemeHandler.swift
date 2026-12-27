@@ -32,7 +32,6 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
 internal class SchemeHandler<T: ServerProtocol>: NSObject, WKURLSchemeHandler {
     internal let server: T
     internal let queue: DispatchQueue
-    /// Use only on the main thread.
     fileprivate var activeTasks: Set<ObjectIdentifier> = []
 
     internal init(server: T, queue: DispatchQueue) {

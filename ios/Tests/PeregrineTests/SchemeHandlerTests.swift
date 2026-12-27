@@ -3,7 +3,6 @@ import Combine
 import WebKit
 import XCTest
 
-/// Blocks all requests, since they are handled one at a time.
 private final class BlockingPathHandler: PathHandler {
     let started = XCTestExpectation(description: "Path handler started")
     let unblock = DispatchSemaphore(value: 0)
@@ -17,7 +16,6 @@ private final class BlockingPathHandler: PathHandler {
 }
 
 final class SchemeHandlerTests: XCTestCase {
-    // WebKit can take a long time to start on a CI runner.
     private let timeout: TimeInterval = 120
     private let events = PassthroughSubject<Event?, Never>()
     private let blocker = BlockingPathHandler()
@@ -175,7 +173,6 @@ final class SchemeHandlerTests: XCTestCase {
 
         run("source.close()")
         events.send(Event("Late"))
-        // Events are delivered on the main run loop.
         run("")
         blocker.unblock.signal()
 
