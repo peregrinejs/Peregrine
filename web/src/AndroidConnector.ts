@@ -1,5 +1,6 @@
-import AndroidConnection from './AndroidConnection'
 import type { BaseConnectorConfig } from './BaseConnector'
+
+import AndroidConnection from './AndroidConnection'
 import BaseConnector from './BaseConnector'
 import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 

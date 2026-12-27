@@ -1,12 +1,13 @@
 import { from } from 'rxjs'
 import { expect, it, vi } from 'vitest'
 
-import LocalConnector from '../LocalConnector'
-import ProxyClient from '../ProxyClient'
 import type RemoteObservableEvent from '../RemoteObservableEvent'
+
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
+import LocalConnector from '../LocalConnector'
+import ProxyClient from '../ProxyClient'
 
 type ConnectorInterface = {
   'fn1': () => Promise<void>
@@ -61,7 +62,7 @@ it('should have proper types', async () => {
 })
 
 it('should not allow instantiation without new', async () => {
-  expect(ProxyClient).toThrowError(`cannot be invoked without 'new'`)
+  expect(ProxyClient).toThrow(`cannot be invoked without 'new'`)
 })
 
 it('should instantiate different instances', async () => {
@@ -113,7 +114,7 @@ it('should provide different reference for nested observables', async () => {
 
 it('should throw error if calling a function before connected', async () => {
   const client = createClient()
-  await expect(client.fn1).rejects.toThrowError('Client is not connected')
+  await expect(client.fn1).rejects.toThrow('Client is not connected')
 })
 
 it('should proxy function calls to the connector', async () => {

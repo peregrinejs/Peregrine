@@ -1,17 +1,13 @@
 import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import BaseConnector from '../BaseConnector'
 import type Connection from '../Connection'
 import type RemoteObservableEvent from '../RemoteObservableEvent'
-import StringClient from '../StringClient'
+
+import BaseConnector from '../BaseConnector'
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
-
-type Interface = {
-  a$: AsyncIterable<number>
-  b$: AsyncIterable<number>
-}
+import StringClient from '../StringClient'
 
 class TestConnector extends BaseConnector {
   createConnection(): Connection {
@@ -36,6 +32,11 @@ class TestConnector extends BaseConnector {
 }
 
 const createClient = async () => {
+  type Interface = {
+    a$: AsyncIterable<number>
+    b$: AsyncIterable<number>
+  }
+
   const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const connector = new TestConnector({ context: {} as Window, events })
   const client = new StringClient<Interface>({ connector, events })
@@ -138,9 +139,13 @@ it('should deliver a synchronous burst of events in order', async () => {
 it('should deliver a synchronous burst of events to an rxjs observable', async () => {
   const { client, connector } = await createClient()
   const values: number[] = []
-  from(client.get('a$')).subscribe((value) => values.push(value))
+  from(client.get('a$')).subscribe((value) => {
+    values.push(value)
+  })
 
-  range(100).forEach((n) => connector.emit('a$', n))
+  for (const n of range(100)) {
+    connector.emit('a$', n)
+  }
   await flush()
 
   expect(values).toEqual(range(100))
@@ -208,7 +213,9 @@ it('should keep delivering events when another reader stops or fails', async () 
   const failed = expect(fail()).rejects.toThrow('failed on 1')
   const values = collect(client.get('a$'))
 
-  range(3).forEach((n) => connector.emit('a$', n))
+  for (const n of range(3)) {
+    connector.emit('a$', n)
+  }
   await flush()
 
   expect(await stopped).toBe(1)

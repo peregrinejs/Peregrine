@@ -1,10 +1,11 @@
-import { ErrorMessages } from './Client'
 import type Connector from './Connector'
+import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
 import type { RemoteFunction, RemoteObservable } from './StringClient'
-import type AsyncIterableSubject from './lib/AsyncIterableSubject'
+
+import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 
 export type LocalConnectorInterface = Record<
