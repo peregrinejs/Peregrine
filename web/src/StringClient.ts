@@ -52,8 +52,6 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   async connect(context?: Window): Promise<void> {
     const deferred = new Deferred<Connector>()
-    // eslint-disable-next-line unicorn/prefer-await -- avoids an unhandled rejection when no calls wait
-    deferred.promise.catch(() => undefined)
     this._connector = deferred
     this._context = context ?? null
 
@@ -68,7 +66,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       }
 
       deferred.reject(error)
-      throw error
+      await deferred.promise // throws the error, even if no calls wait for it
     }
   }
 
