@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type Connection from '../Connection'
 import type RemoteObservableEvent from '../RemoteObservableEvent'
 
+import AndroidConnector from '../AndroidConnector'
 import BaseConnector from '../BaseConnector'
 import { ErrorMessages } from '../Client'
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
@@ -368,6 +369,25 @@ it('should not be connected after the platform is not recognized', async () => {
     notConnected,
     notConnected,
   ])
+})
+
+it('should say to pass window when connecting without it', async () => {
+  vi.spyOn(AndroidConnector.prototype, 'connect').mockResolvedValue()
+  const client = new StringClient<EchoInterface>()
+  await expect(client.connect()).rejects.toThrow(
+    'Pass `window` to `connect()`.',
+  )
+
+  expect(await settle(callAll(client))).toEqual([
+    notConnected,
+    notConnected,
+    notConnected,
+  ])
+
+  await client.connect({ navigator: { userAgent: 'Android' } } as Window)
+  expect(await client.url('file')).toEqual(
+    new URL('https://peregrine/__user__/file'),
+  )
 })
 
 it('should only reject connect() when it fails and no calls wait', async () => {

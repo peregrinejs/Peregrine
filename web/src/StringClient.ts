@@ -157,7 +157,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       return this._options.connector
     }
 
-    assert(isNonNull(this._context), ErrorMessages.NOT_CONNECTED)
+    assert(isNonNull(this._context), ErrorMessages.MISSING_CONTEXT)
 
     const platform = detectPlatform(this._context)
 
