@@ -99,25 +99,21 @@ export default class iOSConnection implements Connection {
    * in strings, and the data cannot close a string that the name opened.
    */
   private parseEvent(event: string): RemoteObservableEvent {
-    let index = event.indexOf('$')
-    assert(index !== -1, 'Observable name is missing.')
+    let error: unknown = new Error('Observable name is missing.')
 
-    for (;;) {
-      const observable = event.slice(0, index + 1)
-      const message = event.slice(index + 1)
+    for (let i = event.indexOf('$'); i !== -1; i = event.indexOf('$', i + 1)) {
+      const message = event.slice(i + 1)
 
       try {
         const data: unknown = message ? JSON.parse(message) : null
 
-        return { observable, data }
-      } catch (error) {
-        index = event.indexOf('$', index + 1)
-
-        if (index === -1) {
-          throw error
-        }
+        return { observable: event.slice(0, i + 1), data }
+      } catch (parseError) {
+        error = parseError
       }
     }
+
+    throw error
   }
 
   private async sendRemoteFunctionRequest(
