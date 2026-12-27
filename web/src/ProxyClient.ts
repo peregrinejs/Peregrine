@@ -1,11 +1,10 @@
-import type DottedToNested from './lib/DottedToNested'
-import type { RemoteInterface } from './StringClient'
-
 import { ErrorMessages } from './Client'
+import type { RemoteInterface } from './StringClient'
+import StringClient from './StringClient'
+import type DottedToNested from './lib/DottedToNested'
 import assert from './lib/assert'
 import getPropertyNames from './lib/getPropertyNames'
 import isNonNull from './lib/isNonNull'
-import StringClient from './StringClient'
 
 class ProxyClient<T extends RemoteInterface> extends StringClient<T> {
   /** @internal */
@@ -24,7 +23,7 @@ const createProxy = (client: ProxyClient<any>, basePath?: string) => {
       return client.invoke(basePath, ...args)
     },
     get: (_, property) => {
-      if (typeof property === 'symbol' || targetProperties.has(property)) {
+      if (targetProperties.has(property) || typeof property === 'symbol') {
         return target[property as keyof typeof target]
       }
 

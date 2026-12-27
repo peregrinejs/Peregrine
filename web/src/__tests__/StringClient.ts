@@ -1,12 +1,17 @@
 import { from } from 'rxjs'
-
-import type Connection from '../Connection'
-import type RemoteObservableEvent from '../RemoteObservableEvent'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import BaseConnector from '../BaseConnector'
+import type Connection from '../Connection'
+import type RemoteObservableEvent from '../RemoteObservableEvent'
+import StringClient from '../StringClient'
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
-import StringClient from '../StringClient'
+
+type Interface = {
+  a$: AsyncIterable<number>
+  b$: AsyncIterable<number>
+}
 
 class TestConnector extends BaseConnector {
   createConnection(): Connection {
@@ -31,11 +36,6 @@ class TestConnector extends BaseConnector {
 }
 
 const createClient = async () => {
-  type Interface = {
-    a$: AsyncIterable<number>
-    b$: AsyncIterable<number>
-  }
-
   const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const connector = new TestConnector({ context: {} as Window, events })
   const client = new StringClient<Interface>({ connector, events })
@@ -52,8 +52,8 @@ const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
 const flush = () => wait(0)
 
 // The project does not include types for Node modules.
-const v8 = jest.requireActual('v8') as any
-const vm = jest.requireActual('vm') as any
+const v8 = await vi.importActual<any>('v8')
+const vm = await vi.importActual<any>('vm')
 
 const collectGarbage = async () => {
   v8.setFlagsFromString('--expose-gc')
@@ -76,11 +76,11 @@ const collect = <T>(iterable: AsyncIterable<T>): T[] => {
 }
 
 beforeEach(() => {
-  jest.spyOn(console, 'debug').mockImplementation(() => undefined)
+  vi.spyOn(console, 'debug').mockImplementation(() => undefined)
 })
 
 afterEach(() => {
-  jest.restoreAllMocks()
+  vi.restoreAllMocks()
 })
 
 it('should deliver events when another observable is never read', async () => {
@@ -132,19 +132,15 @@ it('should deliver a synchronous burst of events in order', async () => {
   await flush()
 
   expect(a).toEqual(range(100))
-  expect(b).toEqual(range(100).map((n) => -n))
+  expect(b).toEqual(range(100).map(n => -n))
 })
 
 it('should deliver a synchronous burst of events to an rxjs observable', async () => {
   const { client, connector } = await createClient()
   const values: number[] = []
-  from(client.get('a$')).subscribe((value) => {
-    values.push(value)
-  })
+  from(client.get('a$')).subscribe(value => values.push(value))
 
-  for (const n of range(100)) {
-    connector.emit('a$', n)
-  }
+  range(100).forEach(n => connector.emit('a$', n))
   await flush()
 
   expect(values).toEqual(range(100))
@@ -212,9 +208,7 @@ it('should keep delivering events when another reader stops or fails', async () 
   const failed = expect(fail()).rejects.toThrow('failed on 1')
   const values = collect(client.get('a$'))
 
-  for (const n of range(3)) {
-    connector.emit('a$', n)
-  }
+  range(3).forEach(n => connector.emit('a$', n))
   await flush()
 
   expect(await stopped).toBe(1)
@@ -235,7 +229,7 @@ it('should only keep events in memory for observables that are kept', async () =
   const kept$ = client.get('b$')
   const dropped = emitTracked('a$')
   const kept = emitTracked('b$')
-  jest.mocked(console.debug).mockClear() // the mock holds on to logged events
+  vi.mocked(console.debug).mockClear() // the mock holds on to logged events
   await collectGarbage()
 
   expect(dropped.deref()).toBeUndefined()

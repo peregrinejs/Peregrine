@@ -1,17 +1,16 @@
 import type Client from './Client'
+import { ErrorMessages } from './Client'
+import ClientError from './ClientError'
 import type Connector from './Connector'
 import type Data from './Data'
 import type RemoteObservableEvent from './RemoteObservableEvent'
-
-import { ErrorMessages } from './Client'
-import ClientError from './ClientError'
-import assert from './lib/assert'
 import AsyncIterableSubject from './lib/AsyncIterableSubject'
 import Broadcast from './lib/Broadcast'
 import Deferred from './lib/Deferred'
+import { detectPlatform } from './lib/Platform'
+import assert from './lib/assert'
 import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
-import { detectPlatform } from './lib/Platform'
 
 export type RemoteFunction<I, O> = (arg: I) => Promise<O>
 export type RemoteObservable<T> = AsyncIterable<T>
@@ -91,31 +90,31 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       }
 
       return broadcast.observe() as T[N]
-    }
+    } else {
+      let fn = this._functionCache.get(name)
 
-    let fn = this._functionCache.get(name)
+      if (!fn) {
+        fn = async data => {
+          assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
+          const connector = await this._connector.promise
+          const response = await connector.invoke({
+            id: generateId(),
+            function: name,
+            data: data as Data, // FIXME: `data` should be validated
+          })
 
-    if (!fn) {
-      fn = async (data) => {
-        assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-        const connector = await this._connector.promise
-        const response = await connector.invoke({
-          id: generateId(),
-          function: name,
-          data: data as Data, // FIXME: `data` should be validated
-        })
+          if (response.status === 'error') {
+            throw ClientError.fromRemoteFunctionError(response.error)
+          }
 
-        if (response.status === 'error') {
-          throw ClientError.fromRemoteFunctionError(response.error)
+          return response.data
         }
 
-        return response.data
+        this._functionCache.set(name, fn)
       }
 
-      this._functionCache.set(name, fn)
+      return fn as T[N]
     }
-
-    return fn as T[N]
   }
 
   /**
@@ -154,9 +153,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
         context: this._context,
         events: this._events,
       })
-    }
-
-    if (platform === 'ios') {
+    } else if (platform === 'ios') {
       const { default: iOSConnector } = await import('./iOSConnector')
       return new iOSConnector({
         context: this._context,

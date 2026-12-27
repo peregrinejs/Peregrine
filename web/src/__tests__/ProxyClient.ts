@@ -1,11 +1,12 @@
 import { from } from 'rxjs'
+import { expect, it, vi } from 'vitest'
 
-import type RemoteObservableEvent from '../RemoteObservableEvent'
-
-import AsyncIterableSubject from '../lib/AsyncIterableSubject'
-import wait from '../lib/wait'
 import LocalConnector from '../LocalConnector'
 import ProxyClient from '../ProxyClient'
+import type RemoteObservableEvent from '../RemoteObservableEvent'
+import AsyncIterableSubject from '../lib/AsyncIterableSubject'
+import Deferred from '../lib/Deferred'
+import wait from '../lib/wait'
 
 type ConnectorInterface = {
   'fn1': () => Promise<void>
@@ -22,11 +23,11 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
       'fn1': async () => {
         // do nothing
       },
-      'fn2': async (data) => data,
+      'fn2': async data => data,
       'evt1$': async function* () {
         // do nothing
       },
-      'nested.fn': async (data) => data,
+      'nested.fn': async data => data,
       'nested.evt$': async function* () {
         // do nothing
       },
@@ -36,9 +37,7 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
   })
 
   return new ProxyClient<{
-    [
-      K in keyof ConnectorInterface
-    ]: ConnectorInterface[K] extends () => AsyncGenerator<
+    [K in keyof ConnectorInterface]: ConnectorInterface[K] extends () => AsyncGenerator<
       infer T,
       infer TReturn,
       infer TNext
@@ -112,11 +111,11 @@ it('should provide different reference for nested observables', async () => {
 
 it('should throw error if calling a function before connected', async () => {
   const client = createClient()
-  expect(client.fn1).rejects.toThrowError('Client is not connected')
+  await expect(client.fn1).rejects.toThrowError('Client is not connected')
 })
 
 it('should proxy function calls to the connector', async () => {
-  const spy = jest.fn().mockReturnValue('pong')
+  const spy = vi.fn().mockReturnValue('pong')
   const client = createClient({ fn2: spy })
   await client.connect()
   const result = await client.fn2('ping')
@@ -125,7 +124,7 @@ it('should proxy function calls to the connector', async () => {
 })
 
 it('should proxy nested function calls to the connector', async () => {
-  const spy = jest.fn().mockReturnValue('pong')
+  const spy = vi.fn().mockReturnValue('pong')
   const client = createClient({ 'nested.fn': spy })
   await client.connect()
   const result = await client.nested.fn('ping')
@@ -133,7 +132,8 @@ it('should proxy nested function calls to the connector', async () => {
   expect(result).toBe('pong')
 })
 
-it('should proxy observables to the connector', (done) => {
+it('should proxy observables to the connector', async () => {
+  const finished = new Deferred<void>()
   const client = createClient({
     evt1$: async function* () {
       await wait(1)
@@ -145,15 +145,18 @@ it('should proxy observables to the connector', (done) => {
     const subscribe = async () => {
       for await (const event of client.evt1$) {
         expect(event).toEqual(1)
-        done()
+        finished.resolve()
       }
     }
 
     subscribe()
   })
+
+  await finished.promise
 })
 
-it('should proxy nested observables to the connector', (done) => {
+it('should proxy nested observables to the connector', async () => {
+  const finished = new Deferred<void>()
   const client = createClient({
     'nested.evt$': async function* () {
       yield 1
@@ -164,15 +167,18 @@ it('should proxy nested observables to the connector', (done) => {
     const subscribe = async () => {
       for await (const event of client.nested.evt$) {
         expect(event).toEqual(1)
-        done()
+        finished.resolve()
       }
     }
 
     subscribe()
   })
+
+  await finished.promise
 })
 
-it('should handle multiple iterations of an observable', (done) => {
+it('should handle multiple iterations of an observable', async () => {
+  const finished = new Deferred<void>()
   let assertions = 0
 
   const client = createClient({
@@ -187,7 +193,7 @@ it('should handle multiple iterations of an observable', (done) => {
         expect(value).toEqual(1)
 
         if (++assertions === 3) {
-          done()
+          finished.resolve()
         }
       }
     }
@@ -196,9 +202,12 @@ it('should handle multiple iterations of an observable', (done) => {
     subscribe()
     subscribe()
   })
+
+  await finished.promise
 })
 
-it('should handle multiple values from an observable', (done) => {
+it('should handle multiple values from an observable', async () => {
+  const finished = new Deferred<void>()
   expect.assertions(3)
 
   const client = createClient({
@@ -217,16 +226,19 @@ it('should handle multiple values from an observable', (done) => {
         expect(value).toEqual(++iterations)
 
         if (iterations === 3) {
-          done()
+          finished.resolve()
         }
       }
     }
 
     subscribe()
   })
+
+  await finished.promise
 })
 
-it('should handle multiple iterations of and multiple values from an observable', (done) => {
+it('should handle multiple iterations of and multiple values from an observable', async () => {
+  const finished = new Deferred<void>()
   let assertions = 0
 
   const client = createClient({
@@ -248,7 +260,7 @@ it('should handle multiple iterations of and multiple values from an observable'
         expect(value).toEqual(++iterations)
 
         if (++assertions === 9) {
-          done()
+          finished.resolve()
         }
       }
     }
@@ -257,9 +269,12 @@ it('should handle multiple iterations of and multiple values from an observable'
     subscribe()
     subscribe()
   })
+
+  await finished.promise
 })
 
-it('should handle multiple values from an rxjs observable', (done) => {
+it('should handle multiple values from an rxjs observable', async () => {
+  const finished = new Deferred<void>()
   const client = createClient({
     evt1$: async function* () {
       await wait(1)
@@ -276,17 +291,20 @@ it('should handle multiple values from an rxjs observable', (done) => {
 
     let iterations = 0
 
-    observable$.subscribe((value) => {
+    observable$.subscribe(value => {
       expect(value).toEqual(++iterations)
 
       if (iterations === 3) {
-        done()
+        finished.resolve()
       }
     })
   })
+
+  await finished.promise
 })
 
-it('should handle multiple iterations of and multiple values from an rxjs observable', (done) => {
+it('should handle multiple iterations of and multiple values from an rxjs observable', async () => {
+  const finished = new Deferred<void>()
   let assertions = 0
 
   const client = createClient({
@@ -306,11 +324,11 @@ it('should handle multiple iterations of and multiple values from an rxjs observ
 
       let iterations = 0
 
-      observable$.subscribe((value) => {
+      observable$.subscribe(value => {
         expect(value).toEqual(++iterations)
 
         if (++assertions === 9) {
-          done()
+          finished.resolve()
         }
       })
     }
@@ -319,9 +337,12 @@ it('should handle multiple iterations of and multiple values from an rxjs observ
     iterate()
     iterate()
   })
+
+  await finished.promise
 })
 
-it('should allow unsubscribing from an rxjs observable', (done) => {
+it('should allow unsubscribing from an rxjs observable', async () => {
+  const finished = new Deferred<void>()
   expect.assertions(2)
 
   const client = createClient({
@@ -340,15 +361,15 @@ it('should allow unsubscribing from an rxjs observable', (done) => {
 
     let iterations = 0
 
-    const subscription = observable$.subscribe((value) => {
+    const subscription = observable$.subscribe(value => {
       expect(value).toEqual(++iterations)
 
-      if (iterations !== 2) {
-        return
+      if (iterations === 2) {
+        subscription.unsubscribe()
+        finished.resolve()
       }
-
-      subscription.unsubscribe()
-      done()
     })
   })
+
+  await finished.promise
 })

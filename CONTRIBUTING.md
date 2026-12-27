@@ -43,8 +43,8 @@ Requires JDK 17 and the Android SDK, with `ANDROID_HOME` set. From `android/`:
 
 ### Web
 
-Requires Node.js and pnpm 7. Newer versions of pnpm reject the lockfile; if you
-have one, use `npx pnpm@7` in place of `pnpm`. From `web/`:
+Requires Node.js 22.12 or later and pnpm 10 or later. pnpm downloads and runs the
+exact version pinned as `packageManager` in `web/package.json`. From `web/`:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -60,8 +60,8 @@ protocol: URLs, message formats, and error responses. Change it on iOS, Android,
 and web in the same pull request, so that every release works with itself. The
 web side is in `web/src/iOSConnection.ts` and `web/src/AndroidConnection.ts`.
 
-Add an entry to [CHANGELOG.md](CHANGELOG.md) for any change users will notice,
-under an "Unreleased" heading at the top, and say which platforms it affects.
+Do not edit [CHANGELOG.md](CHANGELOG.md) in ordinary pull requests. Its entries
+are written when a version is released.
 
 ## CI
 
@@ -85,7 +85,9 @@ changed.
    The check exits nonzero on a mismatch. Android has no version to edit; it
    uses the tag name, from `GITHUB_REF_NAME`.
 
-2. In `CHANGELOG.md`, rename "Unreleased" to the new version.
+2. In `CHANGELOG.md`, add a section headed `## X.Y.Z`. Describe each change since
+   the last release that users will notice, and say which platforms it affects.
+   The release workflow stops before publishing if this section is missing.
 3. Open a pull request and merge it once the `CI` check passes.
 4. Tag the merge commit on `main` and push the tag:
 
@@ -96,10 +98,8 @@ changed.
 
    This starts the release workflow, which checks that the tag matches the
    versions in the files, verifies all three platforms, then publishes web to npm
-   and Android to Maven Central in separate jobs.
-
-5. Optionally, create a GitHub Release for the tag to hold release notes. It does
-   not publish anything.
+   and Android to Maven Central in separate jobs. When both succeed, it creates a
+   GitHub release with the version's section of `CHANGELOG.md` as its notes.
 
 iOS has no publish job: SwiftPM reads the tag directly, so the iOS release is
 available as soon as the tag is pushed.

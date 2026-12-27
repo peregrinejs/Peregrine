@@ -1,5 +1,4 @@
 .github
 __tests__
 /*.config.*
-/tsconfig.json
-/eslint-suppressions.json
+/tsconfig*.json

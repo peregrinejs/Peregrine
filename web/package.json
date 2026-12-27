@@ -1,6 +1,6 @@
 {
   "name": "@peregrine/web",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Peregrine for Web: native container for hybrid apps",
   "main": "dist/index.js",
   "module": "dist/index.js",
@@ -15,12 +15,13 @@
     "prettier": "prettier 'src/**/*.ts'",
     "lint": "pnpm run eslint && pnpm run prettier --check",
     "fmt": "pnpm run eslint --fix && pnpm run prettier --write",
-    "eslint": "eslint src",
+    "eslint": "eslint src --ext .ts",
     "rollup": "rollup --config rollup.config.ts",
     "clean": "rimraf dist",
     "build": "pnpm run clean && pnpm run rollup",
     "watch": "pnpm run rollup --watch",
-    "test": "jest",
+    "typecheck": "tsc --project tsconfig.test.json",
+    "test": "pnpm run typecheck && vitest run",
     "prepare": "pnpm run build"
   },
   "repository": {
@@ -30,26 +31,27 @@
   },
   "author": "Daniel Imhoff <dwieeb@gmail.com>",
   "license": "MIT",
-  "packageManager": "pnpm@7",
+  "packageManager": "pnpm@12.31.0",
   "bugs": {
     "url": "https://github.com/peregrinejs/Peregrine/issues"
   },
   "homepage": "https://github.com/peregrinejs/Peregrine/tree/main/web#readme",
   "devDependencies": {
-    "@imhoff/eslint-config": "5.0.0",
-    "@imhoff/prettier-config": "^2.2.1",
+    "@imhoff/eslint-config": "2.0.0",
+    "@imhoff/prettier-config": "^1.2.0",
     "@rollup/plugin-typescript": "^8.3.1",
-    "@types/jest": "^27.4.1",
-    "eslint": "^10.4.0",
-    "jest": "^27.5.1",
-    "prettier": "^3.0.0",
+    "eslint": "^8.12.0",
+    "prettier": "^2.6.1",
     "rimraf": "^3.0.2",
     "rollup": "^2.70.1",
     "rollup-plugin-terser": "^7.0.2",
     "rxjs": "^7.8.1",
-    "ts-jest": "^27.1.4",
     "tslib": "^2.4.0",
-    "typescript": "^4.6.3"
+    "typescript": "^4.6.3",
+    "vitest": "^5.1.2"
   },
-  "prettier": "@imhoff/prettier-config"
+  "prettier": "@imhoff/prettier-config",
+  "eslintConfig": {
+    "extends": "@imhoff/eslint-config/recommended"
+  }
 }

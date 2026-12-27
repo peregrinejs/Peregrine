@@ -4,6 +4,20 @@ All three Peregrine packages (iOS, Android, and web) share this changelog. Each
 entry should say which platforms changed. A release may contain no changes for
 some platforms, because all three are always released together.
 
+## 0.14.1
+
+- **iOS (security):** Web content can no longer read files outside the folder
+  being served. An encoded path such as `..%2Fsecret.txt` could escape both the
+  app's own files and `InternalStoragePathHandler`. A symlink that points outside
+  the folder now also gives a 404.
+- **iOS:** A path handler registered as `photos` no longer receives requests for
+  other names that start the same way, such as `photosextra`.
+- **iOS:** Apps can now implement their own `PathHandler`. `PathHandlerResponse`
+  has a public initializer and public properties.
+- **Web:** An observable that is not read, or is read slowly, no longer stops
+  events for the whole client. Events are now queued in order for each observable
+  from the moment it is accessed, so do not keep one you never read.
+
 ## 0.14.0
 
 - **iOS, Android, web:** The three libraries now live in one repository, with

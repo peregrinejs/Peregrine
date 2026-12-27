@@ -12,20 +12,16 @@ export default class Deferred<T> {
   state: PromiseState = 'pending'
 
   resolve(value: T | PromiseLike<T>): void {
-    if (this.state !== 'pending') {
-      return
+    if (this.state === 'pending') {
+      this.state = 'fulfilled'
+      this._resolve(value)
     }
-
-    this.state = 'fulfilled'
-    this._resolve(value)
   }
 
   reject(reason?: any): void {
-    if (this.state !== 'pending') {
-      return
+    if (this.state === 'pending') {
+      this.state = 'rejected'
+      this._reject(reason)
     }
-
-    this.state = 'rejected'
-    this._reject(reason)
   }
 }

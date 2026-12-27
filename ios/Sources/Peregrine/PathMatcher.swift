@@ -18,7 +18,7 @@ internal class PathMatcher {
             return false
         }
 
-        return url.path.starts(with: baseURL.path)
+        return url.pathComponents.starts(with: baseURL.pathComponents)
     }
 
     internal func handle(url: URL) -> PathHandlerResponse {

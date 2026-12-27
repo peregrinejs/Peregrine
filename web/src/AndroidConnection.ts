@@ -1,9 +1,8 @@
+import { ErrorMessages } from './Client'
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
-
-import { ErrorMessages } from './Client'
-import assert from './lib/assert'
 import Deferred from './lib/Deferred'
+import assert from './lib/assert'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 
@@ -41,7 +40,7 @@ export default class AndroidConnection implements Connection {
     this.connected = connected
 
     const subscribeURL = new URL('subscribe', this.rpcURL)
-    const response = await this.context.fetch(subscribeURL.href)
+    const response = await this.context.fetch(subscribeURL.toString())
 
     log.debug('Initiating subscription...')
     assert(response.ok, 'Error occurred while subscribing.')

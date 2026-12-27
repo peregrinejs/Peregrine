@@ -1,6 +1,5 @@
-import type { BaseConnectorConfig } from './BaseConnector'
-
 import AndroidConnection from './AndroidConnection'
+import type { BaseConnectorConfig } from './BaseConnector'
 import BaseConnector from './BaseConnector'
 import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 
@@ -23,7 +22,7 @@ export default class AndroidConnector extends BaseConnector {
     return new AndroidConnection({
       rpcURL: this.rpcURL,
       context: this.context,
-      onReceive: (data) => {
+      onReceive: data => {
         if (isRemoteFunctionResponse(data)) {
           this.handleRemoteFunctionResponse(data)
         } else {

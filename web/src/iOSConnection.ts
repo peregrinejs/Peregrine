@@ -1,11 +1,10 @@
+import { ErrorMessages } from './Client'
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
-
-import { ErrorMessages } from './Client'
-import assert from './lib/assert'
 import Deferred from './lib/Deferred'
+import assert from './lib/assert'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 
@@ -46,8 +45,8 @@ export default class iOSConnection implements Connection {
     source.onmessage = (event: MessageEvent<string>) => {
       const data = event.data
       const index = data.indexOf('$')
-      const observable = data.slice(0, index + 1)
-      const message = data.slice(index + 1)
+      const observable = data.substring(0, index + 1)
+      const message = data.substring(index + 1)
 
       this.receive({
         observable,
@@ -55,7 +54,7 @@ export default class iOSConnection implements Connection {
       })
     }
 
-    source.onerror = (event) => {
+    source.onerror = event => {
       log.error(`Received 'error' from event source (event: %O)`, event)
     }
 
@@ -87,7 +86,7 @@ export default class iOSConnection implements Connection {
     const invokeURL = new URL(`invoke/${request.function}`, this.rpcURL)
 
     try {
-      const response = await this.context.fetch(invokeURL.href, {
+      const response = await this.context.fetch(invokeURL.toString(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -127,8 +126,8 @@ export default class iOSConnection implements Connection {
       typeof data === 'string'
         ? encoder.encode(data).buffer
         : typeof data === 'object'
-          ? encoder.encode(JSON.stringify(data)).buffer
-          : data
+        ? encoder.encode(JSON.stringify(data)).buffer
+        : data
 
     return buffer
   }
@@ -136,18 +135,15 @@ export default class iOSConnection implements Connection {
   private getDataFromFetchResponse(response: Response): Promise<Data> {
     const contentType =
       response.headers.get('Content-Type') ?? 'application/octet-stream'
-    const mimeType = contentType.split(';', 1)[0]
+    const mimeType = contentType.split(';')[0]
 
     switch (mimeType) {
-      case 'application/json': {
+      case 'application/json':
         return response.json()
-      }
-      case 'text/plain': {
+      case 'text/plain':
         return response.text()
-      }
-      default: {
+      default:
         return response.arrayBuffer()
-      }
     }
   }
 }

@@ -1,11 +1,10 @@
+import { ErrorMessages } from './Client'
 import type Connector from './Connector'
-import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
 import type { RemoteFunction, RemoteObservable } from './StringClient'
-
-import { ErrorMessages } from './Client'
+import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import assert from './lib/assert'
 
 export type LocalConnectorInterface = Record<
@@ -18,9 +17,9 @@ export interface LocalConnectorConfig<T extends LocalConnectorInterface> {
   readonly events: AsyncIterableSubject<RemoteObservableEvent>
 }
 
-export default class LocalConnector<
-  T extends LocalConnectorInterface,
-> implements Connector {
+export default class LocalConnector<T extends LocalConnectorInterface>
+  implements Connector
+{
   protected readonly interface: T
   protected readonly events: AsyncIterableSubject<RemoteObservableEvent>
   protected connected = false

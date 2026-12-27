@@ -2,7 +2,7 @@ import type Data from './Data'
 
 export const isRemoteFunctionResponse = (
   obj: any,
-): obj is RemoteFunctionResponse => obj?.id && obj.status
+): obj is RemoteFunctionResponse => obj?.id && obj?.status
 
 export interface RemoteFunctionError {
   readonly message: string

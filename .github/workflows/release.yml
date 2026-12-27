@@ -1,6 +1,7 @@
 name: Release
 
-# Publishes web to npm and Android to Maven Central. SwiftPM needs only the tag.
+# Publishes web to npm and Android to Maven Central, then creates a GitHub
+# release. SwiftPM needs only the tag.
 #
 # If one publish job fails, rerun that job: both skip versions already live. A
 # new version takes a while to appear on Maven Central, so read "If a publish job
@@ -28,6 +29,7 @@ jobs:
           persist-credentials: false
       # This also rejects tags that are not a plain X.Y.Z.
       - run: scripts/set-version.sh --check "$GITHUB_REF_NAME"
+      - run: scripts/release-notes.sh "$GITHUB_REF_NAME"
 
   verify:
     name: Verify
@@ -106,3 +108,21 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
           SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+
+  github:
+    name: Create GitHub release
+    needs: [npm, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
