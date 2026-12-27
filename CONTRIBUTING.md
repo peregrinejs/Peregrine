@@ -113,32 +113,32 @@ result, while the platform jobs are skipped when they are not needed.
 All three packages are released together with the same version, even if only one
 changed.
 
-1. On a new branch from the latest `main`, run this from the root:
+1. Prepare the release on a new branch:
 
    ```sh
+   git switch main && git pull
+   git switch -c release
    pnpm install --frozen-lockfile
    pnpm prepare-release
    ```
 
-   This turns the changesets into a new section of `CHANGELOG.md`, deletes them,
-   and sets the new version in `package.json`, `web/package.json`, and
-   `Peregrine.podspec`. It fails if there is nothing to release. Android has no
-   version to edit; it uses the tag name, from `GITHUB_REF_NAME`.
+   This turns the changesets into a new version and a section of `CHANGELOG.md`.
+   It fails if there is nothing to release.
 
-2. Review the new section and edit it if needed, but keep its `## X.Y.Z` heading.
-   It becomes the notes of the GitHub release.
-3. Open a pull request and merge it once the `CI` check passes.
-4. Tag the merge commit on `main` with the new version and push the tag:
+2. Review the changes, commit them as `Release X.Y.Z`, and open a pull request.
+   Merge it once the `CI` check passes. Nothing is published yet.
+3. Tag the merge commit. **This publishes for real and cannot be undone.**
 
    ```sh
+   git switch main && git pull
    git tag X.Y.Z
    git push origin X.Y.Z
    ```
 
-   This starts the release workflow, which checks that the tag matches the
-   versions in the files, verifies all three platforms, then publishes web to npm
-   and Android to Maven Central in separate jobs. When both succeed, it creates a
-   GitHub release with the version's section of `CHANGELOG.md` as its notes.
+The tag starts the release workflow, which checks the versions, verifies all
+three platforms, and publishes web to npm and Android to Maven Central. When both
+succeed, it creates a GitHub release with the version's section of `CHANGELOG.md`
+as its notes.
 
 iOS has no publish job: SwiftPM reads the tag directly, so the iOS release is
 available as soon as the tag is pushed.
