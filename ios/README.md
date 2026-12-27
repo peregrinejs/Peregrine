@@ -69,9 +69,9 @@ for await (const status of client.status$) {
 
 `WebFrame.Configuration` takes these options. All of them have defaults.
 
-- `baseURL`: a file URL to the web app. Peregrine is for web apps bundled into your
-  app, so use a remote URL only for development, such as a local dev server.
-  Defaults to `www` in the main bundle, and crashes if that folder is missing.
+- `baseURL`: a file URL to the web app bundled into your app. Use a remote URL only
+  for development, such as a local dev server. Defaults to `www` in the main
+  bundle, and crashes if that folder is missing.
 - `functions`: functions the web content can call. Each receives a `Call` and
   should finish with `respond` or `fail`.
 - `observables`: Combine publishers of `Event?` values. Names must end in `$`.
