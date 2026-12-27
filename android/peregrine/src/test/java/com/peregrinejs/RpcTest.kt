@@ -51,7 +51,7 @@ class RpcTest {
     fun `subscribing sends a port to the app`() {
         val app = TestApp()
 
-        val response = app.request("https://peregrine/__rpc__/subscribe")!!
+        val response = app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")!!
         app.idle()
 
         assertEquals(200, response.statusCode)
@@ -67,7 +67,10 @@ class RpcTest {
     fun `subscribing only allows the origin of a remote app`() {
         val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
 
-        val response = app.request("https://peregrine/__rpc__/subscribe")!!
+        val response = app.request(
+            "https://peregrine/__rpc__/subscribe",
+            origin = "https://example.com:8080"
+        )!!
         app.idle()
 
         assertEquals(
@@ -95,8 +98,41 @@ class RpcTest {
     }
 
     @Test
+    fun `subscribing from another origin keeps the port`() {
+        val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
+        val client = app.connect()
+
+        for (origin in listOf(null, "null", "https://example.com", "http://app", "https://app:8080")) {
+            val response = app.request("https://peregrine/__rpc__/subscribe", origin)!!
+            app.idle()
+
+            assertEquals("$origin", 400, response.statusCode)
+        }
+
+        assertEquals(1, app.shadowWebView.postedMessages.size)
+        assertFalse(client.isDisconnected)
+        client.send("""{"id":"1","function":"ping"}""")
+        assertMessages(listOf("""{"id":"1","status":"success","data":"pong"}"""), client.received)
+    }
+
+    @Test
+    fun `subscribing to a remote app from another origin sends no port`() {
+        val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
+
+        for (origin in listOf(null, "null", "https://app", "https://example.com")) {
+            val response = app.request("https://peregrine/__rpc__/subscribe", origin)!!
+            app.idle()
+
+            assertEquals("$origin", 400, response.statusCode)
+        }
+
+        assertEquals(0, app.shadowWebView.postedMessages.size)
+    }
+
+    @Test
     fun `an unknown operation is a bad request`() {
-        val response = TestApp().request("https://peregrine/__rpc__/unknown")!!
+        val response = TestApp()
+            .request("https://peregrine/__rpc__/unknown", origin = "https://app")!!
 
         assertEquals(400, response.statusCode)
         assertEquals("Bad Request", response.text)
@@ -108,7 +144,7 @@ class RpcTest {
         val app = TestApp()
 
         for (url in listOf("https://peregrine/__rpc__", "https://peregrine/__rpc__/")) {
-            val response = app.request(url)!!
+            val response = app.request(url, origin = "https://app")!!
 
             assertEquals(url, 400, response.statusCode)
             assertEquals(url, "Bad Request", response.text)
@@ -354,7 +390,7 @@ class RpcTest {
         val app = TestApp(observables = mapOf("count" to MutableSharedFlow()))
 
         assertThrows(IllegalArgumentException::class.java) {
-            app.request("https://peregrine/__rpc__/subscribe")
+            app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")
         }
     }
 }
