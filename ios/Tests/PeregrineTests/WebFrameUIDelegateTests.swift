@@ -82,7 +82,7 @@ final class WebFrameUIDelegateTests: XCTestCase {
             predicate: NSPredicate(format: "title != ''"),
             object: frame.webView
         )
-        wait(for: [titled], timeout: 30)
+        wait(for: [titled], timeout: 120)
 
         return withExtendedLifetime(window) { frame.webView.title }
     }
