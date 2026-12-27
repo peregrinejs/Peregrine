@@ -80,10 +80,9 @@ Choose the platform that changed and describe the change. This creates a file in
 ## CI
 
 CI runs on pull requests and on pushes to `main`. It verifies only the platforms
-a change affects, and all of them when `ci.yml` or `Peregrine.podspec` changes.
-Every release changes the podspec, so release pull requests verify everything.
-In branch protection, require only the check named `CI`. It always reports a
-result, while the platform jobs are skipped when they are not needed.
+a change affects, and all of them for a release. In branch protection, require
+only the check named `CI`. It always reports a result, while the platform jobs are
+skipped when they are not needed.
 
 ## Releasing
 
