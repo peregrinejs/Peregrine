@@ -1,4 +1,4 @@
-body: Your web app no longer receives the same event several times after it reloads or connects again. Each connection now collects your observables from the start, and stops collecting them for the previous connection. A flow that does its work when collected, such as one made with `flow { }`, therefore starts over.
+body: Events from native code no longer arrive more than once after your web app reloads or reconnects. Flows created with `flow { }` now restart on each connection.
 time: 2026-12-27T11:13:47.832968-07:00
 custom:
     Platforms: Android
