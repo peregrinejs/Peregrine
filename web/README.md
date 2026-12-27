@@ -24,7 +24,7 @@ type Interface = {
 
 const client = new ProxyClient<Interface>()
 
-await client.connect(window)
+await client.connect()
 
 const greeting = await client.greet('world')
 
@@ -44,7 +44,7 @@ The package exports two clients:
 
 `ProxyClient` extends `StringClient`, so both have these methods:
 
-- `connect(context)` detects the platform and connects to the native app. Pass `window`. It rejects if the platform is not iOS or Android.
+- `connect()` detects the platform and connects to the native app. It rejects if the platform is not iOS or Android, or if there is no global `window`, such as in server-side rendering.
 - `disconnect()` closes the connection.
 - `get(name)` returns a remote function or observable.
 - `invoke(name, arg)` calls a remote function.

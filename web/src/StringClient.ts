@@ -50,10 +50,10 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     this._subscribeToEvents()
   }
 
-  async connect(context?: Window): Promise<void> {
+  async connect(context: Window = globalThis.window): Promise<void> {
     const deferred = new Deferred<Connector>()
     this._connector = deferred
-    this._context = context ?? null
+    this._context = context
 
     try {
       const connector = await this._loadConnector()

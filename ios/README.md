@@ -56,7 +56,7 @@ type MyRemoteInterface = {
 }
 
 const client = new ProxyClient<MyRemoteInterface>()
-await client.connect(window)
+await client.connect()
 
 console.log(await client.ping('ping'))
 
