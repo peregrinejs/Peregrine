@@ -2,6 +2,7 @@ import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
+import type RemoteObservableEvent from './RemoteObservableEvent'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
@@ -45,14 +46,10 @@ export default class iOSConnection implements Connection {
     }
 
     source.onmessage = (event: MessageEvent<string>) => {
-      const index = event.data.indexOf('$')
-      const observable = event.data.slice(0, index + 1)
-      const message = event.data.slice(index + 1)
-      let data: unknown
+      let received: RemoteObservableEvent
 
       try {
-        assert(observable, 'Observable name is missing.')
-        data = message ? JSON.parse(message) : null
+        received = this.parseEvent(event.data)
       } catch (error) {
         log.error(
           `Ignored malformed event (event.data = %O, error: %O)`,
@@ -63,7 +60,7 @@ export default class iOSConnection implements Connection {
         return
       }
 
-      this.receive({ observable, data })
+      this.receive(received)
     }
 
     source.onerror = (event) => {
@@ -91,6 +88,36 @@ export default class iOSConnection implements Connection {
 
   receive(data: ReceivableData): void {
     this.onReceive(data)
+  }
+
+  /**
+   * Split an event into the observable name, which ends in `$`, and its data,
+   * which is JSON or empty.
+   *
+   * The name can contain other `$`s, so it ends at the first one that is
+   * followed by valid data. An earlier `$` cannot match: JSON allows `$` only
+   * in strings, and the data cannot close a string that the name opened.
+   */
+  private parseEvent(event: string): RemoteObservableEvent {
+    let index = event.indexOf('$')
+    assert(index !== -1, 'Observable name is missing.')
+
+    for (;;) {
+      const observable = event.slice(0, index + 1)
+      const message = event.slice(index + 1)
+
+      try {
+        const data: unknown = message ? JSON.parse(message) : null
+
+        return { observable, data }
+      } catch (error) {
+        index = event.indexOf('$', index + 1)
+
+        if (index === -1) {
+          throw error
+        }
+      }
+    }
   }
 
   private async sendRemoteFunctionRequest(
