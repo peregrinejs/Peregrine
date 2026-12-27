@@ -113,35 +113,26 @@ result, while the platform jobs are skipped when they are not needed.
 All three packages are released together with the same version, even if only one
 changed.
 
-1. On a new branch from the latest `main`, run this from the root:
+While there are changesets on `main`, the Prepare release workflow keeps a pull
+request named `Release X.Y.Z` open. It contains the new version and its section
+of `CHANGELOG.md`, and is updated each time CI passes on `main`.
 
-   ```sh
-   pnpm install --frozen-lockfile
-   pnpm prepare-release
-   ```
+**To release, merge that pull request** once its `CI` check passes. This
+publishes for real and cannot be undone. When CI then passes on `main`, the
+workflow tags the merge commit and starts the release workflow, which:
 
-   This turns the changesets into a new section of `CHANGELOG.md`, deletes them,
-   and sets the new version in `package.json`, `web/package.json`, and
-   `Peregrine.podspec`. It fails if there is nothing to release. Android has no
-   version to edit; it uses the tag name, from `GITHUB_REF_NAME`.
+1. checks that the tag matches the versions in the files, and verifies all three
+   platforms again.
+2. publishes web to npm and Android to Maven Central in separate jobs.
+3. creates a GitHub release with the version's section of `CHANGELOG.md` as its
+   notes.
 
-2. Review the new section and edit it if needed, but keep its `## X.Y.Z` heading.
-   It becomes the notes of the GitHub release.
-3. Open a pull request and merge it once the `CI` check passes.
-4. Tag the merge commit on `main` with the new version and push the tag:
-
-   ```sh
-   git tag X.Y.Z
-   git push origin X.Y.Z
-   ```
-
-   This starts the release workflow, which checks that the tag matches the
-   versions in the files, verifies all three platforms, then publishes web to npm
-   and Android to Maven Central in separate jobs. When both succeed, it creates a
-   GitHub release with the version's section of `CHANGELOG.md` as its notes.
+To change the notes, edit the changesets on `main`. Edits to the release pull
+request are lost the next time it is updated.
 
 iOS has no publish job: SwiftPM reads the tag directly, so the iOS release is
-available as soon as the tag is pushed.
+available as soon as the tag is created. Android has no version to edit; it uses
+the tag name, from `GITHUB_REF_NAME`.
 
 CocoaPods [made trunk read-only](https://blog.cocoapods.org/) in December 2026,
 so new versions cannot be published there; the podspec is kept for installing
@@ -160,6 +151,20 @@ version, exactly as written.
 Never move or reuse a tag that has been pushed. SwiftPM users may already have
 resolved it. Plain tags up to `0.13.2` are iOS-only releases from before the
 monorepo.
+
+### If CI fails on the release commit
+
+Nothing is tagged or published. If the cause was outside the code, rerun the
+failed CI jobs on `main`, and the release continues when they pass. Otherwise fix
+it in a pull request with a changeset, and release the next version instead.
+
+### Releasing by hand
+
+If the automation is broken, run `pnpm install --frozen-lockfile` and
+`pnpm prepare-release` on a branch, and merge the result. If the merge commit is
+not tagged after CI passes, tag it with the plain version and push the tag. This
+starts the release workflow too. If there is a tag but no release run, run the
+Release workflow from the Actions tab and choose the tag.
 
 ### If a publish job fails
 

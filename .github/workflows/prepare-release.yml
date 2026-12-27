@@ -1,0 +1,46 @@
+name: Prepare release
+
+# Keeps a release pull request open while there are changesets on main, and tags
+# the commit when that pull request is merged. Both wait for CI to pass on main,
+# because the tag alone releases iOS.
+#
+# Pushes, tags, and pull requests made with GITHUB_TOKEN do not start other
+# workflows by themselves, so this starts them with `gh workflow run`.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# There is no concurrency group: it could drop the waiting run for a release
+# commit, which would then never be tagged.
+
+jobs:
+  prepare:
+    name: Prepare
+    # A fork's branch can also be named main, so check that this was a push.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start workflows
+      contents: write # push the release branch and the tag
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - run: scripts/tag-release.sh
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: scripts/update-release-pr.sh
