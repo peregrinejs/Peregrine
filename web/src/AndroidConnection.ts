@@ -125,6 +125,17 @@ export default class AndroidConnection implements Connection {
       return
     }
 
+    // Messages from the native library have an empty origin. Messages from pages
+    // never do: the origin of a sandboxed frame, for example, is 'null'.
+    if (event.origin !== '') {
+      log.debug(
+        `Received 'message' from context with unexpected origin (event.origin = %O)`,
+        event.origin,
+      )
+
+      return
+    }
+
     if (!this.connected) {
       log.error(
         `Received 'message' from context before a connection was attempted (event.data = %O)`,
