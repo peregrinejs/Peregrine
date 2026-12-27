@@ -42,8 +42,9 @@ Requires JDK 17 and the Android SDK, with `ANDROID_HOME` set. From `android/`:
 
 ### Web
 
-Requires Node.js 22.12 or later and pnpm 10 or later. pnpm downloads and runs the
-exact version pinned as `packageManager` in `web/package.json`. From `web/`:
+Requires an LTS release of Node.js, 22.18 or later, and pnpm 10 or later. pnpm
+downloads and runs the exact version pinned as `packageManager` in
+`web/package.json`. From `web/`:
 
 ```sh
 pnpm install --frozen-lockfile

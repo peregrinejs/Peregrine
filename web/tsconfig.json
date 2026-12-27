@@ -1,20 +1,17 @@
 {
   "compilerOptions": {
-    "declaration": false,
     "esModuleInterop": true,
-    "importHelpers": true,
+    "isolatedModules": true,
     "lib": [
       "dom",
       "es2022"
     ],
     "module": "es2022",
     "moduleResolution": "node",
-    "noEmitHelpers": true,
+    "noEmit": true,
     "noImplicitOverride": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "outDir": "dist",
-    "sourceMap": true,
     "strict": true,
     "target": "es2022",
     "types": []

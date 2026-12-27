@@ -7,11 +7,8 @@ export default defineConfig([
   {
     languageOptions: {
       parserOptions: {
-        projectService: {
-          // tsconfig.json excludes the tests
-          allowDefaultProject: ['src/__tests__/*.ts', 'src/lib/__tests__/*.ts'],
-          defaultProject: 'tsconfig.test.json',
-        },
+        // The first one that includes a file is used, so only tests have Node types.
+        project: ['tsconfig.json', 'tsconfig.test.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
