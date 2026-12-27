@@ -32,6 +32,14 @@ class AppAssetsTest {
     }
 
     @Test
+    fun `serves files with special characters in their name`() {
+        assertServes("percent", "https://app/100%25.txt")
+        assertServes("escape", "https://app/a%2541.txt")
+        assertServes("symbols", "https://app/a+b%20%231.txt")
+        assertServes("symbols", "https://app/a%2Bb%20%231.txt")
+    }
+
+    @Test
     fun `serves the index file of a folder`() {
         assertServes("index", "https://app")
         assertServes("index", "https://app/")
@@ -79,6 +87,10 @@ class AppAssetsTest {
         assertNotFound("https://app/%2e%2e/secret.txt")
         assertNotFound("https://app/%252e%252e%252fsecret.txt")
         assertNotFound("https://app/nested/..%2F..%2Fsecret.txt")
+        assertNotFound("https://app/..%252Fsecret.txt")
+        assertNotFound("https://app/%25252e%25252e%25252fsecret.txt")
+        assertNotFound("https://app/..%5Csecret.txt")
+        assertNotFound("https://app/%252e%252e%255csecret.txt")
     }
 
     @Test
