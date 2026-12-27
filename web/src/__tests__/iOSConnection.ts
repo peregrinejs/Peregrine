@@ -167,6 +167,20 @@ it.each(['', '.', '..', '/', 'a/b', '/a', 'a/'])(
   },
 )
 
+it('should reject a call to a function with an unsupported name', async () => {
+  const connector = new iOSConnector({
+    context: {} as Window,
+    events: new AsyncIterableSubject<RemoteObservableEvent>(),
+  })
+  const connected = connector.connect()
+  FakeEventSource.last.onopen?.()
+  await connected
+
+  await expect(
+    connector.invoke({ ...request, function: 'a/b' }),
+  ).rejects.toThrow("Function name is not supported on iOS: 'a/b'")
+})
+
 it.each([
   ['an ArrayBuffer', new Uint8Array([0, 1, 254, 255]).buffer, [0, 1, 254, 255]],
   ['an empty ArrayBuffer', new ArrayBuffer(0), []],
