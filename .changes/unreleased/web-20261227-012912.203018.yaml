@@ -1,4 +1,0 @@
-body: Events from iOS observables with an extra `$` in their name, such as `a$b$`, now arrive. Before, they were lost.
-time: 2026-12-27T01:29:12.203018-07:00
-custom:
-    Platforms: web

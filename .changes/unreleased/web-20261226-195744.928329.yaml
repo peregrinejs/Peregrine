@@ -1,4 +1,0 @@
-body: '`ClientError` and the types `RemoteInterface`, `RemoteFunction`, `RemoteObservable` and `RemoteFunctions` can now be imported from `@peregrine/web`. Use the new `isClientError(error)` to recognize errors from native functions. Their `name` is now `ClientError` instead of `Error`.'
-time: 2026-12-26T19:57:44.928329-07:00
-custom:
-    Platforms: web

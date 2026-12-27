@@ -1,4 +1,0 @@
-body: A malformed message from the page no longer crashes the app. If the message is a function call with an ID, the call fails with an error. Any other malformed message is logged and ignored.
-time: 2026-12-27T10:13:26.796615-07:00
-custom:
-    Platforms: Android

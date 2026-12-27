@@ -1,4 +1,0 @@
-body: On iOS, calling a native function with an argument that cannot be sent, such as an object with a circular reference, now fails with an error instead of waiting forever.
-time: 2026-12-27T09:44:36.238279-07:00
-custom:
-    Platforms: web

@@ -1,4 +1,0 @@
-body: On Android, `connect()` now accepts the connection only from the native side of the app.
-time: 2026-12-27T01:31:52.00972-07:00
-custom:
-    Platforms: web
