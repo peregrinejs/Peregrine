@@ -1,6 +1,7 @@
 import { afterEach, expect, expectTypeOf, it, vi } from 'vitest'
 
 import type {
+  ClientError,
   RemoteFunction,
   RemoteFunctions,
   RemoteInterface,
@@ -8,7 +9,7 @@ import type {
 } from '..'
 
 import * as Peregrine from '..'
-import { ClientError, ProxyClient, StringClient } from '..'
+import { isClientError, ProxyClient, StringClient } from '..'
 
 type TestInterface = {
   echo: RemoteFunction<string, string>
@@ -68,7 +69,7 @@ afterEach(() => {
 
 it('should only export the public API at runtime', () => {
   expect(new Set(Object.keys(Peregrine))).toEqual(
-    new Set(['ClientError', 'ProxyClient', 'StringClient']),
+    new Set(['isClientError', 'ProxyClient', 'StringClient']),
   )
 })
 
@@ -103,14 +104,35 @@ it.each([
         error = e
       }
 
-      if (!(error instanceof ClientError)) {
+      if (!isClientError(error)) {
         throw new Error('Expected a ClientError.')
       }
 
+      expectTypeOf(error).toEqualTypeOf<ClientError>()
       expectTypeOf(error.code).toEqualTypeOf<string | null>()
       expect(error).toBeInstanceOf(Error)
+      expect(error.name).toBe('ClientError')
       expect(error.message).toBe('No')
       expect(error.code).toBe(code)
     }
   },
 )
+
+it('should recognize a ClientError from another copy of the package', async () => {
+  const { default: OriginalClientError } = await import('../ClientError')
+  vi.resetModules()
+  const { default: OtherClientError } = await import('../ClientError')
+  const error: unknown = new OtherClientError('No')
+  expect(error).not.toBeInstanceOf(OriginalClientError)
+  expect(isClientError(error)).toBe(true)
+})
+
+it.each([
+  undefined,
+  null,
+  'ClientError',
+  new Error('No'),
+  Object.assign(new Error('No'), { code: 'DENIED' }),
+])('should not recognize %s as a ClientError', (error) => {
+  expect(isClientError(error)).toBe(false)
+})
