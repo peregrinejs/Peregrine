@@ -2,14 +2,13 @@
 
 ## Layout
 
-| Path                | Contents                                      |
-| ------------------- | --------------------------------------------- |
-| `ios/`              | Swift sources and tests                       |
-| `android/`          | Gradle project: `peregrine` library and `app` |
-| `web/`              | TypeScript package                            |
-| `Package.swift`     | Swift package manifest                        |
-| `Peregrine.podspec` | CocoaPods spec                                |
-| `scripts/`          | CI scripts                                    |
+| Path            | Contents                                      |
+| --------------- | --------------------------------------------- |
+| `ios/`          | Swift sources and tests                       |
+| `android/`      | Gradle project: `peregrine` library and `app` |
+| `web/`          | TypeScript package                            |
+| `Package.swift` | Swift package manifest                        |
+| `scripts/`      | CI scripts                                    |
 
 `Package.swift` is at the root because SwiftPM only looks for a manifest at the
 root of a git repository. It points to the sources in `ios/`.
@@ -80,8 +79,8 @@ Describe the change and select the platforms it affects. This creates a file in
 ## Releasing
 
 All three packages are released together with the same version, even if only one
-changed. `Peregrine.podspec` has the version, which Changie updates. The npm and
-Android packages get it from the tag, so `web/package.json` always says `0.0.0`.
+changed. The version comes from the tag, so `web/package.json` always says
+`0.0.0`.
 
 1. On a new branch from the latest `main`, turn the entries into a new version:
 
@@ -110,8 +109,7 @@ The tag alone releases iOS, through SwiftPM. It also starts the release workflow
 which publishes to npm and Maven Central, then creates a GitHub release. A new
 version can take a while to appear on Maven Central.
 
-Never move or reuse a pushed tag. The podspec is only for installing from git,
-because CocoaPods trunk is read-only.
+Never move or reuse a pushed tag.
 
 ### If a publish job fails
 
@@ -123,18 +121,12 @@ Check whether the version was published, on npm or in the
 - **Published anyway:** do not rerun the job. Once both packages are out, create
   the GitHub release by hand.
 
-### Owner setup
+### Credentials
 
-This is needed once, before the first release from this repository.
-
-- **npm:** add a [trusted publisher](https://docs.npmjs.com/trusted-publishers)
-  to `@peregrine/web` for GitHub Actions: organization `peregrinejs`, repository
-  `Peregrine`, workflow `release.yml`, no environment, and `npm publish` as an
-  allowed action. No npm token is needed. The configuration expires unless it is
-  used to publish within 2 days, so add it just before the release.
-- **Maven Central:** add these GitHub Actions secrets:
-  - `SONATYPE_USERNAME` and `SONATYPE_PASSWORD`: a Central Portal
-    [user token](https://central.sonatype.org/publish/generate-portal-token/),
-    not an account login or an old OSSRH token.
-  - `SIGNING_KEY_ID`, `SIGNING_KEY`, and `SIGNING_PASSWORD`: the ASCII-armored
-    GPG private key that signs the artifacts, its id, and its passphrase.
+- **npm** uses a [trusted publisher](https://docs.npmjs.com/trusted-publishers)
+  tied to `release.yml`, so there is no token. Do not rename that file.
+- **Maven Central** uses GitHub Actions secrets. `SONATYPE_USERNAME` and
+  `SONATYPE_PASSWORD` are a Central Portal
+  [user token](https://central.sonatype.org/publish/generate-portal-token/).
+  `SIGNING_KEY_ID`, `SIGNING_KEY`, and `SIGNING_PASSWORD` are an ASCII-armored GPG
+  private key, its id, and its passphrase.
