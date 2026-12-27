@@ -32,8 +32,9 @@ fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # Each pattern captures the text before the version, and the version itself.
-package_json=web/package.json
-package_json_pattern='^(  "version": ")([^"]*)(?=")'
+root_json=package.json
+web_json=web/package.json
+json_pattern='^(  "version": ")([^"]*)(?=")'
 podspec=Peregrine.podspec
 podspec_pattern='^(\s*spec\.version\s*=\s*")([^"]*)(?=")'
 
@@ -53,12 +54,14 @@ write_version() {
     echo "$1: $version"
 }
 
-# Read both first, so that nothing is written if either file is not as expected.
-package_json_version=$(read_version "$package_json" "$package_json_pattern")
+# Read them all first, so that nothing is written if any file is not as expected.
+root_version=$(read_version "$root_json" "$json_pattern")
+web_version=$(read_version "$web_json" "$json_pattern")
 podspec_version=$(read_version "$podspec" "$podspec_pattern")
 
 if ! $check; then
-    write_version "$package_json" "$package_json_pattern"
+    write_version "$root_json" "$json_pattern"
+    write_version "$web_json" "$json_pattern"
     write_version "$podspec" "$podspec_pattern"
     exit
 fi
@@ -72,6 +75,7 @@ check_version() {
         status=1
     fi
 }
-check_version "$package_json" "$package_json_version"
+check_version "$root_json" "$root_version"
+check_version "$web_json" "$web_version"
 check_version "$podspec" "$podspec_version"
 exit $status

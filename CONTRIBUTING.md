@@ -10,6 +10,8 @@
 | `Package.swift`     | Swift package manifest                        |
 | `Peregrine.podspec` | CocoaPods spec                                |
 | `scripts/`          | Release scripts                               |
+| `.changeset/`       | Changelog entries for the next release        |
+| `package.json`      | Release tooling and the shared version        |
 
 `Package.swift` is at the root because SwiftPM only looks for a manifest at the
 root of a git repository. It points to the sources in `ios/`.
@@ -60,13 +62,44 @@ protocol: URLs, message formats, and error responses. Change it on iOS, Android,
 and web in the same pull request, so that every release works with itself. The
 web side is in `web/src/iOSConnection.ts` and `web/src/AndroidConnection.ts`.
 
-Do not edit [CHANGELOG.md](CHANGELOG.md) in ordinary pull requests. Its entries
-are written when a version is released.
+## Adding a changeset
+
+Add a changeset to every pull request that changes something users will notice.
+Skip it for changes to tests, CI, or internal docs. Do not edit
+[CHANGELOG.md](CHANGELOG.md); a release generates its entries from the
+changesets.
+
+Create a Markdown file with any unique name in `.changeset/`, such as
+`.changeset/photos-prefix.md`:
+
+```md
+---
+"peregrine": patch
+---
+
+**iOS:** A path handler registered as `photos` no longer receives requests for
+other names that start the same way, such as `photosextra`.
+```
+
+Or run `pnpm install` and `pnpm changeset` from the root to be asked for the
+same things. The package is always `peregrine`, since all platforms share one
+version. Start the text with the platforms that changed, such as `**iOS:**` or
+`**Android, web:**`, and use a separate changeset for each separate change.
+
+Until 1.0.0, choose the bump like this:
+
+- `patch`: bug fixes, and small additions that complete an existing feature.
+- `minor`: new features, and any change that may require users to update their
+  code.
+- `major`: do not use it, because it would release 1.0.0.
+
+A release uses the largest bump among its changesets.
 
 ## CI
 
 CI runs on pull requests and on pushes to `main`. It verifies only the platforms
-a change affects, and all of them when shared files such as `scripts/` change.
+a change affects, and all of them when `ci.yml` or `Peregrine.podspec` changes.
+Every release changes the podspec, so release pull requests verify everything.
 In branch protection, require only the check named `CI`. It always reports a
 result, while the platform jobs are skipped when they are not needed.
 
@@ -75,21 +108,22 @@ result, while the platform jobs are skipped when they are not needed.
 All three packages are released together with the same version, even if only one
 changed.
 
-1. Set the version in `web/package.json` and `Peregrine.podspec`, then check it:
+1. On a new branch from the latest `main`, run this from the root:
 
    ```sh
-   scripts/set-version.sh X.Y.Z
-   scripts/set-version.sh --check X.Y.Z
+   pnpm install --frozen-lockfile
+   pnpm prepare-release
    ```
 
-   The check exits nonzero on a mismatch. Android has no version to edit; it
-   uses the tag name, from `GITHUB_REF_NAME`.
+   This turns the changesets into a new section of `CHANGELOG.md`, deletes them,
+   and sets the new version in `package.json`, `web/package.json`, and
+   `Peregrine.podspec`. It fails if there is nothing to release. Android has no
+   version to edit; it uses the tag name, from `GITHUB_REF_NAME`.
 
-2. In `CHANGELOG.md`, add a section headed `## X.Y.Z`. Describe each change since
-   the last release that users will notice, and say which platforms it affects.
-   The release workflow stops before publishing if this section is missing.
+2. Review the new section and edit it if needed, but keep its `## X.Y.Z` heading.
+   It becomes the notes of the GitHub release.
 3. Open a pull request and merge it once the `CI` check passes.
-4. Tag the merge commit on `main` and push the tag:
+4. Tag the merge commit on `main` with the new version and push the tag:
 
    ```sh
    git tag X.Y.Z
@@ -107,6 +141,9 @@ available as soon as the tag is pushed.
 CocoaPods [made trunk read-only](https://blog.cocoapods.org/) in December 2026,
 so new versions cannot be published there; the podspec is kept for installing
 straight from git with `pod 'Peregrine', :git => '<repository URL>', :tag => 'X.Y.Z'`.
+
+Do not run `changeset publish` or `changeset git-tag`. Publishing is done only by
+the release workflow, and Changesets would name the tag `vX.Y.Z`.
 
 ### Tags
 
