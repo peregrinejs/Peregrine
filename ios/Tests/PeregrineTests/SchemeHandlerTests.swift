@@ -201,6 +201,19 @@ final class SchemeHandlerTests: XCTestCase {
         assertEvents(["Late"], receivedBy: "second")
     }
 
+    func testEventStaysQueuedWhenSubscriptionClosesEarly() {
+        blockRequests()
+        events.send(Event("Early"))
+
+        run("const closed = new EventSource('peregrine:///__rpc__/subscribe')")
+        run("closed.close()")
+        run("")
+        blocker.unblock.signal()
+
+        subscribe(as: "source")
+        assertEvents(["Early"], receivedBy: "source")
+    }
+
     func testEventIsSentAfterOlderSubscriptionCloses() {
         subscribe(as: "older")
         subscribe(as: "newer")
