@@ -82,7 +82,7 @@ export default class iOSConnection implements Connection {
 
   send(data: SendableData): void {
     assert(isNonNull(this.source), ErrorMessages.NOT_CONNECTED)
-    // Throw here, because the caller cannot receive an error response yet.
+    // Throw here, so that the caller gets this error and not an error response.
     const invokeURL = this.getInvokeURL(data.function)
     // eslint-disable-next-line @typescript-eslint/no-floating-promises
     this.sendRemoteFunctionRequest(data, invokeURL)

@@ -64,8 +64,15 @@ export default abstract class BaseConnector implements Connector {
       )
     }
 
-    this.connection.send(request)
+    // Add it before sending, because the response may arrive during `send()`.
     this.invocations.set(request.id, response)
+
+    try {
+      this.connection.send(request)
+    } catch (error) {
+      this.invocations.delete(request.id)
+      throw error
+    }
 
     return response.promise
   }

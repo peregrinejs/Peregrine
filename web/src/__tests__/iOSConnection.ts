@@ -270,6 +270,44 @@ it.each([
   },
 )
 
+it('should reject a call with an argument that cannot be converted', async () => {
+  const fetch = vi.fn<Window['fetch']>(async () => new Response())
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const context = { fetch } as unknown as Window
+  const connector = new iOSConnector({ context, events })
+  const client = new StringClient<{
+    echo: (data: object) => Promise<unknown>
+  }>({ connector, events })
+  const connected = client.connect()
+  await wait(0)
+  FakeEventSource.last.onopen?.()
+  await connected
+
+  const circular: Record<string, unknown> = {}
+  circular.self = circular
+  await expect(client.invoke('echo', circular)).rejects.toMatchObject({
+    name: 'ClientError',
+    message: expect.stringContaining('circular structure') as string,
+    code: null,
+  })
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('should not keep a call to a function with an unsupported name', async () => {
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const connector = new iOSConnector({ context: {} as Window, events })
+  const client = new StringClient({ connector, events })
+  const connected = client.connect()
+  await wait(0)
+  FakeEventSource.last.onopen?.()
+  await connected
+
+  await expect(client.invoke('a/b')).rejects.toThrow(
+    "Function name is not supported on iOS: 'a/b'",
+  )
+  expect(connector['invocations'].size).toBe(0)
+})
+
 it('should report a failed fetch as an error response', async () => {
   const received = await invoke(async () => {
     throw new TypeError('Load failed')
