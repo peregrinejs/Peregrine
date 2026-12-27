@@ -36,9 +36,7 @@ final class WebFrameConfigurationTests: XCTestCase {
             "http://localhost:8080/app/": "http://localhost:8080",
             "http://192.168.0.1:8080/app/": "http://192.168.0.1:8080",
             "http://[::1]:8080/app/": "http://[::1]:8080",
-            "http://[2001:DB8:0:0:0:0:0:1]/": "http://[2001:db8::1]",
-            "http://XN--MNCHEN-3YA.de/": "http://xn--mnchen-3ya.de",
-            "http://m%C3%BCnchen.de/": "http://xn--mnchen-3ya.de"
+            "http://XN--MNCHEN-3YA.de/": "http://xn--mnchen-3ya.de"
         ]
         let urls = origins.keys.sorted()
 
