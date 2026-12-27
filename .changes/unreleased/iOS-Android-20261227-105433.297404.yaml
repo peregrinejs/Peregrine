@@ -1,4 +1,4 @@
-body: '`call.request.text` is now optional, and is `nil` on iOS and `null` on Android when a function is called without data. Before, it was an empty string on iOS and the text `"null"` on Android. On iOS, `text` is now optional on `Event` and `Transferable` too. Update code that uses `text` as a plain string or checks for those values. Passing `null` explicitly still gives the text `"null"`.'
+body: '`call.request.text` is now optional. When a function is called without data, it is `nil` on iOS and `null` on Android, instead of an empty string on iOS and the text `"null"` on Android. If your app checks for those values to detect missing data, check for `nil` or `null` instead. On iOS, `Event.text` is now optional too.'
 time: 2026-12-27T10:54:33.297404-07:00
 custom:
     Platforms: iOS, Android
