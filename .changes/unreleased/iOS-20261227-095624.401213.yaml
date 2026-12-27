@@ -1,0 +1,4 @@
+body: Posting a message to the `peregrine` script message handler no longer crashes the app. The message is ignored, and the promise that `postMessage()` returns is rejected.
+time: 2026-12-27T09:56:24.401213-07:00
+custom:
+    Platforms: iOS

@@ -6,6 +6,7 @@ internal class WebFrameScriptMessageHandler: NSObject, WKScriptMessageHandlerWit
         didReceive message: WKScriptMessage,
         replyHandler: @escaping (Any?, String?) -> Void
     ) {
-        fatalError("WebFrameScriptMessageHandler does not yet handle messages.")
+        log("Ignored a script message, because Peregrine does not handle them.", level: .warn)
+        replyHandler(nil, "Peregrine does not handle script messages.")
     }
 }
