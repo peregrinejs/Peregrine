@@ -39,7 +39,6 @@ internal class Server(private val frame: WebFrame) {
     private fun handleUserDirective(url: Uri): WebResourceResponse? {
         val segments = url.pathSegments
         val path = "/${segments.drop(1).joinToString("/")}"
-        // Handlers are registered with a slash at the end, which the segments leave out.
         val handlerPath = "$path/"
         val directivePath = if (handlerPath in frame.configuration.pathHandlers) handlerPath else path
         val directiveUrl = url.buildUpon()
