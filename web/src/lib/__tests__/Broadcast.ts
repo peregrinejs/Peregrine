@@ -9,16 +9,20 @@ const iterate = <T>(iterable: AsyncIterable<T>) =>
 const end = { value: undefined, done: true }
 
 // The project does not include types for Node modules.
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const v8 = await vi.importActual<any>('v8')
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const vm = await vi.importActual<any>('vm')
+interface V8 {
+  setFlagsFromString: (flags: string) => void
+}
+
+interface VM {
+  runInNewContext: (code: 'gc') => () => void
+}
+
+const v8 = await vi.importActual<V8>('v8')
+const vm = await vi.importActual<VM>('vm')
 
 const collectGarbage = async () => {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
   v8.setFlagsFromString('--expose-gc')
   await wait(0) // a WeakRef keeps its target alive until the current job ends
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
   vm.runInNewContext('gc')()
 }
 

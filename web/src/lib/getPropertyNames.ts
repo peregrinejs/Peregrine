@@ -1,14 +1,12 @@
-export default function getPropertyNames(obj: any): Set<string | symbol> {
+export default function getPropertyNames(obj: object): Set<string | symbol> {
   const names: Set<string | symbol> = new Set()
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-  let proto = obj
+  let proto: unknown = obj
 
   while (proto !== null) {
     for (const prop of Object.getOwnPropertyNames(proto)) {
       names.add(prop)
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     proto = Object.getPrototypeOf(proto)
   }
 

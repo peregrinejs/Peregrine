@@ -15,45 +15,41 @@ class ProxyClient<T extends RemoteInterface> extends StringClient<T> {
 
 type Endpoint = ((...args: any[]) => any) | AsyncIterator<any>
 
-const createProxy = (client: ProxyClient<any>, basePath?: string) => {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+const createProxy = (
+  client: ProxyClient<RemoteInterface>,
+  basePath?: string,
+) => {
   const target = basePath ? client.get(basePath) : client
   const targetProperties = getPropertyNames(target)
 
-  const handler: ProxyHandler<ProxyClient<any>> = {
-    apply: (_1, _2, args) => {
+  const handler: ProxyHandler<typeof target> = {
+    apply: (_1, _2, args): unknown => {
       assert(isNonNull(basePath), ErrorMessages.BAD_INVOCATION)
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return
-      return client.invoke(basePath, ...args)
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      return (client as ProxyClient<any>).invoke(basePath, ...args)
     },
-    get: (_, property) => {
+    get: (_, property): unknown => {
       if (typeof property === 'symbol' || targetProperties.has(property)) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return
         return target[property as keyof typeof target]
       }
 
       const endpointPath = basePath ? `${basePath}.${property}` : property
 
       if (property.endsWith('$')) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-return
         return client.get(endpointPath)
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      let proxy = client._proxyCache.get(endpointPath)
+      let proxy: unknown = client._proxyCache.get(endpointPath)
 
       if (!proxy) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         proxy = createProxy(client, endpointPath)
         client._proxyCache.set(endpointPath, proxy)
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return
       return proxy
     },
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
   return new Proxy(target, handler)
 }
 
@@ -63,8 +59,8 @@ const _ProxyClient: {
     ...args: ConstructorParameters<typeof ProxyClient>
   ): DottedToNested<T, Endpoint> & ProxyClient<T>
 } = new Proxy(ProxyClient, {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return
-  construct: (target, args) => createProxy(new target(...args)),
+  construct: (target, args: ConstructorParameters<typeof ProxyClient>) =>
+    createProxy(new target(...args)),
 }) as any
 
 export default _ProxyClient
