@@ -27,16 +27,16 @@ the [changelog](CHANGELOG.md).
 ## Install
 
 Replace `X.Y.Z` with the
-[release](https://github.com/peregrinejs/peregrine/tags) you want. These
+[release](https://github.com/peregrinejs/Peregrine/tags) you want. These
 examples pin an exact version to keep the packages in step.
 
 ### iOS
 
 Requires iOS 14 or later. In Xcode, add a package dependency with the URL
-`https://github.com/peregrinejs/peregrine`, or add it to `Package.swift`:
+`https://github.com/peregrinejs/Peregrine`, or add it to `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/peregrinejs/peregrine", exact: "X.Y.Z")
+.package(url: "https://github.com/peregrinejs/Peregrine", exact: "X.Y.Z")
 ```
 
 ### Android

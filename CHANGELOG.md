@@ -13,7 +13,7 @@ some platforms, because all three are always released together.
 - **Android, web:** The version jumps from 0.2.x (0.2.0 on Android, 0.2.1 on
   web) to 0.14.0 to line up with iOS, which was at 0.13.2. No versions in
   between were published.
-- **iOS:** The repository URL is now `https://github.com/peregrinejs/peregrine`.
+- **iOS:** The repository URL is now `https://github.com/peregrinejs/Peregrine`.
   New versions are not published to CocoaPods trunk, which is read-only.
 - **Android:** The published POM now declares the MIT license. It still said GPL
   version 3 in 0.2.0, after the library was relicensed. Releases now include

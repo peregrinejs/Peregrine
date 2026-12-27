@@ -142,7 +142,7 @@ This is needed once, before the first release from this repository.
 
 - **npm:** add a [trusted publisher](https://docs.npmjs.com/trusted-publishers)
   to `@peregrine/web` for GitHub Actions: organization `peregrinejs`, repository
-  `peregrine`, workflow `release.yml`, no environment, and `npm publish` as an
+  `Peregrine`, workflow `release.yml`, no environment, and `npm publish` as an
   allowed action. No npm token is needed. The configuration expires unless it is
   used to publish within 2 days, so add it just before the release.
 - **Maven Central:** add these GitHub Actions secrets:
