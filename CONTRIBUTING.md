@@ -69,8 +69,15 @@ Skip it for changes to tests, CI, or internal docs. Do not edit
 [CHANGELOG.md](CHANGELOG.md); a release generates its entries from the
 changesets.
 
-Create a Markdown file with any unique name in `.changeset/`, such as
-`.changeset/photos-prefix.md`:
+From the root, run:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm changeset
+```
+
+Choose a bump and describe the change. This creates a file in `.changeset/` to
+commit with your change, which you can edit freely:
 
 ```md
 ---
@@ -81,10 +88,8 @@ Create a Markdown file with any unique name in `.changeset/`, such as
 other names that start the same way, such as `photosextra`.
 ```
 
-Or run `pnpm install` and `pnpm changeset` from the root to be asked for the
-same things. The package is always `peregrine`, since all platforms share one
-version. Start the text with the platforms that changed, such as `**iOS:**` or
-`**Android, web:**`, and use a separate changeset for each separate change.
+Start the description with the platforms that changed, such as `**iOS:**` or
+`**Android, web:**`. Add a separate changeset for each separate change.
 
 Until 1.0.0, choose the bump like this:
 
