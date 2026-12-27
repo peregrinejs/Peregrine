@@ -3,6 +3,7 @@ package com.peregrinejs
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +33,30 @@ class PathHandlersTest {
         assertEquals("photos: a.txt", text("photos/a.txt?query#hash"))
         assertEquals("photos: wörld 100%.txt", text("photos/w%C3%B6rld%20100%25.txt"))
         assertEquals("files: a.txt", text("my%20files/new/a.txt"))
+    }
+
+    @Test
+    fun `a handler is given an empty path for its own URL`() {
+        val app = TestApp(
+            pathHandlers = mapOf(
+                "/photos/" to EchoPathHandler("photos"),
+                "/my files/new/" to EchoPathHandler("files"),
+            )
+        )
+        val text = { path: String -> app.request("https://peregrine/__user__/$path")?.text }
+
+        assertEquals("photos: ", text("photos/"))
+        assertEquals("photos: ", text("photos/?query#hash"))
+        assertEquals("files: ", text("my%20files/new/"))
+        assertNull(text("photosextra/"))
+        assertNull(text("my%20files/"))
+    }
+
+    @Test
+    fun `a slash at the end of a path below the handler is left out`() {
+        val app = TestApp(pathHandlers = mapOf("/photos/" to EchoPathHandler("photos")))
+
+        assertEquals("photos: a", app.request("https://peregrine/__user__/photos/a/")?.text)
     }
 
     @Test
@@ -88,5 +113,22 @@ class PathHandlersTest {
         )) {
             assertNull(path, app.request("https://peregrine/__user__/photos/$path")?.text)
         }
+    }
+
+    @Test
+    fun `internal storage serves nothing for the folder itself`() {
+        val context = RuntimeEnvironment.getApplication()
+        val folder = File(context.filesDir, "photos").apply { mkdirs() }
+        File(folder, "a.txt").writeText("photo")
+
+        val app = TestApp(
+            pathHandlers = mapOf(
+                "/photos/" to WebViewAssetLoader.InternalStoragePathHandler(context, folder)
+            )
+        )
+        val response = app.request("https://peregrine/__user__/photos/")
+
+        assertNotNull(response)
+        assertNull(response?.data)
     }
 }
