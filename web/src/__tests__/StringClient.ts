@@ -7,7 +7,9 @@ import type Connection from '../Connection'
 import type RemoteObservableEvent from '../RemoteObservableEvent'
 
 import BaseConnector from '../BaseConnector'
+import { ErrorMessages } from '../Client'
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
+import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -246,4 +248,188 @@ it('should only keep events in memory for observables that are kept', async () =
   await flush()
   expect(values).toEqual([{}])
   await client.disconnect() // keeps the client itself in memory until here
+})
+
+type EchoInterface = { echo: (data: string) => Promise<string> }
+
+/**
+ * Create a client whose connection attempts wait to be settled by the test.
+ */
+const createPendingClient = () => {
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const connector = new TestConnector({ context: {} as Window, events })
+  const attempts: Deferred<void>[] = []
+
+  vi.spyOn(connector, 'connect').mockImplementation(() => {
+    const attempt = new Deferred<void>()
+    attempts.push(attempt)
+    return attempt.promise
+  })
+  vi.spyOn(connector, 'disconnect').mockResolvedValue()
+  vi.spyOn(connector, 'url').mockResolvedValue(new URL('test://file'))
+  vi.spyOn(connector, 'invoke').mockImplementation(async ({ id, data }) => ({
+    id,
+    status: 'success',
+    data,
+  }))
+
+  return { client: new StringClient<EchoInterface>({ connector }), attempts }
+}
+
+/**
+ * Get the results of promises, without waiting for those that are pending.
+ */
+const settle = (promises: Promise<unknown>[]): Promise<unknown[]> => {
+  const timeout = async () => {
+    await flush()
+    return 'pending'
+  }
+
+  return Promise.all(
+    promises.map(async (promise) => {
+      try {
+        return await Promise.race([promise, timeout()])
+      } catch (error) {
+        return error
+      }
+    }),
+  )
+}
+
+const callAll = (client: StringClient<EchoInterface>) => [
+  client.get('echo')('hi'),
+  client.url('file'),
+  client.disconnect(),
+]
+
+const notConnected = new Error(ErrorMessages.NOT_CONNECTED)
+
+it('should reject calls that wait for a connection that fails', async () => {
+  const { client, attempts } = createPendingClient()
+  const connecting = client.connect()
+  const calls = callAll(client)
+  await flush()
+  const error = new Error('no connection')
+  attempts[0].reject(error)
+
+  expect(await settle([connecting, ...calls])).toEqual([
+    error,
+    error,
+    error,
+    error,
+  ])
+})
+
+it('should complete calls that wait for a connection that succeeds', async () => {
+  const { client, attempts } = createPendingClient()
+  const connecting = client.connect()
+  const calls = [client.get('echo')('hi'), client.url('file')]
+  expect(await settle(calls)).toEqual(['pending', 'pending'])
+  attempts[0].resolve()
+  await connecting
+
+  expect(await settle(calls)).toEqual(['hi', new URL('test://file')])
+})
+
+it('should not be connected after a failure until it connects again', async () => {
+  const { client, attempts } = createPendingClient()
+  const failing = client.connect()
+  await flush()
+  attempts[0].reject(new Error('no connection'))
+  await expect(failing).rejects.toThrow('no connection')
+
+  expect(await settle(callAll(client))).toEqual([
+    notConnected,
+    notConnected,
+    notConnected,
+  ])
+
+  const connecting = client.connect()
+  await flush()
+  attempts[1].resolve()
+  await connecting
+
+  expect(await settle(callAll(client))).toEqual([
+    'hi',
+    new URL('test://file'),
+    undefined,
+  ])
+})
+
+it('should not be connected after the platform is not recognized', async () => {
+  const client = new StringClient<EchoInterface>()
+  const context = { navigator: { userAgent: '' } } as Window
+  await expect(client.connect(context)).rejects.toThrow(
+    ErrorMessages.UNKNOWN_PLATFORM,
+  )
+
+  expect(await settle(callAll(client))).toEqual([
+    notConnected,
+    notConnected,
+    notConnected,
+  ])
+})
+
+it('should only reject connect() when it fails and no calls wait', async () => {
+  const onUnhandledRejection = vi.fn()
+  process.on('unhandledRejection', onUnhandledRejection)
+
+  try {
+    const { client, attempts } = createPendingClient()
+    const connecting = client.connect()
+    await flush()
+    attempts[0].reject(new Error('no connection'))
+    await expect(connecting).rejects.toThrow('no connection')
+    await flush()
+  } finally {
+    process.off('unhandledRejection', onUnhandledRejection)
+  }
+
+  expect(onUnhandledRejection).not.toHaveBeenCalled()
+})
+
+it('should keep a newer connection when an older attempt fails', async () => {
+  const { client, attempts } = createPendingClient()
+  const first = client.connect()
+  const firstCall = client.get('echo')('first')
+  const second = client.connect()
+  const secondCall = client.get('echo')('second')
+  await flush()
+  const error = new Error('no connection')
+  attempts[0].reject(error)
+
+  expect(await settle([first, firstCall, second, secondCall])).toEqual([
+    error,
+    error,
+    'pending',
+    'pending',
+  ])
+
+  attempts[1].resolve()
+  await second
+
+  expect(await settle([secondCall, client.get('echo')('third')])).toEqual([
+    'second',
+    'third',
+  ])
+})
+
+it('should not be connected after connecting again fails', async () => {
+  const { client, attempts } = createPendingClient()
+  const first = client.connect()
+  await flush()
+  attempts[0].resolve()
+  await first
+  expect(await settle([client.get('echo')('hi')])).toEqual(['hi'])
+
+  const second = client.connect()
+  await flush()
+  attempts[1].reject(new Error('no connection'))
+  await expect(second).rejects.toThrow('no connection')
+
+  expect(await settle(callAll(client))).toEqual([
+    notConnected,
+    notConnected,
+    notConnected,
+  ])
 })
