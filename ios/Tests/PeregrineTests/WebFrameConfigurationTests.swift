@@ -3,7 +3,6 @@ import WebKit
 import XCTest
 
 final class WebFrameConfigurationTests: XCTestCase {
-    /// Loads a page and waits until it sets its title.
     private func title(
         ofPage html: String,
         in webView: WKWebView,
@@ -18,7 +17,6 @@ final class WebFrameConfigurationTests: XCTestCase {
             predicate: NSPredicate(format: "title != ''"),
             object: webView
         )
-        // WebKit can take a long time to start on a CI runner.
         wait(for: [titled], timeout: 120)
 
         return withExtendedLifetime(window) { webView.title }
@@ -44,7 +42,6 @@ final class WebFrameConfigurationTests: XCTestCase {
         ]
         let urls = origins.keys.sorted()
 
-        // Check that the web view agrees with the origins above.
         let json = try XCTUnwrap(String(data: JSONEncoder().encode(urls), encoding: .utf8))
         let title = title(
             ofPage: """
@@ -79,7 +76,6 @@ final class WebFrameConfigurationTests: XCTestCase {
             )
         )
 
-        // Load the page without the network, but with the origin of `baseURL`.
         let title = title(
             ofPage: """
             <script>

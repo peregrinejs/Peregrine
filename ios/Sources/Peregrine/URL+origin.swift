@@ -1,8 +1,6 @@
 import Foundation
 
 extension URL {
-    /// The origin as web views write it, such as `https://example.com`, or
-    /// `nil` if the URL has no host.
     internal var origin: String? {
         guard let scheme = scheme?.lowercased(), var host = host, !host.isEmpty else {
             return nil
@@ -15,8 +13,7 @@ extension URL {
             inet_ntop(AF_INET6, &address, &buffer, socklen_t(buffer.count))
             host = "[\(String(cString: buffer))]"
         } else {
-            // An international name can be percent-encoded in the URL, and `host`
-            // decodes it. Parsing it again converts it to Punycode from iOS 17.
+            // `host` is decoded. Parsing it again converts it to Punycode from iOS 17.
             host = (URL(string: "\(scheme)://\(host)")?.host ?? host).lowercased()
         }
 
