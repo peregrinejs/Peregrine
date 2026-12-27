@@ -29,7 +29,7 @@ class TestConnector extends BaseConnector {
   /**
    * Receive an event the way a connection does: synchronously.
    */
-  emit(observable: string, data: number): void {
+  emit(observable: string, data: any): void {
     this.handleRemoteObservableEvent({ observable, data })
   }
 }
@@ -49,6 +49,16 @@ const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
  * Let all pending promise callbacks run.
  */
 const flush = () => wait(0)
+
+// The project does not include types for Node modules.
+const v8 = jest.requireActual('v8') as any
+const vm = jest.requireActual('vm') as any
+
+const collectGarbage = async () => {
+  v8.setFlagsFromString('--expose-gc')
+  await flush() // a WeakRef keeps its target alive until the current job ends
+  vm.runInNewContext('gc')()
+}
 
 const collect = <T>(iterable: AsyncIterable<T>): T[] => {
   const values: T[] = []
@@ -164,4 +174,68 @@ it('should keep delivering events after a disconnect and reconnect', async () =>
   await flush()
 
   expect(values).toEqual([1, 2])
+})
+
+it('should ignore events for observables that were never accessed', async () => {
+  const { client, connector } = await createClient()
+  const values = collect(client.get('a$'))
+
+  connector.emit('b$', 1)
+  connector.emit('unknown$', 2)
+  connector.emit('a$', 3)
+  await flush()
+
+  expect(values).toEqual([3])
+})
+
+it('should keep delivering events when another reader stops or fails', async () => {
+  const { client, connector } = await createClient()
+
+  const stop = async () => {
+    for await (const value of client.get('a$')) {
+      return value
+    }
+  }
+
+  const fail = async () => {
+    for await (const value of client.get('a$')) {
+      throw new Error(`failed on ${value}`)
+    }
+  }
+
+  const stopped = stop()
+  const failed = expect(fail()).rejects.toThrow('failed on 1')
+  const values = collect(client.get('a$'))
+
+  range(3).forEach(n => connector.emit('a$', n))
+  await flush()
+
+  expect(await stopped).toBe(1)
+  await failed
+  expect(values).toEqual(range(3))
+})
+
+it('should only keep events in memory for observables that are kept', async () => {
+  const { client, connector } = await createClient()
+
+  const emitTracked = (name: string) => {
+    const data = {}
+    connector.emit(name, data)
+    return new WeakRef(data)
+  }
+
+  client.get('a$')
+  const kept$ = client.get('b$')
+  const dropped = emitTracked('a$')
+  const kept = emitTracked('b$')
+  jest.mocked(console.debug).mockClear() // the mock holds on to logged events
+  await collectGarbage()
+
+  expect(dropped.deref()).toBeUndefined()
+  expect(kept.deref()).toBeDefined()
+
+  const values = collect<unknown>(kept$)
+  await flush()
+  expect(values).toEqual([{}])
+  await client.disconnect() // keeps the client itself in memory until here
 })
