@@ -11,13 +11,13 @@ import androidx.webkit.WebViewCompat
 internal class MessageChannelConnection(
     private val webView: WebView,
     private val url: Uri,
-    private val didReceiveMessage: (message: String) -> Unit
+    private val didReceiveMessage: (message: String?) -> Unit
 ) {
     private lateinit var port: WebMessagePortCompat
 
     private val callback = object : WebMessagePortCompat.WebMessageCallbackCompat() {
         override fun onMessage(port: WebMessagePortCompat, message: WebMessageCompat?) {
-            message?.data?.let { receive(it) }
+            receive(message?.data)
         }
     }
 
@@ -50,7 +50,7 @@ internal class MessageChannelConnection(
         }
     }
 
-    private fun receive(message: String) {
+    private fun receive(message: String?) {
         didReceiveMessage(message)
     }
 }

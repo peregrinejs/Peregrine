@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -15,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 /**
  * The protocol shared with the web client.
@@ -179,6 +181,107 @@ class RpcTest {
         """{"id":"1","function":"missing"}""",
         mapOf("other" to { call -> call.respond() })
     )
+
+    @Test
+    fun `a malformed message with an id fails its call`() {
+        val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
+        val messages = listOf(
+            """{"id":"1"}""",
+            """{"id":"1","function":null}""",
+            """{"id":"1","function":2}""",
+            """{"id":"1","function":["ping"]}""",
+            """{"id":"1","function":{"name":"ping"},"data":"text"}""",
+        )
+
+        for (message in messages) {
+            val client = app.connect()
+
+            client.send(message)
+            client.send("""{"id":"2","function":"ping"}""")
+
+            assertMessages(
+                listOf(
+                    """
+                    {
+                        "id": "1",
+                        "status": "error",
+                        "error": { "message": "Received a malformed request.", "code": null }
+                    }
+                    """,
+                    """{"id":"2","status":"success","data":"pong"}""",
+                ),
+                client.received
+            )
+        }
+    }
+
+    @Test
+    fun `a malformed message without an id is logged and ignored`() {
+        val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
+        val messages = listOf(
+            "",
+            "nope",
+            "{",
+            """{"id":"1","function":"ping"""",
+            """{"id":"1","function":"ping"} nope""",
+            """{"id":"\u12""",
+            "[".repeat(100_000),
+            "null",
+            "1",
+            "\"text\"",
+            """[{"id":"1","function":"ping"}]""",
+            "{}",
+            """{"function":"ping"}""",
+            """{"id":null,"function":"ping"}""",
+            """{"id":1,"function":"ping"}""",
+            """{"id":"","function":"ping"}""",
+            """{"id":["1"],"function":"ping"}""",
+            """{"id":{"value":"1"},"function":"ping"}""",
+        )
+
+        for (message in messages) {
+            val client = app.connect()
+            ShadowLog.clear()
+
+            client.send(message)
+            assertEquals(message.take(100), 1, ShadowLog.getLogsForTag("Peregrine").size)
+
+            client.send("""{"id":"2","function":"ping"}""")
+            assertMessages(listOf("""{"id":"2","status":"success","data":"pong"}"""), client.received)
+        }
+    }
+
+    @Test
+    fun `a message without text is logged and ignored`() {
+        val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
+        val client = app.connect()
+        ShadowLog.clear()
+
+        client.sendWithoutText()
+        assertEquals(1, ShadowLog.getLogsForTag("Peregrine").size)
+
+        client.send("""{"id":"1","function":"ping"}""")
+        assertMessages(listOf("""{"id":"1","status":"success","data":"pong"}"""), client.received)
+    }
+
+    @Test
+    fun `an exception thrown by a function is not caught`() {
+        val app = TestApp(functions = mapOf("greet" to { call -> call.request.json<Person>() }))
+        val client = app.connect()
+        val uncaught = mutableListOf<Throwable>()
+        val thread = Thread.currentThread()
+        val handler = thread.uncaughtExceptionHandler
+        thread.setUncaughtExceptionHandler { _, e -> uncaught += e }
+
+        try {
+            client.send("""{"id":"1","function":"greet","data":{}}""")
+        } finally {
+            thread.uncaughtExceptionHandler = handler
+        }
+
+        assertTrue(uncaught.single() is SerializationException)
+        assertMessages(emptyList(), client.received)
+    }
 
     @Test
     fun `functions can respond later and in any order`() {

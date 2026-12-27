@@ -1,7 +1,6 @@
 package com.peregrinejs
 
 import kotlinx.serialization.json.*
-import java.lang.IllegalStateException
 
 class Request internal constructor(
     internal val id: String,
@@ -9,17 +8,21 @@ class Request internal constructor(
     val data: JsonElement,
 ) {
     internal companion object {
-        internal fun deserialize(element: JsonObject): Request {
-            val idElement = element["id"] ?: throw IllegalStateException("'id' key must exist")
-            val functionElement = element["function"] ?: throw IllegalStateException("'function' key must exist")
-            val dataElement = element["data"] ?: JsonNull
-
+        /** Returns null if the request is malformed. */
+        internal fun deserialize(element: JsonObject): Request? {
             return Request(
-                id = idElement.jsonPrimitive.content,
-                function = functionElement.jsonPrimitive.content,
-                data = dataElement,
+                id = deserializeId(element) ?: return null,
+                function = element.string("function") ?: return null,
+                data = element["data"] ?: JsonNull,
             )
         }
+
+        /** Returns null if there is no ID that a response could refer to. */
+        internal fun deserializeId(element: JsonObject): String? =
+            element.string("id")?.ifEmpty { null }
+
+        private fun JsonObject.string(key: String): String? =
+            (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 
     val text: String
