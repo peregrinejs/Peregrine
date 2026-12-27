@@ -101,6 +101,23 @@ class RpcTest {
         assertEquals("https://app", response.responseHeaders["Access-Control-Allow-Origin"])
     }
 
+    @Test
+    fun `a missing operation is a bad request`() {
+        val app = TestApp()
+
+        for (url in listOf("https://peregrine/__rpc__", "https://peregrine/__rpc__/")) {
+            val response = app.request(url)!!
+
+            assertEquals(url, 400, response.statusCode)
+            assertEquals(url, "Bad Request", response.text)
+            assertEquals(
+                url,
+                "https://app",
+                response.responseHeaders["Access-Control-Allow-Origin"]
+            )
+        }
+    }
+
     // Functions
 
     @Test

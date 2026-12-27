@@ -1,0 +1,4 @@
+body: Incomplete `https://peregrine/` URLs no longer crash the app. They fail like any other unknown URL instead.
+time: 2026-12-27T09:40:22.96347-07:00
+custom:
+    Platforms: Android

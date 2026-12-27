@@ -18,7 +18,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
     )
 
     override fun handle(path: Path): WebResourceResponse {
-        val (_, operation) = path.segments
+        val operation = path.segments.getOrNull(1)
 
         return when (operation) {
             "subscribe" -> handleSubscribe()
