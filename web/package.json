@@ -17,7 +17,7 @@
     "fmt": "pnpm run eslint --fix && pnpm run prettier --write",
     "eslint": "eslint src",
     "rolldown": "rolldown --config rolldown.config.ts",
-    "declarations": "tsc --project tsconfig.build.json",
+    "declarations": "tsc --emitDeclarationOnly",
     "clean": "rimraf dist",
     "build": "pnpm run clean && pnpm run rolldown && pnpm run declarations",
     "watch": "pnpm run '/^watch:/'",

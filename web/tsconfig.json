@@ -1,5 +1,7 @@
 {
   "compilerOptions": {
+    "declaration": true,
+    "declarationMap": true,
     "esModuleInterop": true,
     "isolatedModules": true,
     "lib": [
@@ -8,10 +10,11 @@
     ],
     "module": "es2022",
     "moduleResolution": "node",
-    "noEmit": true,
     "noImplicitOverride": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "outDir": "dist/types",
+    "rootDir": "src",
     "strict": true,
     "target": "es2022",
     "types": []
