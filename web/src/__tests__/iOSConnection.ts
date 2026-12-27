@@ -140,6 +140,48 @@ it.each([
 })
 
 it.each([
+  ['user.getName', 'user.getName'],
+  ['a?b', 'a%3Fb'],
+  ['a#b', 'a%23b'],
+  ['a%2Fb', 'a%252Fb'],
+  ['a b', 'a%20b'],
+  ['a\nb', 'a%0Ab'],
+  ['é😀', '%C3%A9%F0%9F%98%80'],
+  ['...', '...'],
+])('should escape the function name %j', async (name, escapedName) => {
+  const { connection, fetch } = await connect()
+  connection.send({ ...request, function: name })
+  expect(fetch.mock.calls[0][0]).toBe(
+    `peregrine:///__rpc__/invoke/${escapedName}`,
+  )
+})
+
+it.each(['', '.', '..', '/', 'a/b', '/a', 'a/'])(
+  'should not call a function with the unsupported name %j',
+  async (name) => {
+    const { connection, fetch } = await connect()
+    expect(() => {
+      connection.send({ ...request, function: name })
+    }).toThrow(`Function name is not supported on iOS: '${name}'`)
+    expect(fetch).not.toHaveBeenCalled()
+  },
+)
+
+it('should reject a call to a function with an unsupported name', async () => {
+  const connector = new iOSConnector({
+    context: {} as Window,
+    events: new AsyncIterableSubject<RemoteObservableEvent>(),
+  })
+  const connected = connector.connect()
+  FakeEventSource.last.onopen?.()
+  await connected
+
+  await expect(
+    connector.invoke({ ...request, function: 'a/b' }),
+  ).rejects.toThrow("Function name is not supported on iOS: 'a/b'")
+})
+
+it.each([
   ['an ArrayBuffer', new Uint8Array([0, 1, 254, 255]).buffer, [0, 1, 254, 255]],
   ['an empty ArrayBuffer', new ArrayBuffer(0), []],
   ['a Uint8Array', new Uint8Array([0, 1, 254, 255]), [0, 1, 254, 255]],

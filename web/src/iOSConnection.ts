@@ -82,8 +82,10 @@ export default class iOSConnection implements Connection {
 
   send(data: SendableData): void {
     assert(isNonNull(this.source), ErrorMessages.NOT_CONNECTED)
+    // Throw here, because the caller cannot receive an error response yet.
+    const invokeURL = this.getInvokeURL(data.function)
     // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.sendRemoteFunctionRequest(data)
+    this.sendRemoteFunctionRequest(data, invokeURL)
   }
 
   receive(data: ReceivableData): void {
@@ -116,11 +118,22 @@ export default class iOSConnection implements Connection {
     throw error
   }
 
+  private getInvokeURL(name: string): URL {
+    // The native side reads the name from one path component. URL parsing
+    // removes `.` and `..` even when they are escaped, and iOS splits the path
+    // at an escaped slash too, which would call another function.
+    assert(
+      !['', '.', '..'].includes(name) && !name.includes('/'),
+      `Function name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
+    )
+
+    return new URL(`invoke/${encodeURIComponent(name)}`, this.rpcURL)
+  }
+
   private async sendRemoteFunctionRequest(
     request: RemoteFunctionRequest,
+    invokeURL: URL,
   ): Promise<void> {
-    const invokeURL = new URL(`invoke/${request.function}`, this.rpcURL)
-
     try {
       const response = await this.context.fetch(invokeURL.href, {
         method: 'POST',

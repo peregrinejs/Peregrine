@@ -22,7 +22,11 @@ final class RPCServerTests: XCTestCase {
             configuration: RPCServer.Configuration(
                 scheme: "peregrine",
                 allowedOrigin: "app://",
-                functions: ["greet": { $0.respond(with: "Hello!") }],
+                functions: [
+                    "greet": { $0.respond(with: "Hello!") },
+                    "a": { $0.respond(with: "Wrong function") },
+                    "a?b#c%2F é😀": { $0.respond(with: "Special!") }
+                ],
                 observables: nil,
                 pathHandlers: nil
             )
@@ -51,6 +55,15 @@ final class RPCServerTests: XCTestCase {
 
     func testInvokesFunction() throws {
         try assertResponse(to: "peregrine:///__rpc__/invoke/greet", is: 200, "Hello!")
+    }
+
+    func testInvokesFunctionWithEscapedName() throws {
+        // As `encodeURIComponent` escapes it in the web client.
+        try assertResponse(
+            to: "peregrine:///__rpc__/invoke/a%3Fb%23c%252F%20%C3%A9%F0%9F%98%80",
+            is: 200,
+            "Special!"
+        )
     }
 
     func testRespondsWithErrorWithoutNamespace() throws {
