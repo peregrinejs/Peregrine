@@ -1,0 +1,4 @@
+body: CocoaPods is no longer supported, including installing from git. Use Swift Package Manager instead.
+time: 2026-12-26T19:42:52.385331-07:00
+custom:
+    Platforms: iOS
