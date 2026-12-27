@@ -224,6 +224,35 @@ it.each([
   },
 )
 
+const circular: Record<string, unknown> = {}
+circular.self = circular
+
+it.each([
+  ['binary data', new ArrayBuffer(1), 'Binary data is not supported'],
+  ['a circular reference', circular, 'circular structure'],
+])(
+  'should reject and not keep a call with %s',
+  async (_, argument, message) => {
+    const { context, postToWindow } = createConnection()
+    const events = new AsyncIterableSubject<RemoteObservableEvent>()
+    const connector = new AndroidConnector({
+      context: context as unknown as Window,
+      events,
+    })
+    const client = new StringClient<{
+      echo: (data: object) => Promise<unknown>
+    }>({ connector, events })
+    const connected = client.connect()
+    await wait(0)
+    const port = postToWindow('peregrine:connect')
+    await connected
+
+    await expect(client.invoke('echo', argument)).rejects.toThrow(message)
+    expect(connector['invocations'].size).toBe(0)
+    expect(port.postMessage).not.toHaveBeenCalled()
+  },
+)
+
 it('should stop sending after it disconnects', async () => {
   const { connection, port } = await connect()
   await connection.disconnect()
