@@ -98,6 +98,10 @@ it.each([
   ['data', 'count$', '{"count":1}', { count: 1 }],
   ['no data', 'ping$', '', null],
   ['data that contains $', 'price$', '"$5 or US$5"', '$5 or US$5'],
+  ['an extra $ in its name', 'a$b$', '1', 1],
+  ['an extra $ in its name and no data', 'a$b$', '', null],
+  ['an extra $ in its name and data', 'a$b$', '{"$c":"$5"}', { $c: '$5' }],
+  ['an extra $ before a number in its name', 'a$1$', '2', 2],
 ])('should receive an event with %s', async (_, observable, message, data) => {
   const { onReceive, source } = await connect()
   source.emit(observable + message)
@@ -106,6 +110,7 @@ it.each([
 
 it.each([
   ['invalid JSON', 'count${'],
+  ['invalid JSON and an extra $ in its name', 'a$b${'],
   ['no observable name', '{"count":1}'],
 ])('should ignore an event with %s', async (_, message) => {
   const logError = vi.spyOn(console, 'error').mockImplementation(() => {})
