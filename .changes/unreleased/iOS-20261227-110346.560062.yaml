@@ -1,0 +1,4 @@
+body: Apps whose `baseURL` is an `http://` URL with a path or a trailing slash, such as `http://localhost:8080/app/`, can now connect and call native functions. `https://` URLs still cannot connect.
+time: 2026-12-27T11:03:46.560062-07:00
+custom:
+    Platforms: iOS
