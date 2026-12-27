@@ -56,6 +56,25 @@ class WebFrameTest {
     }
 
     @Test
+    fun `keeps pages of the app in the web view`() {
+        val assets = RuntimeEnvironment.getApplication().assets
+        val cases = listOf(
+            assets.uri("www") to "https://app/nested/index.html?a#b",
+            Uri.parse("http://10.0.2.2:5173") to "http://10.0.2.2:5173/other",
+        )
+
+        for ((baseUrl, url) in cases) {
+            val app = TestApp(baseUrl)
+
+            val isHandled = app.webView.webViewClient
+                .shouldOverrideUrlLoading(app.webView, TestRequest(url, isForMainFrame = true))
+
+            assertFalse(url, isHandled)
+            assertNull(url, shadowOf(app.controller.get()).nextStartedActivity)
+        }
+    }
+
+    @Test
     fun `opens links outside of the web view`() {
         val app = TestApp()
 

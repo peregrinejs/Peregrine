@@ -7,6 +7,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.webkit.WebViewClientCompat
+import com.peregrinejs.ext.origin
 
 internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
     private val server = Server(frame)
@@ -21,6 +22,7 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         // Iframes navigate as usual. Only the app's own page may open other apps.
         if (!request.isForMainFrame) return false
+        if (request.url.origin == frame.configuration.appUrl.origin) return false
 
         val intent = Intent(Intent.ACTION_VIEW, request.url)
 
