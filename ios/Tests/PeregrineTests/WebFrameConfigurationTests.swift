@@ -3,14 +3,25 @@ import WebKit
 import XCTest
 
 final class WebFrameConfigurationTests: XCTestCase {
-    private func waitForTitle(of webView: WKWebView) -> String? {
+    /// Loads a page and waits until it sets its title.
+    private func title(
+        ofPage html: String,
+        in webView: WKWebView,
+        baseURL: URL? = nil
+    ) -> String? {
+        // Outside a window, the first page can stop loading on a new simulator.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        webView.loadHTMLString(html, baseURL: baseURL)
+
         let titled = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "title != ''"),
             object: webView
         )
+        // WebKit can take a long time to start on a CI runner.
         wait(for: [titled], timeout: 120)
 
-        return webView.title
+        return withExtendedLifetime(window) { webView.title }
     }
 
     func testAllowsOriginOfRemoteApp() throws {
@@ -32,18 +43,18 @@ final class WebFrameConfigurationTests: XCTestCase {
             "http://m%C3%BCnchen.de/": "http://xn--mnchen-3ya.de"
         ]
         let urls = origins.keys.sorted()
-        let webView = WKWebView()
 
         // Check that the web view agrees with the origins above.
         let json = try XCTUnwrap(String(data: JSONEncoder().encode(urls), encoding: .utf8))
-        webView.loadHTMLString(
-            "<script>document.title = \(json).map(url => new URL(url).origin).join(' ')</script>",
-            baseURL: nil
+        let title = title(
+            ofPage: """
+            <script>
+                document.title = \(json).map(url => new URL(url).origin).join(' ');
+            </script>
+            """,
+            in: WKWebView()
         )
-        XCTAssertEqual(
-            waitForTitle(of: webView)?.components(separatedBy: " "),
-            urls.compactMap { origins[$0] }
-        )
+        XCTAssertEqual(title?.components(separatedBy: " "), urls.compactMap { origins[$0] })
 
         for url in urls {
             let baseURL = try XCTUnwrap(URL(string: url), url)
@@ -69,8 +80,8 @@ final class WebFrameConfigurationTests: XCTestCase {
         )
 
         // Load the page without the network, but with the origin of `baseURL`.
-        frame.webView.loadHTMLString(
-            """
+        let title = title(
+            ofPage: """
             <script>
                 fetch('peregrine:///__rpc__/invoke/greet', { method: 'POST', body: '' })
                     .then(response => response.text())
@@ -78,9 +89,10 @@ final class WebFrameConfigurationTests: XCTestCase {
                     .then(text => { document.title = text });
             </script>
             """,
+            in: frame.webView,
             baseURL: baseURL
         )
 
-        XCTAssertEqual(waitForTitle(of: frame.webView), "Hello!")
+        XCTAssertEqual(title, "Hello!")
     }
 }
