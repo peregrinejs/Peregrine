@@ -18,6 +18,9 @@ export default defineConfig([
   },
   {
     rules: {
+      // Remove with @imhoff/eslint-config 5.0.1
+      'unicorn/no-asterisk-prefix-in-documentation-comments': 'off',
+      'unicorn/single-line-block-comment-style': 'off',
       // Array.fromAsync() is newer than the ES2022 target
       'unicorn/prefer-array-from-async': 'off',
     },

@@ -23,8 +23,8 @@ class TestConnector extends BaseConnector {
   }
 
   /**
-  Receive an event the way a connection does: synchronously.
-  */
+   * Receive an event the way a connection does: synchronously.
+   */
   emit(observable: string, data: any): void {
     this.handleRemoteObservableEvent({ observable, data })
   }
@@ -47,8 +47,8 @@ const createClient = async () => {
 const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
 
 /**
-Let all pending promise callbacks run.
-*/
+ * Let all pending promise callbacks run.
+ */
 const flush = () => wait(0)
 
 // The project does not include types for Node modules.

@@ -1,23 +1,23 @@
 import Deferred from './Deferred'
 
 /**
-A position in a chain of values.
-
-The last link is always empty: its value and the next link are filled in when
-the next value arrives.
-*/
+ * A position in a chain of values.
+ *
+ * The last link is always empty: its value and the next link are filled in when
+ * the next value arrives.
+ */
 interface Link<T> {
   value?: T
   next: Link<T> | null
 }
 
 /**
-Sends values to any number of independent readers.
-
-Values are kept in a chain that only links forward. The broadcast holds the
-end of the chain and each reader holds its own position, so a value is freed
-once every reader has moved past it or has itself been garbage collected.
-*/
+ * Sends values to any number of independent readers.
+ *
+ * Values are kept in a chain that only links forward. The broadcast holds the
+ * end of the chain and each reader holds its own position, so a value is freed
+ * once every reader has moved past it or has itself been garbage collected.
+ */
 export default class Broadcast<T> {
   private readonly _waiting: Set<() => void> = new Set()
   private _tail: Link<T> = { next: null }
@@ -36,19 +36,19 @@ export default class Broadcast<T> {
   }
 
   /**
-  Finish readers once they have read the values sent so far.
-  */
+   * Finish readers once they have read the values sent so far.
+   */
   done(): void {
     this._done = true
     this._wake()
   }
 
   /**
-  Get an iterable of the values sent from now on.
-
-  The first iteration includes the values sent before it started. Any other
-  iteration begins with the next value sent after it started.
-  */
+   * Get an iterable of the values sent from now on.
+   *
+   * The first iteration includes the values sent before it started. Any other
+   * iteration begins with the next value sent after it started.
+   */
   observe(): AsyncIterable<T> {
     let start: Link<T> | null = this._tail
 

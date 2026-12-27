@@ -8,9 +8,7 @@ import isNonNull from './lib/isNonNull'
 import StringClient from './StringClient'
 
 class ProxyClient<T extends RemoteInterface> extends StringClient<T> {
-  /**
-  @internal
-  */
+  /** @internal */
   readonly _proxyCache: Map<string, any> = new Map()
 }
 
