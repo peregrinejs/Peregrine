@@ -137,6 +137,18 @@ jobs:
           restore-keys: maven-
       - run: ./gradlew check
       - run: ./gradlew build
+      - name: Allow access to KVM
+        run: sudo chmod 666 /dev/kvm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /usr/local/lib/android/sdk/system-images
+          key: android-system-image-34-default-x86_64
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34 # Android Gradle plugin 7.3.1 gets no test results from newer versions
+          arch: x86_64
+          working-directory: android
+          script: ./gradlew :peregrine:connectedCheck
 
   ci:
     name: CI
