@@ -101,6 +101,7 @@ it.each([
   ['an extra $ in its name', 'a$b$', '1', 1],
   ['an extra $ in its name and no data', 'a$b$', '', null],
   ['an extra $ in its name and data', 'a$b$', '{"$c":"$5"}', { $c: '$5' }],
+  ['an extra $ before a number in its name', 'a$1$', '2', 2],
 ])('should receive an event with %s', async (_, observable, message, data) => {
   const { onReceive, source } = await connect()
   source.emit(observable + message)
