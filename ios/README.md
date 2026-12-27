@@ -81,9 +81,8 @@ for await (const status of client.status$) {
 - `webViewOptions`: web view settings. `scrollView.bounces` is `false` by
   default.
 
-Read request data from `call.request` as `data`, `text`, or `json(_:)`. `text`
-is `nil` when the call has no data. Respond with nothing, `Data`, a `String`, or
-any `Encodable` value.
+Read request data from `call.request` as `data`, `text`, or `json(_:)`. Respond
+with nothing, `Data`, a `String`, or any `Encodable` value.
 
 ## Documentation
 
