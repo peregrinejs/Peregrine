@@ -1,16 +1,17 @@
 import type Client from './Client'
-import { ErrorMessages } from './Client'
-import ClientError from './ClientError'
 import type Connector from './Connector'
 import type Data from './Data'
 import type RemoteObservableEvent from './RemoteObservableEvent'
+
+import { ErrorMessages } from './Client'
+import ClientError from './ClientError'
+import assert from './lib/assert'
 import AsyncIterableSubject from './lib/AsyncIterableSubject'
 import Broadcast from './lib/Broadcast'
 import Deferred from './lib/Deferred'
-import { detectPlatform } from './lib/Platform'
-import assert from './lib/assert'
 import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
+import { detectPlatform } from './lib/Platform'
 
 export type RemoteFunction<I, O> = (arg: I) => Promise<O>
 export type RemoteObservable<T> = AsyncIterable<T>
@@ -71,13 +72,13 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   /**
-   * Get a remote interface endpoint by name.
-   *
-   * This will return a handle to either a remote function or remote
-   * observable.
-   *
-   * @param name - The name of the remote function or observable.
-   */
+  Get a remote interface endpoint by name.
+
+  This will return a handle to either a remote function or remote
+  observable.
+
+  @param name - The name of the remote function or observable.
+  */
   get<N extends keyof T>(name: N): T[N] {
     assert(typeof name === 'string', ErrorMessages.BAD_ENDPOINT_NAME)
 
@@ -90,39 +91,39 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       }
 
       return broadcast.observe() as T[N]
-    } else {
-      let fn = this._functionCache.get(name)
+    }
 
-      if (!fn) {
-        fn = async (data) => {
-          assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-          const connector = await this._connector.promise
-          const response = await connector.invoke({
-            id: generateId(),
-            function: name,
-            data: data as Data, // FIXME: `data` should be validated
-          })
+    let fn = this._functionCache.get(name)
 
-          if (response.status === 'error') {
-            throw ClientError.fromRemoteFunctionError(response.error)
-          }
+    if (!fn) {
+      fn = async (data) => {
+        assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
+        const connector = await this._connector.promise
+        const response = await connector.invoke({
+          id: generateId(),
+          function: name,
+          data: data as Data, // FIXME: `data` should be validated
+        })
 
-          return response.data
+        if (response.status === 'error') {
+          throw ClientError.fromRemoteFunctionError(response.error)
         }
 
-        this._functionCache.set(name, fn)
+        return response.data
       }
 
-      return fn as T[N]
+      this._functionCache.set(name, fn)
     }
+
+    return fn as T[N]
   }
 
   /**
-   * Invoke a remote function by name.
-   *
-   * @param name - The name of the remote function.
-   * @param arg - The argument of the remote function, if any.
-   */
+  Invoke a remote function by name.
+
+  @param name - The name of the remote function.
+  @param arg - The argument of the remote function, if any.
+  */
   invoke<N extends keyof RemoteFunctions<T>>(
     name: N,
     arg?: Parameters<RemoteFunctions<T>[N]>[0],
@@ -153,7 +154,9 @@ export default class StringClient<T extends RemoteInterface> implements Client {
         context: this._context,
         events: this._events,
       })
-    } else if (platform === 'ios') {
+    }
+
+    if (platform === 'ios') {
       const { default: iOSConnector } = await import('./iOSConnector')
       return new iOSConnector({
         context: this._context,

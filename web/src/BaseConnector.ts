@@ -1,13 +1,14 @@
-import { ErrorMessages } from './Client'
 import type Connection from './Connection'
 import type Connector from './Connector'
-import { isDataEmpty } from './Data'
+import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
-import type AsyncIterableSubject from './lib/AsyncIterableSubject'
-import Deferred from './lib/Deferred'
+
+import { ErrorMessages } from './Client'
+import { isDataEmpty } from './Data'
 import assert from './lib/assert'
+import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 

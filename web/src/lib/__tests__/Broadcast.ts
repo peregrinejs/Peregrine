@@ -17,8 +17,8 @@ const collectGarbage = async () => {
 }
 
 /**
- * Send a value that only the broadcast and its readers can keep in memory.
- */
+Send a value that only the broadcast and its readers can keep in memory.
+*/
 const sendTracked = (broadcast: Broadcast<any>): WeakRef<any> => {
   const value = {}
   broadcast.next(value)

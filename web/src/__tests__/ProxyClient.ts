@@ -1,10 +1,11 @@
 import { from } from 'rxjs'
 
-import LocalConnector from '../LocalConnector'
-import ProxyClient from '../ProxyClient'
 import type RemoteObservableEvent from '../RemoteObservableEvent'
+
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
+import LocalConnector from '../LocalConnector'
+import ProxyClient from '../ProxyClient'
 
 type ConnectorInterface = {
   'fn1': () => Promise<void>
@@ -342,10 +343,12 @@ it('should allow unsubscribing from an rxjs observable', (done) => {
     const subscription = observable$.subscribe((value) => {
       expect(value).toEqual(++iterations)
 
-      if (iterations === 2) {
-        subscription.unsubscribe()
-        done()
+      if (iterations !== 2) {
+        return
       }
+
+      subscription.unsubscribe()
+      done()
     })
   })
 })

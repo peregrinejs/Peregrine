@@ -1,7 +1,8 @@
 import type { BaseConnectorConfig } from './BaseConnector'
+
 import BaseConnector from './BaseConnector'
-import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 import iOSConnection from './iOSConnection'
+import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 
 export interface iOSConnectorConfig extends BaseConnectorConfig {
   readonly rpcURL?: URL
