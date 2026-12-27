@@ -6,12 +6,15 @@ versionExt: md
 versionFormat: '## {{.Version}}'
 changeFormat: '- **{{.Component}}:** {{.Body}}'
 # The default name can repeat within a second, which would replace an entry.
-fragmentFileFormat: '{{.Component}}-{{.Time.Format "20060102-150405.000000"}}'
+fragmentFileFormat: '{{.Component | replace ", " "-"}}-{{.Time.Format "20060102-150405.000000"}}'
 components:
   - iOS
   - Android
   - Web
-  - All
+  - iOS, Android
+  - iOS, web
+  - Android, web
+  - iOS, Android, web
 newlines:
   afterVersion: 1
   endOfVersion: 1

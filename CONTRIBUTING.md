@@ -73,7 +73,7 @@ it for changes to tests, CI, or internal docs.
 changie new
 ```
 
-Choose the platform that changed and describe the change. This creates a file in
+Choose the platforms that changed and describe the change. This creates a file in
 `.changes/unreleased/` to commit with your change. Do not edit
 [CHANGELOG.md](CHANGELOG.md), which is generated.
 
