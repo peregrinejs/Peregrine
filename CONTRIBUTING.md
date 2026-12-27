@@ -9,7 +9,7 @@
 | `web/`              | TypeScript package                            |
 | `Package.swift`     | Swift package manifest                        |
 | `Peregrine.podspec` | CocoaPods spec                                |
-| `scripts/`          | CI and release scripts                        |
+| `scripts/`          | CI scripts                                    |
 
 `Package.swift` is at the root because SwiftPM only looks for a manifest at the
 root of a git repository. It points to the sources in `ios/`.
@@ -60,69 +60,49 @@ protocol: URLs, message formats, and error responses. Change it on iOS, Android,
 and web in the same pull request, so that every release works with itself. The
 web side is in `web/src/iOSConnection.ts` and `web/src/AndroidConnection.ts`.
 
-## Adding a changeset
+## Adding a changelog entry
 
-Add a changeset to every pull request that changes something users will notice.
-Skip it for changes to tests, CI, or internal docs. Do not edit
-[CHANGELOG.md](CHANGELOG.md); a release generates its entries from the
-changesets.
+Add an entry to every pull request that changes something users will notice. Skip
+it for changes to tests, CI, or internal docs.
 
-From the root, run:
+[Changie](https://changie.dev) manages the changelog. Install it with
+`brew install changie` or in
+[another way](https://changie.dev/guide/installation/), then run:
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm changeset
+changie new
 ```
 
-Choose a bump and describe the change. This creates a file in `.changeset/` to
-commit with your change, which you can edit freely:
-
-```md
----
-"peregrine": patch
----
-
-**iOS:** A path handler registered as `photos` no longer receives requests for
-other names that start the same way, such as `photosextra`.
-```
-
-Start the description with the platforms that changed, such as `**iOS:**` or
-`**Android, web:**`. Add a separate changeset for each separate change.
-
-Until 1.0.0, choose the bump like this:
-
-- `patch`: bug fixes, and small additions that complete an existing feature.
-- `minor`: new features, and any change that may require users to update their
-  code.
-- `major`: do not use it, because it would release 1.0.0.
-
-A release uses the largest bump among its changesets.
+Choose the platform that changed and describe the change. This creates a file in
+`.changes/unreleased/` to commit with your change. Do not edit
+[CHANGELOG.md](CHANGELOG.md), which is generated.
 
 ## CI
 
 CI runs on pull requests and on pushes to `main`. It verifies only the platforms
-a change affects, and all of them when `ci.yml` or the root `package.json`
-changes. Every release changes that file, so release pull requests verify
-everything.
+a change affects, and all of them when `ci.yml` or `Peregrine.podspec` changes.
+Every release changes the podspec, so release pull requests verify everything.
 In branch protection, require only the check named `CI`. It always reports a
 result, while the platform jobs are skipped when they are not needed.
 
 ## Releasing
 
 All three packages are released together with the same version, even if only one
-changed. The version is in the root `package.json`. The podspec reads it from
-there, and the npm and Android packages get it from the tag, so `web/package.json`
-always says `0.0.0`.
+changed. `Peregrine.podspec` has the version, which Changie updates. The npm and
+Android packages get it from the tag, so `web/package.json` always says `0.0.0`.
 
-1. On a new branch from the latest `main`, turn the changesets into a new version
-   and a section of `CHANGELOG.md`:
+1. On a new branch from the latest `main`, turn the entries into a new version:
 
    ```sh
-   pnpm install --frozen-lockfile
-   pnpm changeset version
+   changie batch minor
+   changie merge
    ```
 
-   Review the result, open a pull request named `Release X.Y.Z`, and merge it.
+   Use `patch` instead of `minor` if there are only bug fixes and small additions.
+   Until 1.0.0, breaking changes are `minor` too. To change the wording, edit the
+   new file in `.changes/` and run `changie merge` again.
+
+   Open a pull request named `Release X.Y.Z`, and merge it.
 
 2. Wait for CI to pass on `main`. The release workflow does not run the tests.
 3. Tag the merge commit, with no `v`. **This publishes for real and cannot be
@@ -138,9 +118,8 @@ The tag alone releases iOS, through SwiftPM. It also starts the release workflow
 which publishes to npm and Maven Central, then creates a GitHub release. A new
 version can take a while to appear on Maven Central.
 
-Never move or reuse a pushed tag, and do not run `changeset publish` or
-`changeset git-tag`. The podspec is only for installing from git, because
-CocoaPods trunk is read-only.
+Never move or reuse a pushed tag. The podspec is only for installing from git,
+because CocoaPods trunk is read-only.
 
 ### If a publish job fails
 
