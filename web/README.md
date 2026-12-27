@@ -44,7 +44,7 @@ The package exports two clients:
 
 `ProxyClient` extends `StringClient`, so both have these methods:
 
-- `connect()` detects the platform and connects to the native app. It rejects if the platform is not iOS or Android, or if there is no global `window`, such as in server-side rendering.
+- `connect()` detects the platform and connects to the native app. It rejects if the platform is not iOS or Android.
 - `disconnect()` closes the connection.
 - `get(name)` returns a remote function or observable.
 - `invoke(name, arg)` calls a remote function.
