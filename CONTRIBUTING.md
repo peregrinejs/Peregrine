@@ -73,9 +73,9 @@ it for changes to tests, CI, or internal docs.
 changie new
 ```
 
-Choose the platforms that changed and describe the change. This creates a file in
-`.changes/unreleased/` to commit with your change. Do not edit
-[CHANGELOG.md](CHANGELOG.md), which is generated.
+Describe the change and select the platforms it affects, plus `security` for a
+security fix. This creates a file in `.changes/unreleased/` to commit with your
+change. Do not edit [CHANGELOG.md](CHANGELOG.md), which is generated.
 
 ## Releasing
 
