@@ -1,0 +1,241 @@
+import { from } from 'rxjs'
+
+import BaseConnector from '../BaseConnector'
+import type Connection from '../Connection'
+import type RemoteObservableEvent from '../RemoteObservableEvent'
+import StringClient from '../StringClient'
+import AsyncIterableSubject from '../lib/AsyncIterableSubject'
+import wait from '../lib/wait'
+
+type Interface = {
+  a$: AsyncIterable<number>
+  b$: AsyncIterable<number>
+}
+
+class TestConnector extends BaseConnector {
+  createConnection(): Connection {
+    return {
+      connect: async () => undefined,
+      disconnect: async () => undefined,
+      send: () => undefined,
+      receive: () => undefined,
+    }
+  }
+
+  async url(path: string): Promise<URL> {
+    return new URL(path)
+  }
+
+  /**
+   * Receive an event the way a connection does: synchronously.
+   */
+  emit(observable: string, data: any): void {
+    this.handleRemoteObservableEvent({ observable, data })
+  }
+}
+
+const createClient = async () => {
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const connector = new TestConnector({ context: {} as Window, events })
+  const client = new StringClient<Interface>({ connector, events })
+  await client.connect()
+
+  return { client, connector }
+}
+
+const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
+
+/**
+ * Let all pending promise callbacks run.
+ */
+const flush = () => wait(0)
+
+// The project does not include types for Node modules.
+const v8 = jest.requireActual('v8') as any
+const vm = jest.requireActual('vm') as any
+
+const collectGarbage = async () => {
+  v8.setFlagsFromString('--expose-gc')
+  await flush() // a WeakRef keeps its target alive until the current job ends
+  vm.runInNewContext('gc')()
+}
+
+const collect = <T>(iterable: AsyncIterable<T>): T[] => {
+  const values: T[] = []
+
+  const read = async () => {
+    for await (const value of iterable) {
+      values.push(value)
+    }
+  }
+
+  read()
+
+  return values
+}
+
+beforeEach(() => {
+  jest.spyOn(console, 'debug').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
+
+it('should deliver events when another observable is never read', async () => {
+  const { client, connector } = await createClient()
+  const unread$ = client.get('a$')
+  const sameName = collect(client.get('a$'))
+  const otherName = collect(client.get('b$'))
+
+  for (const n of range(5)) {
+    connector.emit('a$', n)
+    connector.emit('b$', n)
+    await flush()
+  }
+
+  expect(sameName).toEqual(range(5))
+  expect(otherName).toEqual(range(5))
+  expect(unread$).toBeDefined()
+})
+
+it('should deliver every event to a slow reader without delaying others', async () => {
+  const { client, connector } = await createClient()
+  const slow = client.get('a$')[Symbol.asyncIterator]()
+  const first = slow.next()
+  const fast = collect(client.get('a$'))
+
+  for (const n of range(5)) {
+    connector.emit('a$', n)
+    await flush()
+  }
+
+  expect(fast).toEqual(range(5))
+  expect(await first).toEqual({ value: 1, done: false })
+
+  for (const n of [2, 3, 4, 5]) {
+    expect(await slow.next()).toEqual({ value: n, done: false })
+  }
+})
+
+it('should deliver a synchronous burst of events in order', async () => {
+  const { client, connector } = await createClient()
+  const a = collect(client.get('a$'))
+  const b = collect(client.get('b$'))
+
+  for (const n of range(100)) {
+    connector.emit('a$', n)
+    connector.emit('b$', -n)
+  }
+
+  await flush()
+
+  expect(a).toEqual(range(100))
+  expect(b).toEqual(range(100).map(n => -n))
+})
+
+it('should deliver a synchronous burst of events to an rxjs observable', async () => {
+  const { client, connector } = await createClient()
+  const values: number[] = []
+  from(client.get('a$')).subscribe(value => values.push(value))
+
+  range(100).forEach(n => connector.emit('a$', n))
+  await flush()
+
+  expect(values).toEqual(range(100))
+})
+
+it('should deliver every event in order to an observable that is read late', async () => {
+  const { client, connector } = await createClient()
+  connector.emit('a$', 0)
+  await flush()
+  const late$ = client.get('a$')
+
+  for (const n of range(2000)) {
+    connector.emit('a$', n)
+  }
+
+  await flush()
+  const values = collect(late$)
+  connector.emit('a$', 2001)
+  await flush()
+
+  expect(values).toEqual(range(2001))
+})
+
+it('should keep delivering events after a disconnect and reconnect', async () => {
+  const { client, connector } = await createClient()
+  const values = collect(client.get('a$'))
+
+  connector.emit('a$', 1)
+  await client.disconnect()
+  await client.connect()
+  connector.emit('a$', 2)
+  await flush()
+
+  expect(values).toEqual([1, 2])
+})
+
+it('should ignore events for observables that were never accessed', async () => {
+  const { client, connector } = await createClient()
+  const values = collect(client.get('a$'))
+
+  connector.emit('b$', 1)
+  connector.emit('unknown$', 2)
+  connector.emit('a$', 3)
+  await flush()
+
+  expect(values).toEqual([3])
+})
+
+it('should keep delivering events when another reader stops or fails', async () => {
+  const { client, connector } = await createClient()
+
+  const stop = async () => {
+    for await (const value of client.get('a$')) {
+      return value
+    }
+  }
+
+  const fail = async () => {
+    for await (const value of client.get('a$')) {
+      throw new Error(`failed on ${value}`)
+    }
+  }
+
+  const stopped = stop()
+  const failed = expect(fail()).rejects.toThrow('failed on 1')
+  const values = collect(client.get('a$'))
+
+  range(3).forEach(n => connector.emit('a$', n))
+  await flush()
+
+  expect(await stopped).toBe(1)
+  await failed
+  expect(values).toEqual(range(3))
+})
+
+it('should only keep events in memory for observables that are kept', async () => {
+  const { client, connector } = await createClient()
+
+  const emitTracked = (name: string) => {
+    const data = {}
+    connector.emit(name, data)
+    return new WeakRef(data)
+  }
+
+  client.get('a$')
+  const kept$ = client.get('b$')
+  const dropped = emitTracked('a$')
+  const kept = emitTracked('b$')
+  jest.mocked(console.debug).mockClear() // the mock holds on to logged events
+  await collectGarbage()
+
+  expect(dropped.deref()).toBeUndefined()
+  expect(kept.deref()).toBeDefined()
+
+  const values = collect<unknown>(kept$)
+  await flush()
+  expect(values).toEqual([{}])
+  await client.disconnect() // keeps the client itself in memory until here
+})
