@@ -153,6 +153,29 @@ class WebViewTest {
         assertEquals("https://app/ true", run("return location.href + ' ' + window.isSamePage"))
     }
 
+    @Test
+    fun connectsAgainAfterReloadAndLink() {
+        connect()
+
+        evaluate("window.isOldPage = true; location.reload()")
+        await("!window.isOldPage && document.readyState === 'complete'")
+        connect()
+
+        evaluate(
+            """
+            const link = document.createElement('a');
+            link.href = '/nested/index.html';
+            document.body.append(link);
+            link.click();
+            """
+        )
+        await("location.pathname === '/nested/index.html' && document.readyState === 'complete'")
+        connect()
+
+        run("port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'again' }))")
+        await("received.some(message => message.data === 'Hello, again!')")
+    }
+
     /** Connects like `web/src/AndroidConnection.ts`. */
     private fun connect() {
         val result = run(
@@ -182,17 +205,21 @@ class WebViewTest {
     }
 
     /** Evaluates an expression in the page and returns its result as JSON. */
-    private fun evaluate(expression: String): String {
+    private fun evaluate(expression: String): String =
+        checkNotNull(evaluate(expression, timeoutSeconds = 10)) { "No result: $expression" }
+
+    /** Returns null if there is no result in time, such as when the page is replaced meanwhile. */
+    private fun evaluate(expression: String, timeoutSeconds: Long): String? {
         val result = LinkedBlockingQueue<String>()
         scenario.onActivity { frame.webView.evaluateJavascript(expression, result::add) }
 
-        return checkNotNull(result.poll(10, TimeUnit.SECONDS)) { "No result: $expression" }
+        return result.poll(timeoutSeconds, TimeUnit.SECONDS)
     }
 
     private fun await(condition: String) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
 
-        while (evaluate(condition) != "true") {
+        while (evaluate(condition, timeoutSeconds = 1) != "true") {
             check(System.nanoTime() < deadline) { "Timed out: $condition" }
             Thread.sleep(50)
         }
