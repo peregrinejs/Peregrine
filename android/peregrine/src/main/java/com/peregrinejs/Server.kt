@@ -29,7 +29,7 @@ internal class Server(private val frame: WebFrame) {
     private fun handlePeregrineUrl(url: Uri): WebResourceResponse? {
         val segments = url.pathSegments
 
-        return when (segments.first()) {
+        return when (segments.firstOrNull()) {
             PEREGRINE_RPC_DIRECTIVE -> rpcHandler.handle(url.normalizedPath)
             PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
             else -> null

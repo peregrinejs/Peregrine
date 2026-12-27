@@ -52,6 +52,20 @@ class PathHandlersTest {
     }
 
     @Test
+    fun `an incomplete URL has no handler`() {
+        val app = TestApp(pathHandlers = mapOf("/photos/" to EchoPathHandler("photos")))
+
+        for (url in listOf(
+            "https://peregrine",
+            "https://peregrine/",
+            "https://peregrine/__user__",
+            "https://peregrine/__user__/",
+        )) {
+            assertNull(url, app.request(url))
+        }
+    }
+
+    @Test
     fun `internal storage is served without files outside of the folder`() {
         val context = RuntimeEnvironment.getApplication()
         val folder = File(context.filesDir, "photos").apply { mkdirs() }
