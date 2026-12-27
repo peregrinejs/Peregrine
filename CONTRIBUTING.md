@@ -10,8 +10,6 @@
 | `Package.swift`     | Swift package manifest                        |
 | `Peregrine.podspec` | CocoaPods spec                                |
 | `scripts/`          | CI and release scripts                        |
-| `.changeset/`       | Changelog entries for the next release        |
-| `package.json`      | Release tooling and the shared version        |
 
 `Package.swift` is at the root because SwiftPM only looks for a manifest at the
 root of a git repository. It points to the sources in `ios/`.
