@@ -1,0 +1,4 @@
+body: 'On Android, passing a typed array (such as `Uint8Array`) or a `DataView` to a native function now fails with the error "Binary data is not supported on Android.", as an `ArrayBuffer` already did. Before, it was sent as JSON, such as `{"0":1,"1":2}`. If your app relies on receiving that JSON, it will now get this error instead: convert the data yourself before you pass it, for example with `Array.from()`, which is sent as `[1,2]`.'
+time: 2026-12-27T10:06:54.132858-07:00
+custom:
+    Platforms: web

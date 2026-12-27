@@ -121,10 +121,15 @@ it('should send requests as JSON', async () => {
   expect(JSON.parse(port.postMessage.mock.calls[0][0])).toEqual(request)
 })
 
-it('should reject binary data', async () => {
+it.each([
+  ['an ArrayBuffer', new ArrayBuffer(1)],
+  ['a typed array', new Uint8Array([1, 2])],
+  ['an empty typed array', new Uint8Array()],
+  ['a DataView', new DataView(new ArrayBuffer(1))],
+])('should reject %s', async (_, data) => {
   const { connection, port } = await connect()
   expect(() => {
-    connection.send({ ...request, data: new ArrayBuffer(1) })
+    connection.send({ ...request, data })
   }).toThrow('Binary data is not supported on Android.')
   expect(port.postMessage).not.toHaveBeenCalled()
 })
@@ -230,6 +235,7 @@ circular.self = circular
 
 it.each([
   ['binary data', new ArrayBuffer(1), 'Binary data is not supported'],
+  ['a typed array', new Uint8Array([1, 2]), 'Binary data is not supported'],
   ['a circular reference', circular, 'circular structure'],
 ])(
   'should reject and not keep a call with %s',
