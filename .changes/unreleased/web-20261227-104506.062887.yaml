@@ -1,0 +1,4 @@
+body: On iOS, if the native side answers a function call with a plain text error, the call now fails with that text as its message instead of a `SyntaxError`.
+time: 2026-12-27T10:45:06.062887-07:00
+custom:
+    Platforms: web

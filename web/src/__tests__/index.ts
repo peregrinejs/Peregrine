@@ -57,11 +57,9 @@ const createIOSWindow = (error: NativeError): Window => {
 
   vi.stubGlobal('EventSource', FakeEventSource)
 
-  const body = JSON.stringify(error)
-
   return {
     navigator: { userAgent: 'iPhone' },
-    fetch: async () => new Response(body, { status: 400 }),
+    fetch: async () => Response.json(error, { status: 400 }),
   } as unknown as Window
 }
 

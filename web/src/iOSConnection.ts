@@ -2,6 +2,7 @@ import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
+import type { RemoteFunctionError } from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
 
 import { ErrorMessages } from './Client'
@@ -152,7 +153,7 @@ export default class iOSConnection implements Connection {
           data,
         })
       } else {
-        const error = toRemoteFunctionError(await response.json())
+        const error = await this.getErrorFromFetchResponse(response)
 
         this.receive({
           id: request.id,
@@ -195,11 +196,7 @@ export default class iOSConnection implements Connection {
   }
 
   private getDataFromFetchResponse(response: Response): Promise<Data> {
-    const contentType =
-      response.headers.get('Content-Type') ?? 'application/octet-stream'
-    const mimeType = contentType.split(';', 1)[0]
-
-    switch (mimeType) {
+    switch (this.getMimeType(response)) {
       case 'application/json': {
         return response.json()
       }
@@ -210,5 +207,28 @@ export default class iOSConnection implements Connection {
         return response.arrayBuffer()
       }
     }
+  }
+
+  /**
+   * Native functions fail with JSON, but the native server itself answers in
+   * plain text, for example if it does not know the operation.
+   */
+  private async getErrorFromFetchResponse(
+    response: Response,
+  ): Promise<RemoteFunctionError> {
+    if (this.getMimeType(response) === 'text/plain') {
+      const message = await response.text()
+
+      return { message: message || ErrorMessages.BAD_RESPONSE, code: null }
+    }
+
+    return toRemoteFunctionError(await response.json())
+  }
+
+  private getMimeType(response: Response): string {
+    const contentType =
+      response.headers.get('Content-Type') ?? 'application/octet-stream'
+
+    return contentType.split(';', 1)[0]
   }
 }

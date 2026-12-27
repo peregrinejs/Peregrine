@@ -221,10 +221,27 @@ it.each([
 
 it('should pass on an error response', async () => {
   const error = { message: 'No', code: 'DENIED' }
-  const body = JSON.stringify(error)
-  const received = await invoke(async () => new Response(body, { status: 400 }))
+  const received = await invoke(async () =>
+    Response.json(error, { status: 400 }),
+  )
   expect(received).toEqual([{ id: '1', status: 'error', error }])
 })
+
+it.each([
+  ['text', 'Unknown RPC operation: a', 'Unknown RPC operation: a'],
+  ['text that is valid JSON', '{"message":"No"}', '{"message":"No"}'],
+  ['no text', '', ErrorMessages.BAD_RESPONSE],
+])(
+  'should pass on a plain text error response with %s',
+  async (_, body, message) => {
+    const headers = { 'Content-Type': 'text/plain; charset=utf-8' }
+    const received = await invoke(
+      async () => new Response(body, { status: 404, headers }),
+    )
+    const error = { message, code: null }
+    expect(received).toEqual([{ id: '1', status: 'error', error }])
+  },
+)
 
 it.each([
   ['invalid JSON', 200, '{', /^SyntaxError: /, null],
