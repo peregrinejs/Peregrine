@@ -152,7 +152,16 @@ export default class iOSConnection implements Connection {
           data,
         })
       } else {
-        const error = toRemoteFunctionError(await response.json())
+        // Errors from native functions are JSON. The native server itself answers
+        // in plain text, for example if it does not know the operation.
+        const isText = response.headers
+          .get('Content-Type')
+          ?.startsWith('text/plain')
+        const error = toRemoteFunctionError(
+          isText
+            ? { message: (await response.text()) || null }
+            : await response.json(),
+        )
 
         this.receive({
           id: request.id,
