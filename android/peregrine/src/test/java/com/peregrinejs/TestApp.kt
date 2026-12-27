@@ -91,6 +91,12 @@ internal class TestClient(private val app: TestApp, private val port: RoboWebMes
         port.postMessage(WebMessage(message))
         app.idle()
     }
+
+    /** Sends a message with no text, such as binary data. Robolectric's own port drops it. */
+    fun sendWithoutText() {
+        port.connectedPort.webMessageCallback.onMessage(port.connectedPort, WebMessage(null))
+        app.idle()
+    }
 }
 
 internal class TestRequest(

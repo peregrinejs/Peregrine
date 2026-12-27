@@ -1,5 +1,6 @@
 package com.peregrinejs
 
+import android.util.Log
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
@@ -54,8 +55,15 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         connection?.send(Json.encodeToString(message))
     }
 
-    private fun receiveWebMessage(message: String) {
-        val request = Request.deserialize(Json.decodeFromString(message))
+    private fun receiveWebMessage(message: String?) {
+        val json = message?.let(::parseJsonObject)
+        val request = json?.let(Request::deserialize)
+
+        if (request == null) {
+            handleMalformedMessage(id = json?.let(Request::deserializeId))
+            return
+        }
+
         val function = frame.configuration.functions[request.function]
 
         val call = Call(
@@ -75,5 +83,29 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
                 function(call)
             }
         }
+    }
+
+    private fun parseJsonObject(message: String): JsonObject? =
+        try {
+            Json.parseToJsonElement(message) as? JsonObject
+        } catch (e: SerializationException) {
+            null
+        } catch (e: StackOverflowError) {
+            null // nested too deeply
+        }
+
+    private fun handleMalformedMessage(id: String?) {
+        if (id == null) {
+            Log.w("Peregrine", "Ignored a malformed message from the page")
+            return
+        }
+
+        val response = Response(
+            id = id,
+            status = ResponseStatus.ERROR,
+            data = Json.encodeToJsonElement(CallError("Received a malformed request.", code = null)),
+        )
+
+        connection?.send(Json.encodeToString(response.serialize()))
     }
 }
