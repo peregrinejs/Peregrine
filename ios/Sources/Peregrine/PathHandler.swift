@@ -1,9 +1,17 @@
 import Foundation
 
 public struct PathHandlerResponse {
-    let statusCode: Int
-    let responseHeaders: [String: String]
-    let data: Data
+    public let statusCode: Int
+    public let responseHeaders: [String: String]
+    public let data: Data
+
+    /// `Content-Type` and `Content-Length` are not added for you. Include them
+    /// in `responseHeaders`, with the length of `data` in bytes.
+    public init(statusCode: Int, responseHeaders: [String: String], data: Data) {
+        self.statusCode = statusCode
+        self.responseHeaders = responseHeaders
+        self.data = data
+    }
 }
 
 public protocol PathHandler {

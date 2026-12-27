@@ -88,4 +88,5 @@ with nothing, `Data`, a `String`, or any `Encodable` value.
 
 - [Quick Tour](https://peregrinejs.com/en/docs/ios/tour)
 - [Web Frames](https://peregrinejs.com/en/docs/ios/reference/web-frames)
+- [Path Handlers](https://peregrinejs.com/en/docs/ios/reference/path-handlers)
 - [Contributing](../CONTRIBUTING.md)
