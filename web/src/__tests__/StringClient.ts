@@ -132,15 +132,15 @@ it('should deliver a synchronous burst of events in order', async () => {
   await flush()
 
   expect(a).toEqual(range(100))
-  expect(b).toEqual(range(100).map(n => -n))
+  expect(b).toEqual(range(100).map((n) => -n))
 })
 
 it('should deliver a synchronous burst of events to an rxjs observable', async () => {
   const { client, connector } = await createClient()
   const values: number[] = []
-  from(client.get('a$')).subscribe(value => values.push(value))
+  from(client.get('a$')).subscribe((value) => values.push(value))
 
-  range(100).forEach(n => connector.emit('a$', n))
+  range(100).forEach((n) => connector.emit('a$', n))
   await flush()
 
   expect(values).toEqual(range(100))
@@ -208,7 +208,7 @@ it('should keep delivering events when another reader stops or fails', async () 
   const failed = expect(fail()).rejects.toThrow('failed on 1')
   const values = collect(client.get('a$'))
 
-  range(3).forEach(n => connector.emit('a$', n))
+  range(3).forEach((n) => connector.emit('a$', n))
   await flush()
 
   expect(await stopped).toBe(1)

@@ -94,7 +94,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       let fn = this._functionCache.get(name)
 
       if (!fn) {
-        fn = async data => {
+        fn = async (data) => {
           assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
           const connector = await this._connector.promise
           const response = await connector.invoke({

@@ -23,11 +23,11 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
       'fn1': async () => {
         // do nothing
       },
-      'fn2': async data => data,
+      'fn2': async (data) => data,
       'evt1$': async function* () {
         // do nothing
       },
-      'nested.fn': async data => data,
+      'nested.fn': async (data) => data,
       'nested.evt$': async function* () {
         // do nothing
       },
@@ -37,7 +37,9 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
   })
 
   return new ProxyClient<{
-    [K in keyof ConnectorInterface]: ConnectorInterface[K] extends () => AsyncGenerator<
+    [
+      K in keyof ConnectorInterface
+    ]: ConnectorInterface[K] extends () => AsyncGenerator<
       infer T,
       infer TReturn,
       infer TNext
@@ -291,7 +293,7 @@ it('should handle multiple values from an rxjs observable', async () => {
 
     let iterations = 0
 
-    observable$.subscribe(value => {
+    observable$.subscribe((value) => {
       expect(value).toEqual(++iterations)
 
       if (iterations === 3) {
@@ -324,7 +326,7 @@ it('should handle multiple iterations of and multiple values from an rxjs observ
 
       let iterations = 0
 
-      observable$.subscribe(value => {
+      observable$.subscribe((value) => {
         expect(value).toEqual(++iterations)
 
         if (++assertions === 9) {
@@ -361,7 +363,7 @@ it('should allow unsubscribing from an rxjs observable', async () => {
 
     let iterations = 0
 
-    const subscription = observable$.subscribe(value => {
+    const subscription = observable$.subscribe((value) => {
       expect(value).toEqual(++iterations)
 
       if (iterations === 2) {

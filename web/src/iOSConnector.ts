@@ -22,7 +22,7 @@ export default class iOSConnector extends BaseConnector {
     return new iOSConnection({
       rpcURL: this.rpcURL,
       context: this.context,
-      onReceive: data => {
+      onReceive: (data) => {
         if (isRemoteFunctionResponse(data)) {
           this.handleRemoteFunctionResponse(data)
         } else {

@@ -54,7 +54,7 @@ export default class iOSConnection implements Connection {
       })
     }
 
-    source.onerror = event => {
+    source.onerror = (event) => {
       log.error(`Received 'error' from event source (event: %O)`, event)
     }
 
@@ -126,8 +126,8 @@ export default class iOSConnection implements Connection {
       typeof data === 'string'
         ? encoder.encode(data).buffer
         : typeof data === 'object'
-        ? encoder.encode(JSON.stringify(data)).buffer
-        : data
+          ? encoder.encode(JSON.stringify(data)).buffer
+          : data
 
     return buffer
   }

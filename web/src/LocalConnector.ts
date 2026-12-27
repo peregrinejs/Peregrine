@@ -17,9 +17,9 @@ export interface LocalConnectorConfig<T extends LocalConnectorInterface> {
   readonly events: AsyncIterableSubject<RemoteObservableEvent>
 }
 
-export default class LocalConnector<T extends LocalConnectorInterface>
-  implements Connector
-{
+export default class LocalConnector<
+  T extends LocalConnectorInterface,
+> implements Connector {
   protected readonly interface: T
   protected readonly events: AsyncIterableSubject<RemoteObservableEvent>
   protected connected = false
