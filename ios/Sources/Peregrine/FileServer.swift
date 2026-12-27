@@ -45,11 +45,14 @@ internal final class FileServer: Server, ServerProtocol {
         fileURL: URL,
         usingHandler handler: ServerResponseHandler
     ) {
-        guard let bytes = try? Data(contentsOf: fileURL) else {
+        guard
+            let file = fileURL.resolved(inside: configuration.baseURL),
+            let bytes = try? Data(contentsOf: file)
+        else {
             log(
                 """
-                File not found at '\(fileURL.absoluteString)'. Server will \
-                respond with 404 Not Found.
+                File not found at '\(fileURL.absoluteString)', or it is outside \
+                of the served folder. Server will respond with 404 Not Found.
                 """,
                 level: .warn
             )
