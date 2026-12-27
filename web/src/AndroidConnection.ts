@@ -56,7 +56,7 @@ export default class AndroidConnection implements Connection {
   protected onReceive: (data: ReceivableData) => void
 
   protected port: MessagePort | null = null
-  protected connected: Deferred<void> | null = null
+  protected connected: Deferred<MessagePort> | null = null
 
   constructor({ rpcURL, context, onReceive }: AndroidConnectionOptions) {
     this.rpcURL = rpcURL
@@ -67,7 +67,7 @@ export default class AndroidConnection implements Connection {
   async connect(): Promise<void> {
     log.debug('Attempting to connect...')
 
-    const connected = new Deferred<void>()
+    const connected = new Deferred<MessagePort>()
 
     this.context.addEventListener('message', this.handleContextMessage)
     this.context.addEventListener(
@@ -82,7 +82,15 @@ export default class AndroidConnection implements Connection {
 
     log.debug('Initiating subscription...')
     assert(response.ok, 'Error occurred while subscribing.')
-    await connected.promise
+    const port = await connected.promise
+
+    if (this.port === port) {
+      // This starts the port. Any earlier, the app could miss events.
+      // Can't use `addEventListener()` for some reason.
+      port.onmessage = this.handlePortMessage
+      port.onmessageerror = this.handlePortMessageError
+    }
+
     log.debug('Connection established!')
   }
 
@@ -151,10 +159,6 @@ export default class AndroidConnection implements Connection {
 
     const [port] = event.ports
 
-    // Can't use `addEventListener()` for some reason.
-    port.onmessage = this.handlePortMessage
-    port.onmessageerror = this.handlePortMessageError
-
     this.context.removeEventListener('message', this.handleContextMessage)
     this.context.removeEventListener(
       'messageerror',
@@ -162,7 +166,7 @@ export default class AndroidConnection implements Connection {
     )
 
     this.port = port
-    this.connected.resolve()
+    this.connected.resolve(port)
     this.connected = null
   }
 

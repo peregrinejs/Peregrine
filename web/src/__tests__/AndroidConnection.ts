@@ -9,6 +9,7 @@ import AndroidConnection from '../AndroidConnection'
 import AndroidConnector from '../AndroidConnector'
 import { ErrorMessages } from '../Client'
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
+import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -406,6 +407,55 @@ it('should stop receiving after it disconnects', async () => {
   nativePort.postMessage(JSON.stringify({ ...event, data: 2 }))
   await wait(50)
   expect(onReceive).toHaveBeenCalledTimes(1)
+})
+
+it('should keep events that arrive while it connects until the app can read them', async () => {
+  const { port1: port, port2: nativePort } = new MessageChannel()
+  const { context, fetch } = createConnection()
+  fetch.mockImplementation(async () => {
+    context.dispatchEvent(
+      Object.assign(new Event('message'), {
+        data: 'peregrine:connect',
+        origin: '',
+        ports: [port],
+      }),
+    )
+    nativePort.postMessage(JSON.stringify({ observable: 'count$', data: 1 }))
+    await wait(50)
+    nativePort.postMessage(JSON.stringify({ observable: 'count$', data: 2 }))
+    return new Response()
+  })
+
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const connector = new AndroidConnector({
+    context: context as unknown as Window,
+    events,
+  })
+  const client = new StringClient<{ count$: AsyncIterable<number> }>({
+    connector,
+    events,
+  })
+  await client.connect()
+
+  const values = client.get('count$')[Symbol.asyncIterator]()
+  expect(await values.next()).toEqual({ value: 1, done: false })
+  expect(await values.next()).toEqual({ value: 2, done: false })
+  await client.disconnect()
+})
+
+it('should not receive after it disconnects while connecting', async () => {
+  const { connection, fetch, postToWindow } = createConnection()
+  const response = new Deferred<Response>()
+  fetch.mockReturnValue(response.promise)
+
+  const connected = connection.connect()
+  const port = postToWindow('peregrine:connect')
+  await connection.disconnect()
+  response.resolve(new Response())
+  await connected
+
+  expect(port.close).toHaveBeenCalledTimes(1)
+  expect(port.onmessage).toBeNull()
 })
 
 it('should receive each message once after it connects again', async () => {

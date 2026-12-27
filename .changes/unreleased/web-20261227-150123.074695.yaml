@@ -1,0 +1,4 @@
+body: On Android, events that arrive while `connect()` is finishing are no longer lost. If you access an observable right after `await client.connect()`, you now get its first events, such as the current value of a `StateFlow`.
+time: 2026-12-27T15:01:23.074695-07:00
+custom:
+    Platforms: web
