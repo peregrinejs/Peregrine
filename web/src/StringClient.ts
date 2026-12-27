@@ -51,11 +51,25 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async connect(context?: Window): Promise<void> {
-    this._connector = new Deferred()
+    const deferred = new Deferred<Connector>()
+    // eslint-disable-next-line unicorn/prefer-await -- avoids an unhandled rejection when no calls wait
+    deferred.promise.catch(() => undefined)
+    this._connector = deferred
     this._context = context ?? null
-    const connector = await this._loadConnector()
-    await connector.connect()
-    this._connector.resolve(connector)
+
+    try {
+      const connector = await this._loadConnector()
+      await connector.connect()
+      deferred.resolve(connector)
+    } catch (error) {
+      // Another call to `connect()` may have replaced it.
+      if (this._connector === deferred) {
+        this._connector = null
+      }
+
+      deferred.reject(error)
+      throw error
+    }
   }
 
   async disconnect(): Promise<void> {
