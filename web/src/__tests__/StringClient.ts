@@ -85,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 it('should deliver events when another observable is never read', async () => {
@@ -385,6 +386,28 @@ it('should say that a context is required when connecting without one', async ()
   ])
 
   await client.connect({ navigator: { userAgent: 'Android' } } as Window)
+  expect(await client.url('file')).toEqual(
+    new URL('https://peregrine/__user__/file'),
+  )
+})
+
+it('should use the global window when connecting without a context', async () => {
+  vi.spyOn(AndroidConnector.prototype, 'connect').mockResolvedValue()
+  const client = new StringClient<EchoInterface>()
+  vi.stubGlobal('window', { navigator: { userAgent: 'Android' } })
+  await client.connect()
+
+  expect(await client.url('file')).toEqual(
+    new URL('https://peregrine/__user__/file'),
+  )
+})
+
+it('should prefer an explicit context over the global window', async () => {
+  vi.spyOn(AndroidConnector.prototype, 'connect').mockResolvedValue()
+  vi.stubGlobal('window', { navigator: { userAgent: '' } })
+  const client = new StringClient<EchoInterface>()
+  await client.connect({ navigator: { userAgent: 'Android' } } as Window)
+
   expect(await client.url('file')).toEqual(
     new URL('https://peregrine/__user__/file'),
   )

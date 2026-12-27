@@ -14,7 +14,7 @@ export default interface Client {
    * This method "activates" this Peregrine client by subscribing to native
    * plugin events which will propagate through observables.
    *
-   * @param context - The [global object](https://developer.mozilla.org/en-US/docs/Glossary/Global_object): `window`, `self`, or `globalThis`.
+   * @param context - The window to connect to. Defaults to the global `window`.
    *
    * @returns - A promise that resolves when the client has connected.
    */
