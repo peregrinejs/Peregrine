@@ -100,6 +100,7 @@ export default abstract class BaseConnector implements Connector {
       return
     }
 
+    this.invocations.delete(response.id)
     invocation.resolve(response)
   }
 
