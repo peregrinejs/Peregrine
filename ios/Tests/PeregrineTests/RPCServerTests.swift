@@ -50,6 +50,12 @@ final class RPCServerTests: XCTestCase {
         let recorder = try response(to: url, line: line)
 
         XCTAssertEqual(recorder.response?.statusCode, statusCode, url, line: line)
+        XCTAssertEqual(
+            recorder.response?.value(forHTTPHeaderField: "Content-Type"),
+            "text/plain; charset=utf-8",
+            url,
+            line: line
+        )
         XCTAssertEqual(String(data: recorder.body, encoding: .utf8), text, url, line: line)
     }
 
@@ -82,6 +88,11 @@ final class RPCServerTests: XCTestCase {
             let error = try JSONDecoder().decode([String: String].self, from: recorder.body)
 
             XCTAssertEqual(recorder.response?.statusCode, 400, url)
+            XCTAssertEqual(
+                recorder.response?.value(forHTTPHeaderField: "Content-Type"),
+                "application/json; charset=utf-8",
+                url
+            )
             XCTAssertEqual(
                 error,
                 ["message": "Unknown function: ", "code": "PEREGRINE_UNKNOWN_METHOD"],
