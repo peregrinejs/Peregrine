@@ -1,0 +1,4 @@
+body: The app no longer crashes when its first page cannot load, for example because a remote app starts offline. The error is logged and the page stays blank. A first load that is cancelled, for example by `window.stop()`, no longer crashes the app either.
+time: 2026-12-27T11:47:27.757263-07:00
+custom:
+    Platforms: iOS

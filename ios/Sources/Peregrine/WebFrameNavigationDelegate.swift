@@ -12,34 +12,42 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
         return frame
     }
 
-    func webView(
-        _: WKWebView,
-        // swiftlint:disable:next line_length
-        didFailProvisionalNavigation navigation: WKNavigation!, // swiftlint:disable:this implicitly_unwrapped_optional
-        withError error: Error
-    ) {
-        let message =
-            "WebFrame provisional navigation failed: \(String(describing: error))"
+    /// Whether a navigation was stopped on purpose instead of failing.
+    ///
+    /// WebKit reports it as cancelled if the page or the app stops it, and as
+    /// interrupted if it is a link that opens outside the web view, a download
+    /// or an empty response.
+    static func isCancellation(_ error: Error) -> Bool {
+        let error = error as NSError
+        let frameLoadInterrupted = 102 // WebKit has no public name for it on iOS.
 
-        if navigation == initialNavigation {
-            fatalError(message)
+        return (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
+            || (error.domain == "WebKitErrorDomain" && error.code == frameLoadInterrupted)
+    }
+
+    private func logFailure(of navigation: String, _ error: Error) {
+        if Self.isCancellation(error) {
+            log("WebFrame \(navigation) stopped: \(String(describing: error))", level: .info)
         } else {
-            log(message, level: .error)
+            log("WebFrame \(navigation) failed: \(String(describing: error))", level: .error)
         }
     }
 
     func webView(
         _: WKWebView,
-        didFail navigation: WKNavigation!, // swiftlint:disable:this implicitly_unwrapped_optional
+        // swiftlint:disable:next line_length
+        didFailProvisionalNavigation _: WKNavigation!, // swiftlint:disable:this implicitly_unwrapped_optional
         withError error: Error
     ) {
-        let message = "WebFrame navigation failed: \(String(describing: error))"
+        logFailure(of: "provisional navigation", error)
+    }
 
-        if navigation == initialNavigation {
-            fatalError(message)
-        } else {
-            log(message, level: .error)
-        }
+    func webView(
+        _: WKWebView,
+        didFail _: WKNavigation!, // swiftlint:disable:this implicitly_unwrapped_optional
+        withError error: Error
+    ) {
+        logFailure(of: "navigation", error)
     }
 
     func webView(
