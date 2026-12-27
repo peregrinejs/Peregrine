@@ -18,10 +18,6 @@ export default defineConfig([
   },
   {
     rules: {
-      // Setting `onmessage` also starts a MessagePort; addEventListener() does not
-      'unicorn/prefer-add-event-listener': 'off',
-      // Keep the published types as they are
-      '@typescript-eslint/consistent-indexed-object-style': 'off',
       // Array.fromAsync() is newer than the ES2022 target
       'unicorn/prefer-array-from-async': 'off',
     },

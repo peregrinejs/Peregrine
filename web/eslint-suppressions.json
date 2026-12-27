@@ -5,6 +5,9 @@
     },
     "unicorn/consistent-class-member-order": {
       "count": 1
+    },
+    "unicorn/prefer-add-event-listener": {
+      "count": 2
     }
   },
   "src/BaseConnector.ts": {
@@ -103,6 +106,9 @@
     },
     "unicorn/consistent-class-member-order": {
       "count": 1
+    },
+    "unicorn/prefer-add-event-listener": {
+      "count": 3
     }
   },
   "src/lib/Broadcast.ts": {
@@ -114,6 +120,9 @@
     }
   },
   "src/lib/DottedToNested.ts": {
+    "@typescript-eslint/consistent-indexed-object-style": {
+      "count": 2
+    },
     "@typescript-eslint/no-shadow": {
       "count": 2
     }
