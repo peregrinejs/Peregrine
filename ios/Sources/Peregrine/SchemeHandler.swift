@@ -18,23 +18,24 @@ internal struct SchemeHandlerServerResponseHandler: ServerResponseHandler {
     internal let activeTasks: ActiveSchemeTasks
 
     func didReceive(response: URLResponse) {
-        DispatchQueue.main.async {
-            guard activeTasks.ids.contains(ObjectIdentifier(task)) else { return }
-            task.didReceive(response)
-        }
+        sendIfActive { $0.didReceive(response) }
     }
 
     func didReceive(bytes: Data) {
-        DispatchQueue.main.async {
-            guard activeTasks.ids.contains(ObjectIdentifier(task)) else { return }
-            task.didReceive(bytes)
-        }
+        sendIfActive { $0.didReceive(bytes) }
     }
 
     func didFinish() {
+        sendIfActive {
+            activeTasks.ids.remove(ObjectIdentifier($0))
+            $0.didFinish()
+        }
+    }
+
+    private func sendIfActive(_ send: @escaping (WKURLSchemeTask) -> Void) {
         DispatchQueue.main.async {
-            guard activeTasks.ids.remove(ObjectIdentifier(task)) != nil else { return }
-            task.didFinish()
+            guard activeTasks.ids.contains(ObjectIdentifier(task)) else { return }
+            send(task)
         }
     }
 }
