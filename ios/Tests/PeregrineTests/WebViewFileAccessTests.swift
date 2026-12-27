@@ -4,6 +4,7 @@ import XCTest
 
 /// Fetches files from a real web view, since WebKit decides which URLs reach
 /// the servers.
+@available(iOS 15, *)
 @MainActor
 final class WebViewFileAccessTests: XCTestCase {
     func testWebContentCannotReadFilesOutsideFolders() async throws {
