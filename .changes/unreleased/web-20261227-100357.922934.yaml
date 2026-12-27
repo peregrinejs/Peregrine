@@ -1,0 +1,4 @@
+body: Calling `connect()` without `window` now fails with an error that says it is missing, instead of "Client is not connected."
+time: 2026-12-27T10:03:57.922934-07:00
+custom:
+    Platforms: web
