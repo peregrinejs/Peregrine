@@ -4,14 +4,14 @@ headerPath: header.md
 changelogPath: CHANGELOG.md
 versionExt: md
 versionFormat: '## {{.Version}}'
-# Such as "iOS, web:", "Web:", or "iOS (security):".
-changeFormat: '- **{{regexReplaceAll "^web" .Custom.Labels "Web" | replace ", security" " (security)"}}:** {{.Body}}'
+# Such as "iOS, web:" or "Web:".
+changeFormat: '- **{{regexReplaceAll "^web" .Custom.Platforms "Web"}}:** {{.Body}}'
 # The default name can repeat within a second, which would replace an entry.
-fragmentFileFormat: '{{.Custom.Labels | replace ", " "-"}}-{{.Time.Format "20060102-150405.000000"}}'
+fragmentFileFormat: '{{.Custom.Platforms | replace ", " "-"}}-{{.Time.Format "20060102-150405.000000"}}'
 custom:
-  - key: Labels
+  - key: Platforms
     type: enums
-    enumOptions: [iOS, Android, web, security]
+    enumOptions: [iOS, Android, web]
 newlines:
   afterVersion: 1
   endOfVersion: 1
