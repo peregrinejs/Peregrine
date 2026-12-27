@@ -60,8 +60,8 @@ protocol: URLs, message formats, and error responses. Change it on iOS, Android,
 and web in the same pull request, so that every release works with itself. The
 web side is in `web/src/iOSConnection.ts` and `web/src/AndroidConnection.ts`.
 
-Add an entry to [CHANGELOG.md](CHANGELOG.md) for any change users will notice,
-under an "Unreleased" heading at the top, and say which platforms it affects.
+Do not edit [CHANGELOG.md](CHANGELOG.md) in ordinary pull requests. Its entries
+are written when a version is released.
 
 ## CI
 
@@ -85,7 +85,9 @@ changed.
    The check exits nonzero on a mismatch. Android has no version to edit; it
    uses the tag name, from `GITHUB_REF_NAME`.
 
-2. In `CHANGELOG.md`, rename "Unreleased" to the new version.
+2. In `CHANGELOG.md`, add a section for the new version. Describe each change
+   since the last release that users will notice, and say which platforms it
+   affects.
 3. Open a pull request and merge it once the `CI` check passes.
 4. Tag the merge commit on `main` and push the tag:
 
