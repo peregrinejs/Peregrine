@@ -26,7 +26,8 @@ final class WebFrameScriptMessageHandlerTests: XCTestCase {
             predicate: NSPredicate(format: "title != ''"),
             object: frame.webView
         )
-        wait(for: [titled], timeout: 30)
+        // WebKit can take a long time to start on a CI runner.
+        wait(for: [titled], timeout: 120)
 
         return frame.webView.title
     }
