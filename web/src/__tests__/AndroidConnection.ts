@@ -31,10 +31,20 @@ const createConnection = () => {
 
   /**
    * Send a message to the window with a port, and return the port.
+   *
+   * By default, the source and origin are those of a native message.
    */
-  const postToWindow = (data: unknown): FakePort => {
+  const postToWindow = (
+    data: unknown,
+    { source = null, origin = '' }: { source?: unknown; origin?: string } = {},
+  ): FakePort => {
     const port = new FakePort()
-    const event = Object.assign(new Event('message'), { data, ports: [port] })
+    const event = Object.assign(new Event('message'), {
+      data,
+      source,
+      origin,
+      ports: [port],
+    })
     context.dispatchEvent(event)
     return port
   }
@@ -73,6 +83,35 @@ it('should connect once the port arrives and ignore other messages', async () =>
   expect(port.postMessage).toHaveBeenCalledTimes(1)
   expect(otherPort.postMessage).not.toHaveBeenCalled()
 })
+
+// Depending on the version of the web view, the source of a message from a frame
+// that has been removed is null, undefined, or an object.
+it.each([
+  ['the page or a same-origin frame', { source: {}, origin: 'https://app' }],
+  ['a cross-origin frame', { source: {}, origin: 'https://example.com' }],
+  ['a sandboxed frame', { source: {}, origin: 'null' }],
+  ['a removed frame', { source: null, origin: 'https://example.com' }],
+  ['a removed sandboxed frame', { source: null, origin: 'null' }],
+])(
+  'should ignore a port from %s and wait for the native one',
+  async (_, sender) => {
+    const { connection, postToWindow } = createConnection()
+    const connected = connection.connect()
+
+    const otherPort = postToWindow('peregrine:connect', sender)
+    await wait(0)
+    expect(await Promise.race([connected, Promise.resolve('pending')])).toBe(
+      'pending',
+    )
+
+    const port = postToWindow('peregrine:connect')
+    await connected
+
+    connection.send(request)
+    expect(port.postMessage).toHaveBeenCalledTimes(1)
+    expect(otherPort.postMessage).not.toHaveBeenCalled()
+  },
+)
 
 it('should send requests as JSON', async () => {
   const { connection, port } = await connect()

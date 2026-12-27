@@ -36,6 +36,8 @@ const createAndroidWindow = (error: NativeError): Window => {
     fetch: async () => {
       const event = Object.assign(new Event('message'), {
         data: 'peregrine:connect',
+        source: null,
+        origin: '',
         ports: [port],
       })
       context.dispatchEvent(event)
