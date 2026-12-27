@@ -40,8 +40,9 @@ internal class AppPathHandler(
     private fun resolve(path: Path): Uri {
         val resolvedPath = path.resolve(indexFile = "index.html")
 
+        // The path is already decoded, and reading it from the URL decodes it again.
         return baseUrl.buildUpon()
-            .appendEncodedPath(resolvedPath.trim('/'))
+            .appendEncodedPath(Uri.encode(resolvedPath.trim('/'), "/"))
             .build()
     }
 }

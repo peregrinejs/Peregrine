@@ -88,9 +88,14 @@ class WebViewTest {
         assertEquals("200 text", fetch("/nested/with%20space.txt"))
         // Robolectric does not find this file.
         assertEquals("200 unicode", fetch("/w%C3%B6rld.txt"))
+        assertEquals("200 percent", fetch("/100%25.txt"))
+        assertEquals("200 escape", fetch("/a%2541.txt"))
+        assertEquals("200 symbols", fetch("/a+b%20%231.txt"))
         assertEquals("404 Not Found", fetch("/secret.txt"))
         assertEquals("404 Not Found", fetch("/..%2Fsecret.txt"))
         assertEquals("404 Not Found", fetch("/%252e%252e%252fsecret.txt"))
+        assertEquals("404 Not Found", fetch("/..%5Csecret.txt"))
+        assertEquals("404 Not Found", fetch("/%252e%252e%255csecret.txt"))
     }
 
     @Test
