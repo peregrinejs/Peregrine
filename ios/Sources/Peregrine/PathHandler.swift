@@ -31,11 +31,11 @@ public class InternalStoragePathHandler: PathHandler {
         let mimeType: MimeType
         let statusCode: Int
 
-        do {
-            bytes = try Data(contentsOf: url)
+        if let file = url.resolved(inside: directory), let data = try? Data(contentsOf: file) {
+            bytes = data
             mimeType = MimeType(forExtension: url.pathExtension)
             statusCode = 200
-        } catch {
+        } else {
             mimeType = MimeType.text(nil)
             bytes = Data("Not Found".utf8)
             statusCode = 404

@@ -45,7 +45,10 @@ internal final class FileServer: Server, ServerProtocol {
         fileURL: URL,
         usingHandler handler: ServerResponseHandler
     ) {
-        guard let bytes = try? Data(contentsOf: fileURL) else {
+        guard
+            let file = fileURL.resolved(inside: configuration.baseURL),
+            let bytes = try? Data(contentsOf: file)
+        else {
             log(
                 """
                 File not found at '\(fileURL.absoluteString)'. Server will \
