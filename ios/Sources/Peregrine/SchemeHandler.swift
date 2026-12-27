@@ -1,11 +1,5 @@
 import WebKit
 
-/// The tasks that WebKit still wants answers to. Use this only on the main
-/// thread, which is where WebKit starts and stops tasks.
-internal final class ActiveSchemeTasks {
-    internal var ids: Set<ObjectIdentifier> = []
-}
-
 /// Drops everything sent to a task that has stopped or finished, since WebKit
 /// raises an exception for it.
 ///
@@ -13,9 +7,9 @@ internal final class ActiveSchemeTasks {
 /// a task cannot stop between the check and the call to WebKit. A lock would
 /// deadlock, because WebKit makes calls from other threads wait for the main
 /// thread. Always dispatching, even from the main thread, keeps them in order.
-internal struct SchemeHandlerServerResponseHandler: ServerResponseHandler {
+internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerResponseHandler {
     internal let task: WKURLSchemeTask
-    internal let activeTasks: ActiveSchemeTasks
+    internal let schemeHandler: SchemeHandler<T>
 
     func didReceive(response: URLResponse) {
         sendIfActive { $0.didReceive(response) }
@@ -27,14 +21,14 @@ internal struct SchemeHandlerServerResponseHandler: ServerResponseHandler {
 
     func didFinish() {
         sendIfActive {
-            activeTasks.ids.remove(ObjectIdentifier($0))
+            schemeHandler.activeTasks.remove(ObjectIdentifier($0))
             $0.didFinish()
         }
     }
 
     private func sendIfActive(_ send: @escaping (WKURLSchemeTask) -> Void) {
         DispatchQueue.main.async {
-            guard activeTasks.ids.contains(ObjectIdentifier(task)) else { return }
+            guard schemeHandler.activeTasks.contains(ObjectIdentifier(task)) else { return }
             send(task)
         }
     }
@@ -43,7 +37,9 @@ internal struct SchemeHandlerServerResponseHandler: ServerResponseHandler {
 internal class SchemeHandler<T: ServerProtocol>: NSObject, WKURLSchemeHandler {
     internal let server: T
     internal let queue: DispatchQueue
-    private let activeTasks = ActiveSchemeTasks()
+    /// The tasks that WebKit still wants answers to. Use this only on the main
+    /// thread, which is where WebKit starts and stops tasks.
+    fileprivate var activeTasks: Set<ObjectIdentifier> = []
 
     internal init(server: T, queue: DispatchQueue) {
         self.server = server
@@ -51,21 +47,18 @@ internal class SchemeHandler<T: ServerProtocol>: NSObject, WKURLSchemeHandler {
     }
 
     internal func webView(_: WKWebView, start task: WKURLSchemeTask) {
-        activeTasks.ids.insert(ObjectIdentifier(task))
+        activeTasks.insert(ObjectIdentifier(task))
 
         queue.async {
             let request = task.request
-            let handler = SchemeHandlerServerResponseHandler(
-                task: task,
-                activeTasks: self.activeTasks
-            )
+            let handler = SchemeHandlerServerResponseHandler(task: task, schemeHandler: self)
 
             self.server.respond(to: request, usingHandler: handler)
         }
     }
 
     internal func webView(_: WKWebView, stop task: WKURLSchemeTask) {
-        activeTasks.ids.remove(ObjectIdentifier(task))
+        activeTasks.remove(ObjectIdentifier(task))
 
         queue.async {
             let request = task.request
