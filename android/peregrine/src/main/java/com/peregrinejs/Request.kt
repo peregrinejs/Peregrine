@@ -30,7 +30,11 @@ class Request internal constructor(
 
     /** Null if the call has no data. */
     val text: String?
-        get() = (sentData as? JsonPrimitive)?.content ?: sentData?.toString()
+        get() = when (sentData) {
+            null -> null
+            is JsonPrimitive -> sentData.content
+            else -> sentData.toString()
+        }
 
     inline fun <reified T> json(): T {
         return Json.decodeFromJsonElement(data)
