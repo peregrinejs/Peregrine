@@ -21,8 +21,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require release notes for the tag
-        run: cat ".changes/$GITHUB_REF_NAME.md"
+      - name: Require the tag to match the podspec and have release notes
+        run: |
+          grep -F "\"$GITHUB_REF_NAME\"" Peregrine.podspec
+          cat ".changes/$GITHUB_REF_NAME.md"
 
   npm:
     name: Publish to npm

@@ -30,12 +30,11 @@ jobs:
           persist-credentials: false
       - id: changes
         # A pull request is checked out as a merge commit whose first parent is
-        # the base branch. Only a release changes CHANGELOG.md, and it verifies
-        # every platform.
+        # the base branch. Every release changes the podspec, so that a release
+        # pull request verifies every platform.
         run: |
           changed() {
-            ! git diff --quiet "$BASE" HEAD -- CHANGELOG.md ||
-              ! git diff --quiet "$BASE" HEAD -- .github/workflows/ci.yml "$@" ':!*.md'
+            ! git diff --quiet "$BASE" HEAD -- .github/workflows/ci.yml Peregrine.podspec "$@" ':!*.md'
           }
           if changed ios Package.swift scripts/ios-simulator.sh; then echo ios=true; fi | tee -a "$GITHUB_OUTPUT"
           if changed web; then echo web=true; fi | tee -a "$GITHUB_OUTPUT"
