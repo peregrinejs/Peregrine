@@ -1,0 +1,4 @@
+body: Binary data passed to a native function on iOS now arrives as the same bytes. Before, an `ArrayBuffer` arrived as the text `{}`, and a typed array such as `Uint8Array` arrived as JSON.
+time: 2026-12-27T01:18:55.06558-07:00
+custom:
+    Platforms: web
