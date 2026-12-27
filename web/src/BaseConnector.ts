@@ -43,7 +43,18 @@ export default abstract class BaseConnector implements Connector {
 
   async disconnect(): Promise<void> {
     assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
-    await this.connection.disconnect()
+
+    try {
+      await this.connection.disconnect()
+    } finally {
+      // Their responses may never arrive.
+      for (const invocation of this.invocations.values()) {
+        invocation.reject(new Error(ErrorMessages.NOT_CONNECTED))
+      }
+
+      this.invocations.clear()
+    }
+
     this.connection = null
   }
 

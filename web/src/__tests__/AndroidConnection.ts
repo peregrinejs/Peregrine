@@ -331,6 +331,49 @@ it.each([
   },
 )
 
+it('should reject waiting calls when the client disconnects', async () => {
+  const { context, postToWindow } = createConnection()
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const connector = new AndroidConnector({
+    context: context as unknown as Window,
+    events,
+  })
+  const client = new StringClient<
+    Record<'a' | 'b' | 'c', () => Promise<unknown>>
+  >({ connector, events })
+
+  const connectClient = async () => {
+    const connected = client.connect()
+    await wait(0)
+    const port = postToWindow('peregrine:connect')
+    await connected
+    return port
+  }
+
+  const port = await connectClient()
+  const calls = Promise.allSettled([client.invoke('a'), client.invoke('b')])
+  await wait(0)
+  expect(port.postMessage).toHaveBeenCalledTimes(2)
+
+  await client.disconnect()
+  expect(connector['invocations'].size).toBe(0)
+  const reason = new Error(ErrorMessages.NOT_CONNECTED)
+  expect(await calls).toEqual([
+    { status: 'rejected', reason },
+    { status: 'rejected', reason },
+  ])
+
+  const newPort = await connectClient()
+  const newCall = client.invoke('c')
+  await wait(0)
+  const [[json]] = newPort.postMessage.mock.calls
+  const { id } = JSON.parse(json) as RemoteFunctionRequest
+  newPort.onmessage?.({
+    data: JSON.stringify({ id, status: 'success', data: 1 }),
+  })
+  expect(await newCall).toBe(1)
+})
+
 it('should stop sending after it disconnects', async () => {
   const { connection, port } = await connect()
   await connection.disconnect()
