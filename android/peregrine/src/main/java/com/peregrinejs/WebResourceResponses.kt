@@ -18,6 +18,15 @@ internal class WebResourceResponses {
         data
     )
 
+    class NoContent : WebResourceResponse(
+        null,
+        null,
+        204,
+        204.reasonPhrase,
+        null,
+        null
+    )
+
     class BadRequest(
         mimeType: String? = null,
         headers: Map<String, String>? = null,

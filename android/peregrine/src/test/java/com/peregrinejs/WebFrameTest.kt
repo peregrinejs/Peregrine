@@ -91,6 +91,39 @@ class WebFrameTest {
     }
 
     @Test
+    fun `opens forms that post to other sites outside of the web view`() {
+        val app = TestApp()
+
+        val response = app.webView.webViewClient.shouldInterceptRequest(
+            app.webView,
+            TestRequest("https://example.com/a?b", isForMainFrame = true, method = "POST")
+        )
+        app.idle()
+
+        val intent = shadowOf(app.controller.get()).nextStartedActivity
+        assertEquals(204, response?.statusCode)
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals("https://example.com/a?b", intent.dataString)
+    }
+
+    @Test
+    fun `keeps forms of the app and of iframes in the web view`() {
+        val app = TestApp()
+        val cases = listOf(
+            TestRequest("https://app/", isForMainFrame = true, method = "POST") to 200,
+            TestRequest("https://example.com/", isForMainFrame = false, method = "POST") to null,
+        )
+
+        for ((request, status) in cases) {
+            val response = app.webView.webViewClient.shouldInterceptRequest(app.webView, request)
+            app.idle()
+
+            assertEquals(status, response?.statusCode)
+            assertNull(shadowOf(app.controller.get()).nextStartedActivity)
+        }
+    }
+
+    @Test
     fun `stays on the page when no app can open a link`() {
         val app = TestApp()
         shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
