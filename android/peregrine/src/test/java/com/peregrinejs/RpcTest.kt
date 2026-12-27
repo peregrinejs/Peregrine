@@ -3,7 +3,10 @@ package com.peregrinejs
 import android.net.Uri
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -17,6 +20,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLog
+import java.util.concurrent.CyclicBarrier
+import kotlin.concurrent.thread
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 
 /**
  * The protocol shared with the web client.
@@ -391,6 +399,109 @@ class RpcTest {
         val app = TestApp(observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }))
 
         assertMessages(listOf("""{"observable":"count$","data":5}"""), app.connect().received)
+    }
+
+    @Test
+    fun `an observable sends each event once after connecting again`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+        val app = TestApp(observables = mapOf("events$" to events))
+        val oldClient = app.connect()
+        val newClient = app.connect()
+
+        events.tryEmit(Event(1))
+        app.idle()
+
+        assertMessages(emptyList(), oldClient.received)
+        assertMessages(listOf("""{"observable":"events$","data":1}"""), newClient.received)
+    }
+
+    @Test
+    fun `only the last of two overlapping connections collects observables`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+        val app = TestApp(observables = mapOf("events$" to events))
+
+        // The main thread is busy until both requests are done
+        app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+        val client = app.connect()
+        events.tryEmit(Event(1))
+        app.idle()
+
+        assertEquals(1, events.subscriptionCount.value)
+        assertMessages(listOf("""{"observable":"events$","data":1}"""), client.received)
+    }
+
+    @Test
+    fun `connections made at the same time leave one collector`() {
+        val events = MutableSharedFlow<Event>()
+        val app = TestApp(observables = mapOf("events$" to events))
+        val start = CyclicBarrier(2)
+
+        // Collectors that are left behind add up, so it is enough if some requests collide
+        List(2) {
+            thread {
+                repeat(200) {
+                    start.await()
+                    app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+                }
+            }
+        }.forEach { it.join() }
+        app.idle()
+
+        assertEquals(1, events.subscriptionCount.value)
+    }
+
+    @Test
+    fun `connecting again sends current and replayed events and restarts cold flows`() {
+        val state = MutableStateFlow(1)
+        val replayed = MutableSharedFlow<Int>(replay = 1).apply { tryEmit(1) }
+        val next = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val cold = flow {
+            var count = 0
+            emit(++count)
+            next.collect { emit(++count) }
+        }
+        val app = TestApp(
+            observables = mapOf("state$" to state, "replayed$" to replayed, "cold$" to cold)
+                .mapValues { (_, flow) -> flow.map { Event(it) } }
+        )
+        val emitNext = {
+            state.value++
+            replayed.tryEmit(state.value)
+            next.tryEmit(Unit)
+            app.idle()
+        }
+
+        app.connect()
+        emitNext()
+        val client = app.connect()
+        emitNext()
+
+        assertMessages(
+            listOf(
+                """{"observable":"state$","data":2}""",
+                """{"observable":"replayed$","data":2}""",
+                """{"observable":"cold$","data":1}""",
+                """{"observable":"state$","data":3}""",
+                """{"observable":"replayed$","data":3}""",
+                """{"observable":"cold$","data":2}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `an observable that ignores cancellation sends nothing after connecting again`() {
+        val waiting = mutableListOf<Continuation<Unit>>()
+        val events = listOf(Event(1)).asFlow().onEach { suspendCoroutine { waiting += it } }
+        val app = TestApp(observables = mapOf("events$" to events))
+        val oldClient = app.connect()
+        val newClient = app.connect()
+
+        waiting.first().resume(Unit)
+        app.idle()
+
+        assertMessages(emptyList(), oldClient.received)
+        assertMessages(emptyList(), newClient.received)
     }
 
     @Test

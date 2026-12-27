@@ -1,0 +1,4 @@
+body: Events from native code no longer arrive more than once after your web app reloads or reconnects. Flows created with `flow { }` now restart on each connection.
+time: 2026-12-27T11:13:47.832968-07:00
+custom:
+    Platforms: Android
