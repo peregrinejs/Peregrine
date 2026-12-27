@@ -20,6 +20,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLog
+import java.util.concurrent.CyclicBarrier
+import kotlin.concurrent.thread
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -405,6 +407,26 @@ class RpcTest {
 
         assertEquals(1, events.subscriptionCount.value)
         assertMessages(listOf("""{"observable":"events$","data":1}"""), client.received)
+    }
+
+    @Test
+    fun `connections made at the same time leave one collector`() {
+        val events = MutableSharedFlow<Event>()
+        val app = TestApp(observables = mapOf("events$" to events))
+        val start = CyclicBarrier(2)
+
+        // Collectors that are left behind add up, so it is enough if some requests collide
+        List(2) {
+            thread {
+                repeat(200) {
+                    start.await()
+                    app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+                }
+            }
+        }.forEach { it.join() }
+        app.idle()
+
+        assertEquals(1, events.subscriptionCount.value)
     }
 
     @Test
