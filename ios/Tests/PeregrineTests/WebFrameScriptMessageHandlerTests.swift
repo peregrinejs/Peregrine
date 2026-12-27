@@ -20,6 +20,9 @@ final class WebFrameScriptMessageHandlerTests: XCTestCase {
         try folder.write(html, to: "www/index.html")
 
         let frame = WebFrame(configuration: WebFrame.Configuration(baseURL: folder.served))
+        // Outside a window, the first page can stop loading on a new simulator.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(frame.webView)
         frame.loadBaseURL()
 
         let titled = XCTNSPredicateExpectation(
@@ -29,7 +32,7 @@ final class WebFrameScriptMessageHandlerTests: XCTestCase {
         // WebKit can take a long time to start on a CI runner.
         wait(for: [titled], timeout: 120)
 
-        return frame.webView.title
+        return withExtendedLifetime(window) { frame.webView.title }
     }
 
     func testRejectsMessageFromMainPage() throws {
