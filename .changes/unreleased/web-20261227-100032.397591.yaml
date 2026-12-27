@@ -1,0 +1,4 @@
+body: On Android, your app no longer receives events from the native side after you call `disconnect()`.
+time: 2026-12-27T10:00:32.397591-07:00
+custom:
+    Platforms: web

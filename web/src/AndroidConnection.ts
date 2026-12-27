@@ -93,9 +93,13 @@ export default class AndroidConnection implements Connection {
       this.handleContextMessageError,
     )
 
-    this.port?.removeEventListener('message', this.handlePortMessage)
-    this.port?.removeEventListener('messageerror', this.handlePortMessageError)
-    this.port = null
+    if (this.port) {
+      this.port.onmessage = null
+      this.port.onmessageerror = null
+      this.port.close()
+      this.port = null
+    }
+
     this.connected = null
 
     log.debug('Disconnected.')
