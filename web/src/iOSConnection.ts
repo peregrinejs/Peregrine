@@ -120,8 +120,8 @@ export default class iOSConnection implements Connection {
 
   private getInvokeURL(name: string): URL {
     // The native side reads the name from one path component. URL parsing
-    // removes `.` and `..` even when they are escaped, and some versions of iOS
-    // split the path at an escaped slash, which would call another function.
+    // removes `.` and `..` even when they are escaped, and iOS splits the path
+    // at an escaped slash too, which would call another function.
     assert(
       !['', '.', '..'].includes(name) && !name.includes('/'),
       `Function name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
