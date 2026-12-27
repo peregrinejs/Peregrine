@@ -153,9 +153,9 @@ class RpcTest {
     }
 
     @Test
-    fun `text is empty only when a function is called without data`() {
+    fun `text is null only when a function is called without data`() {
         val texts = mapOf(
-            """{"id":"1","function":"save"}""" to "",
+            """{"id":"1","function":"save"}""" to null,
             """{"id":"1","function":"save","data":""}""" to "",
             """{"id":"1","function":"save","data":null}""" to "null",
             """{"id":"1","function":"save","data":"null"}""" to "null",
@@ -164,7 +164,7 @@ class RpcTest {
         )
 
         for ((message, expected) in texts) {
-            var text: String? = null
+            var text: String? = "not called"
             val app = TestApp(functions = mapOf("save" to { call -> text = call.request.text }))
 
             app.connect().send(message)

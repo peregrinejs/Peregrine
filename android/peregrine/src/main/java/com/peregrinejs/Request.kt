@@ -28,9 +28,9 @@ class Request internal constructor(
     val data: JsonElement
         get() = sentData ?: JsonNull
 
-    /** Empty if the call has no data. */
-    val text: String
-        get() = sentData?.jsonPrimitive?.content ?: ""
+    /** Null if the call has no data. */
+    val text: String?
+        get() = sentData?.jsonPrimitive?.content
 
     inline fun <reified T> json(): T {
         return Json.decodeFromJsonElement(data)

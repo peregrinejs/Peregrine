@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
 ```
 
 - **`baseUrl`**: use `assets.uri(...)` to load the app from the device's assets, or a remote URL to load it from a server. Remote URLs require the `INTERNET` permission.
-- **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.
+- **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`. `text` is `null` when the call has no data.
 - **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`).
 - **`pathHandlers`**: optional `WebViewAssetLoader.PathHandler`s, served to the web view under `https://peregrine/__user__/`.
 

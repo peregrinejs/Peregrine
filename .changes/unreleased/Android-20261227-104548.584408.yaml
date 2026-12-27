@@ -1,4 +1,0 @@
-body: '`call.request.text` is now an empty string when a function is called without data, as on iOS. It was the text `"null"` before, so if your app compares it with `"null"` to detect missing data, check for an empty string instead. Passing `null` explicitly still gives `"null"`.'
-time: 2026-12-27T10:45:48.584408-07:00
-custom:
-    Platforms: Android
