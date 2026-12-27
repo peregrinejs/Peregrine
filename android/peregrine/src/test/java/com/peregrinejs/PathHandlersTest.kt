@@ -46,9 +46,11 @@ class PathHandlersTest {
         val text = { path: String -> app.request("https://peregrine/__user__/$path")?.text }
 
         assertEquals("photos: ", text("photos/"))
+        assertEquals("photos: ", text("photos"))
         assertEquals("photos: ", text("photos/?query#hash"))
         assertEquals("files: ", text("my%20files/new/"))
         assertNull(text("photosextra/"))
+        assertNull(text("photosextra"))
         assertNull(text("my%20files/"))
     }
 
