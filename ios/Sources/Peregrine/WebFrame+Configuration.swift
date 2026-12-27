@@ -29,7 +29,7 @@ extension WebFrame {
             if baseURL.isFileURL {
                 return "\(Configuration.appScheme)://"
             } else {
-                return baseURL.absoluteString
+                return baseURL.origin ?? baseURL.absoluteString
             }
         }
 
