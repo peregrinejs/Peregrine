@@ -1,6 +1,8 @@
 package com.peregrinejs
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -17,8 +19,16 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        // Iframes navigate as usual. Only the app's own page may open other apps.
+        if (!request.isForMainFrame) return false
+
         val intent = Intent(Intent.ACTION_VIEW, request.url)
-        frame.context.startActivity(intent)
+
+        try {
+            frame.context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Peregrine", "No app can open the link", e)
+        }
 
         return true
     }

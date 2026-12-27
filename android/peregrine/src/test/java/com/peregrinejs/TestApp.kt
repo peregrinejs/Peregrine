@@ -93,9 +93,12 @@ internal class TestClient(private val app: TestApp, private val port: RoboWebMes
     }
 }
 
-internal class TestRequest(private val url: String) : WebResourceRequest {
+internal class TestRequest(
+    private val url: String,
+    private val isForMainFrame: Boolean = false,
+) : WebResourceRequest {
     override fun getUrl(): Uri = Uri.parse(url)
-    override fun isForMainFrame() = false
+    override fun isForMainFrame() = isForMainFrame
     override fun isRedirect() = false
     override fun hasGesture() = false
     override fun getMethod() = "GET"
