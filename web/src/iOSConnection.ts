@@ -8,6 +8,7 @@ import assert from './lib/assert'
 import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
+import { toRemoteFunctionError } from './RemoteFunctionResponse'
 
 export interface iOSConnectionOptions {
   readonly rpcURL: URL
@@ -44,15 +45,25 @@ export default class iOSConnection implements Connection {
     }
 
     source.onmessage = (event: MessageEvent<string>) => {
-      const data = event.data
-      const index = data.indexOf('$')
-      const observable = data.slice(0, index + 1)
-      const message = data.slice(index + 1)
+      const index = event.data.indexOf('$')
+      const observable = event.data.slice(0, index + 1)
+      const message = event.data.slice(index + 1)
+      let data: unknown
 
-      this.receive({
-        observable,
-        data: message ? (JSON.parse(message) as unknown) : null,
-      })
+      try {
+        assert(observable, 'Observable name is missing.')
+        data = message ? JSON.parse(message) : null
+      } catch (error) {
+        log.error(
+          `Ignored malformed event (event.data = %O, error: %O)`,
+          event.data,
+          error,
+        )
+
+        return
+      }
+
+      this.receive({ observable, data })
     }
 
     source.onerror = (event) => {
@@ -105,13 +116,11 @@ export default class iOSConnection implements Connection {
           data,
         })
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        const error = await response.json()
+        const error = toRemoteFunctionError(await response.json())
 
         this.receive({
           id: request.id,
           status: 'error',
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           error,
         })
       }
