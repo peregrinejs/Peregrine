@@ -167,6 +167,16 @@ export default class AndroidConnection implements Connection {
   }
 
   private handleContextMessageError = (event: MessageEvent<unknown>): void => {
+    // See `handleContextMessage`.
+    if (event.origin !== '') {
+      log.debug(
+        `Received 'messageerror' from context with unexpected origin (event.origin = %O)`,
+        event.origin,
+      )
+
+      return
+    }
+
     log.error(`Received 'messageerror' from context (event: %O)`, event)
 
     this.connected?.reject(new Error('Could not connect to message port.'))
