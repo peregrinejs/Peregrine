@@ -3,7 +3,7 @@ import Combine
 import WebKit
 import XCTest
 
-/// Keeps the requests behind it waiting, since requests are handled one at a time.
+/// Blocks all requests, since they are handled one at a time.
 private final class BlockingPathHandler: PathHandler {
     let started = XCTestExpectation(description: "Path handler started")
     let unblock = DispatchSemaphore(value: 0)
@@ -16,8 +16,6 @@ private final class BlockingPathHandler: PathHandler {
     }
 }
 
-/// These requests are cancelled by the page. Answering one of them raises an
-/// exception in WebKit, which crashes the tests.
 final class SchemeHandlerTests: XCTestCase {
     // WebKit can take a long time to start on a CI runner.
     private let timeout: TimeInterval = 120
@@ -85,7 +83,6 @@ final class SchemeHandlerTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    /// Waits until the page calls the function `page`.
     private func waitForPage(after action: () -> Void) {
         let called = expectation(description: "Page called")
         pageCalled = called
@@ -103,7 +100,6 @@ final class SchemeHandlerTests: XCTestCase {
         wait(for: [ran], timeout: timeout)
     }
 
-    /// Makes the page call the function `slow`, which does not respond yet.
     private func callSlowFunction() throws -> Call {
         let called = expectation(description: "Slow function called")
         slowCalled = called
@@ -118,7 +114,6 @@ final class SchemeHandlerTests: XCTestCase {
         wait(for: [blocker.started], timeout: timeout)
     }
 
-    /// Also waits until everything sent before has reached WebKit.
     private func assertPageStillWorks() {
         waitForPage { run("invoke('page')") }
     }
@@ -180,14 +175,13 @@ final class SchemeHandlerTests: XCTestCase {
 
         run("source.close()")
         events.send(Event("Late"))
-        // Wait for the event, which is delivered on the main run loop.
+        // Events are delivered on the main run loop.
         run("")
         blocker.unblock.signal()
 
         assertPageStillWorks()
     }
 
-    /// Requests are cancelled while other threads are responding to them.
     func testFunctionsRespondDuringAborts() {
         waitForPage {
             run("""

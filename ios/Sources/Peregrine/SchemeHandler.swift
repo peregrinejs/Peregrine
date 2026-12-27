@@ -1,12 +1,5 @@
 import WebKit
 
-/// Drops everything sent to a task that has stopped or finished, since WebKit
-/// raises an exception for it.
-///
-/// Responses can come from any thread. They are sent on the main thread, so that
-/// a task cannot stop between the check and the call to WebKit. A lock would
-/// deadlock, because WebKit makes calls from other threads wait for the main
-/// thread. Always dispatching, even from the main thread, keeps them in order.
 internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerResponseHandler {
     internal let task: WKURLSchemeTask
     internal let schemeHandler: SchemeHandler<T>
@@ -26,6 +19,8 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
         }
     }
 
+    /// WebKit raises an exception if a stopped task gets a response. It stops tasks
+    /// on the main thread, so checking there is safe. A lock could deadlock.
     private func sendIfActive(_ send: @escaping (WKURLSchemeTask) -> Void) {
         DispatchQueue.main.async {
             guard schemeHandler.activeTasks.contains(ObjectIdentifier(task)) else { return }
@@ -37,8 +32,7 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
 internal class SchemeHandler<T: ServerProtocol>: NSObject, WKURLSchemeHandler {
     internal let server: T
     internal let queue: DispatchQueue
-    /// The tasks that WebKit still wants answers to. Use this only on the main
-    /// thread, which is where WebKit starts and stops tasks.
+    /// Use only on the main thread.
     fileprivate var activeTasks: Set<ObjectIdentifier> = []
 
     internal init(server: T, queue: DispatchQueue) {
