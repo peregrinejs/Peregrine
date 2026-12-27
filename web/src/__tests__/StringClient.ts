@@ -476,7 +476,6 @@ it('should run overlapping calls one after the other', async () => {
     client.disconnect(),
     client.connect(),
     client.disconnect(),
-    client.disconnect(),
     client.connect(),
   ]
 
@@ -488,6 +487,15 @@ it('should run overlapping calls one after the other', async () => {
 
   expect(await settle(calls)).toEqual(calls.map(() => undefined))
   expect(await settle([client.get('echo')('hi')])).toEqual(['hi'])
+})
+
+it('should reject disconnecting while disconnecting', async () => {
+  const { client } = await createClient()
+  const disconnecting = [client.disconnect(), client.disconnect()]
+  expect(await settle(disconnecting)).toEqual([undefined, notConnected])
+
+  await client.connect()
+  expect(await settle([client.disconnect()])).toEqual([undefined])
 })
 
 it('should reject waiting calls even if disconnecting fails', async () => {

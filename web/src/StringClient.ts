@@ -8,7 +8,6 @@ import ClientError from './ClientError'
 import assert from './lib/assert'
 import AsyncIterableSubject from './lib/AsyncIterableSubject'
 import Broadcast from './lib/Broadcast'
-import Deferred from './lib/Deferred'
 import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { detectPlatform } from './lib/Platform'
@@ -39,7 +38,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   private readonly _broadcasts: Map<string, Broadcast<any>> = new Map()
 
-  private _connector: Deferred<Connector> | null = null
+  private _connector: Promise<Connector> | null = null
   private _disconnecting: Promise<void> | null = null
   private _events: AsyncIterableSubject<RemoteObservableEvent>
 
@@ -51,54 +50,30 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async connect(context: Window = globalThis.window): Promise<void> {
-    if (this._connector) {
-      await this._connector.promise
-      return
-    }
-
-    const deferred = new Deferred<Connector>()
-    this._connector = deferred
+    const connecting = (this._connector ??= this._connect(context))
 
     try {
-      if (this._disconnecting) {
-        await Promise.allSettled([this._disconnecting])
-      }
-
-      const connector = await this._loadConnector(context)
-      await connector.connect()
-      deferred.resolve(connector)
+      await connecting
     } catch (error) {
       // Calls to `disconnect()` and `connect()` may have replaced it.
-      if (this._connector === deferred) {
+      if (this._connector === connecting) {
         this._connector = null
       }
 
-      deferred.reject(error)
-      await deferred.promise // throws the error, even if no calls wait for it
+      throw error
     }
   }
 
   async disconnect(): Promise<void> {
-    if (this._connector) {
-      this._disconnecting = this._disconnect(this._connector.promise)
-      this._connector = null
-    }
-
-    const disconnecting = this._disconnecting
-    assert(isNonNull(disconnecting), ErrorMessages.NOT_CONNECTED)
-
-    try {
-      await disconnecting
-    } finally {
-      if (this._disconnecting === disconnecting) {
-        this._disconnecting = null
-      }
-    }
+    assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
+    this._disconnecting = this._disconnect(this._connector)
+    this._connector = null
+    await this._disconnecting
   }
 
   async url(path: string): Promise<URL> {
     assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-    const connector = await this._connector.promise
+    const connector = await this._connector
     return await connector.url(path.replace(/^\/+/, ''))
   }
 
@@ -129,7 +104,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     if (!fn) {
       fn = async (data) => {
         assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-        const connector = await this._connector.promise
+        const connector = await this._connector
         const response = await connector.invoke({
           id: generateId(),
           function: name,
@@ -168,6 +143,16 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     for await (const event of this._events) {
       this._broadcasts.get(event.observable)?.next(event.data)
     }
+  }
+
+  private async _connect(context: Window): Promise<Connector> {
+    if (this._disconnecting) {
+      await Promise.allSettled([this._disconnecting])
+    }
+
+    const connector = await this._loadConnector(context)
+    await connector.connect()
+    return connector
   }
 
   private async _disconnect(connecting: Promise<Connector>): Promise<void> {
