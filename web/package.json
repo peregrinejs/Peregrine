@@ -4,10 +4,10 @@
   "description": "Peregrine for Web: native container for hybrid apps",
   "main": "dist/index.js",
   "module": "dist/index.js",
-  "types": "src/index.ts",
+  "types": "dist/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/types/index.d.ts",
       "default": "./dist/index.js"
     }
   },
@@ -17,9 +17,12 @@
     "fmt": "pnpm run eslint --fix && pnpm run prettier --write",
     "eslint": "eslint src",
     "rolldown": "rolldown --config rolldown.config.ts",
+    "declarations": "tsc --project tsconfig.build.json",
     "clean": "rimraf dist",
-    "build": "pnpm run clean && pnpm run rolldown",
-    "watch": "pnpm run rolldown --watch",
+    "build": "pnpm run clean && pnpm run rolldown && pnpm run declarations",
+    "watch": "pnpm run '/^watch:/'",
+    "watch:rolldown": "pnpm run rolldown --watch",
+    "watch:declarations": "pnpm run declarations --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit && tsc --project tsconfig.test.json",
     "test": "pnpm run typecheck && vitest run",
     "prepare": "pnpm run build"
