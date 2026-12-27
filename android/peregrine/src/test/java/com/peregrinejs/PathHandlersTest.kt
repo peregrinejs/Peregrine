@@ -10,6 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
+import java.util.Collections
 
 /** Path handlers, which the web client reaches with `client.url(path)`. */
 @RunWith(RobolectricTestRunner::class)
@@ -17,6 +18,13 @@ class PathHandlersTest {
     private class EchoPathHandler(private val name: String) : WebViewAssetLoader.PathHandler {
         override fun handle(path: String) =
             WebResourceResponse("text/plain", "UTF-8", "$name: $path".byteInputStream())
+    }
+
+    private class HeadersPathHandler(headers: Map<String, String>) : WebViewAssetLoader.PathHandler {
+        private val headers = Collections.unmodifiableMap(headers)
+
+        override fun handle(path: String) =
+            WebResourceResponse("text/plain", "UTF-8", 200, "OK", headers, path.byteInputStream())
     }
 
     @Test
@@ -132,5 +140,44 @@ class PathHandlersTest {
 
         assertNotNull(response)
         assertNull(response?.data)
+    }
+
+    @Test
+    fun `only the app's origin may read a handler's response`() {
+        val context = RuntimeEnvironment.getApplication()
+        val folder = File(context.filesDir, "photos").apply { mkdirs() }
+        File(folder, "a.txt").writeText("photo")
+
+        val app = TestApp(
+            pathHandlers = mapOf(
+                "/echo/" to EchoPathHandler("echo"),
+                "/photos/" to WebViewAssetLoader.InternalStoragePathHandler(context, folder),
+                "/headers/" to HeadersPathHandler(mapOf("ETag" to "1")),
+            )
+        )
+        val headers = { path: String -> app.request("https://peregrine/__user__/$path")?.responseHeaders }
+        val allowed = mapOf("Access-Control-Allow-Origin" to "https://app")
+
+        assertEquals(allowed, headers("echo/a.txt"))
+        assertEquals(allowed, headers("photos/a.txt"))
+        assertEquals(allowed, headers("photos/missing.txt"))
+        assertEquals(allowed + ("ETag" to "1"), headers("headers/a.txt"))
+    }
+
+    @Test
+    fun `a handler can choose which origin may read its response`() {
+        for (name in listOf("Access-Control-Allow-Origin", "access-control-allow-origin")) {
+            val headers = mapOf(name to "https://example.com")
+            val app = TestApp(pathHandlers = mapOf("/photos/" to HeadersPathHandler(headers)))
+
+            assertEquals(headers, app.request("https://peregrine/__user__/photos/a.txt")?.responseHeaders)
+        }
+    }
+
+    @Test
+    fun `a handler can return nothing`() {
+        val app = TestApp(pathHandlers = mapOf("/photos/" to WebViewAssetLoader.PathHandler { null }))
+
+        assertNull(app.request("https://peregrine/__user__/photos/a.txt"))
     }
 }
