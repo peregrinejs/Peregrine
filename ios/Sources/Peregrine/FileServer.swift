@@ -25,7 +25,7 @@ internal final class FileServer: Server, ServerProtocol {
         )
     }
 
-    internal func didStopRequest() {}
+    internal func stopResponding(to _: ServerResponseHandler) {}
 
     private func normalize(path: String) -> String {
         guard let lastCharacter = path.last else {

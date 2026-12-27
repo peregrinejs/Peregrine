@@ -3,6 +3,7 @@ import Foundation
 internal typealias Headers = [String: String]
 
 internal protocol ServerResponseHandler {
+    var id: ObjectIdentifier { get }
     var isActive: Bool { get }
 
     func didReceive(response: URLResponse)
@@ -12,5 +13,5 @@ internal protocol ServerResponseHandler {
 
 internal protocol ServerProtocol {
     func respond(to: URLRequest, usingHandler: ServerResponseHandler)
-    func didStopRequest()
+    func stopResponding(to: ServerResponseHandler)
 }

@@ -4,8 +4,12 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
     internal let task: WKURLSchemeTask
     internal let schemeHandler: SchemeHandler<T>
 
+    var id: ObjectIdentifier {
+        ObjectIdentifier(task)
+    }
+
     var isActive: Bool {
-        schemeHandler.activeTasks.contains(ObjectIdentifier(task))
+        schemeHandler.activeTasks.contains(id)
     }
 
     func didReceive(response: URLResponse) {
@@ -56,7 +60,9 @@ internal class SchemeHandler<T: ServerProtocol>: NSObject, WKURLSchemeHandler {
 
     internal func webView(_: WKWebView, stop task: WKURLSchemeTask) {
         activeTasks.remove(ObjectIdentifier(task))
-        server.didStopRequest()
+        server.stopResponding(
+            to: SchemeHandlerServerResponseHandler(task: task, schemeHandler: self)
+        )
     }
 }
 

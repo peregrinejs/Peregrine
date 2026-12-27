@@ -172,8 +172,8 @@ internal final class RPCServer: Server, ServerProtocol {
         )
     }
 
-    internal func didStopRequest() {
-        if subscriptionHandler?.isActive == false {
+    internal func stopResponding(to handler: ServerResponseHandler) {
+        if handler.id == subscriptionHandler?.id {
             subscriptionHandler = nil
         }
     }
