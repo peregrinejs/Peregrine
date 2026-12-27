@@ -1,0 +1,4 @@
+body: Finished function calls and their responses no longer stay in memory. Before, an app used more memory with every call to a native function.
+time: 2026-12-27T10:04:04.005375-07:00
+custom:
+    Platforms: web

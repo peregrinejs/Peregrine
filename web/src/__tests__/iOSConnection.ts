@@ -308,6 +308,21 @@ it('should not keep a call to a function with an unsupported name', async () => 
   expect(connector['invocations'].size).toBe(0)
 })
 
+it('should not keep a call after its response', async () => {
+  const fetch = async () => new Response('hi')
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const context = { fetch } as unknown as Window
+  const connector = new iOSConnector({ context, events })
+  const connected = connector.connect()
+  FakeEventSource.last.onopen?.()
+  await connected
+
+  const call = connector.invoke(request)
+  expect(connector['invocations'].size).toBe(1)
+  await call
+  expect(connector['invocations'].size).toBe(0)
+})
+
 it('should report a failed fetch as an error response', async () => {
   const received = await invoke(async () => {
     throw new TypeError('Load failed')

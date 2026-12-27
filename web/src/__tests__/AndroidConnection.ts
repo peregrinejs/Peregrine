@@ -254,6 +254,44 @@ it.each([
   },
 )
 
+it.each([
+  ['a response', { status: 'success', data: 1 }],
+  ['an error response', { status: 'error', error: { message: 'No' } }],
+])(
+  'should not keep a call after %s, and ignore a second one',
+  async (_, response) => {
+    const { context, postToWindow } = createConnection()
+    const events = new AsyncIterableSubject<RemoteObservableEvent>()
+    const connector = new AndroidConnector({
+      context: context as unknown as Window,
+      events,
+    })
+    const connected = connector.connect()
+    const port = postToWindow('peregrine:connect')
+    await connected
+
+    const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const unknownCall: unknown = expect.stringContaining(
+      'could not find invocation',
+    )
+    const message = { data: JSON.stringify({ id: '1', ...response }) }
+    const call = connector.invoke(request)
+    expect(connector['invocations'].size).toBe(1)
+
+    port.onmessage?.(message)
+    expect(connector['invocations'].size).toBe(0)
+    expect(logDebug.mock.calls).not.toContainEqual(
+      expect.arrayContaining([unknownCall]),
+    )
+    await expect(call).resolves.toMatchObject({ id: '1', ...response })
+
+    port.onmessage?.(message)
+    expect(logDebug.mock.calls).toContainEqual(
+      expect.arrayContaining([unknownCall]),
+    )
+  },
+)
+
 it('should stop sending after it disconnects', async () => {
   const { connection, port } = await connect()
   await connection.disconnect()
