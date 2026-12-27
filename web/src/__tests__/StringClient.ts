@@ -1,3 +1,5 @@
+import v8 from 'node:v8'
+import vm from 'node:vm'
 import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -52,22 +54,11 @@ const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
  */
 const flush = () => wait(0)
 
-// The project does not include types for Node modules.
-interface V8 {
-  setFlagsFromString: (flags: string) => void
-}
-
-interface VM {
-  runInNewContext: (code: 'gc') => () => void
-}
-
-const v8 = await vi.importActual<V8>('v8')
-const vm = await vi.importActual<VM>('vm')
-
 const collectGarbage = async () => {
   v8.setFlagsFromString('--expose-gc')
   await flush() // a WeakRef keeps its target alive until the current job ends
-  vm.runInNewContext('gc')()
+  const gc = vm.runInNewContext('gc') as () => void
+  gc()
 }
 
 const collect = <T>(iterable: AsyncIterable<T>): T[] => {

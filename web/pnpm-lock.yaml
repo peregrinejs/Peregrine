@@ -194,6 +194,9 @@ importers:
       '@rollup/plugin-typescript':
         specifier: ^8.3.1
         version: 8.5.0(rollup@2.79.1)(tslib@2.4.1)(typescript@4.9.3)
+      '@types/node':
+        specifier: 22.9.3
+        version: 22.9.3
       eslint:
         specifier: ^10.4.0
         version: 10.17.0(supports-color@7.2.0)
@@ -220,7 +223,7 @@ importers:
         version: 4.9.3
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(vite@8.4.6(terser@5.16.0)(yaml@2.9.1))
+        version: 5.1.2(@types/node@22.9.3)(vite@8.4.6(@types/node@22.9.3)(terser@5.16.0)(yaml@2.9.1))
 
 packages:
 
@@ -596,8 +599,8 @@ packages:
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
-  '@types/node@18.11.10':
-    resolution: {integrity: sha512-juG3RWMBOqcOuXC643OAdSA525V44cVgGV6dUDuiFtss+8Fk5x1hI93Rsld43VeJVIeqlP9I7Fn9/qaVqoEAuQ==}
+  '@types/node@22.9.3':
+    resolution: {integrity: sha512-F3u1fs/fce3FFk+DAxbxc78DF8x0cY09RRL8GnXLmkJ1jvx3TtPdWoTT5/NiYfI5ASqXBmfqJi9dZ3gxMx4lzw==}
 
   '@typescript-eslint/eslint-plugin@8.77.0':
     resolution: {integrity: sha512-qmuBlHsAtV301V38eoukXa5A61kTrAk3RCl0CDdoHryCo3z0Sq0+o8KqtYoLFSX5BtSYprI8BabtDa9CYXjyLA==}
@@ -2293,6 +2296,9 @@ packages:
     resolution: {integrity: sha512-nWJ91DjeOkej/TA8pXQ3myruKpKEYgqvpw9lz4OPHj/NWFNluYrjbz9j01CJ8yKQd2g4jFoOkINCTW2I5LEEyw==}
     engines: {node: '>= 0.4'}
 
+  undici-types@6.19.8:
+    resolution: {integrity: sha512-ve2KP6f/JnbPBFyobGHuerC9g1FYGn/F8n1LWTwNxCEzd6IfqTwUQcNXgEtmmQ6DlRrC1hrSrBnCZPokRrDHjw==}
+
   unrs-resolver@1.13.0:
     resolution: {integrity: sha512-mcPQo9Vm6kXd84d/WqMiYBi2CcA57QHBX/ev5PoUEb8b2oQzUvJ6xYsfseQblnCncgnVmCZGWiFwK7KkS5JZJA==}
 
@@ -2800,7 +2806,9 @@ snapshots:
 
   '@types/json-schema@7.0.15': {}
 
-  '@types/node@18.11.10': {}
+  '@types/node@22.9.3':
+    dependencies:
+      undici-types: 6.19.8
 
   '@typescript-eslint/eslint-plugin@8.77.0(@typescript-eslint/parser@8.77.0(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@4.9.3))(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@4.9.3)':
     dependencies:
@@ -2964,14 +2972,14 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.13.0':
     optional: true
 
-  '@vitest/mocker@5.1.2(vite@8.4.6(terser@5.16.0)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(vite@8.4.6(@types/node@22.9.3)(terser@5.16.0)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.5.3
     optionalDependencies:
-      vite: 8.4.6(terser@5.16.0)(yaml@2.9.1)
+      vite: 8.4.6(@types/node@22.9.3)(terser@5.16.0)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
 
@@ -4056,7 +4064,7 @@ snapshots:
 
   jest-worker@26.6.2:
     dependencies:
-      '@types/node': 18.11.10
+      '@types/node': 22.9.3
       merge-stream: 2.0.0
       supports-color: 7.2.0
 
@@ -4729,6 +4737,8 @@ snapshots:
       has-symbols: 1.1.0
       which-boxed-primitive: 1.1.1
 
+  undici-types@6.19.8: {}
+
   unrs-resolver@1.13.0:
     dependencies:
       napi-postinstall: 0.3.8
@@ -4765,7 +4775,7 @@ snapshots:
     dependencies:
       punycode: 2.1.1
 
-  vite@8.4.6(terser@5.16.0)(yaml@2.9.1):
+  vite@8.4.6(@types/node@22.9.3)(terser@5.16.0)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -4773,15 +4783,16 @@ snapshots:
       rolldown: 1.6.0
       tinyglobby: 0.2.17
     optionalDependencies:
+      '@types/node': 22.9.3
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
       terser: 5.16.0
       yaml: 2.9.1
 
-  vitest@5.1.2(vite@8.4.6(terser@5.16.0)(yaml@2.9.1)):
+  vitest@5.1.2(@types/node@22.9.3)(vite@8.4.6(@types/node@22.9.3)(terser@5.16.0)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.6(terser@5.16.0)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(vite@8.4.6(@types/node@22.9.3)(terser@5.16.0)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -4792,8 +4803,10 @@ snapshots:
       tinybench: 6.2.6
       tinyexec: 1.6.0
       tinyglobby: 0.2.17
-      vite: 8.4.6(terser@5.16.0)(yaml@2.9.1)
+      vite: 8.4.6(@types/node@22.9.3)(terser@5.16.0)(yaml@2.9.1)
       why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@types/node': 22.9.3
     transitivePeerDependencies:
       - msw
 

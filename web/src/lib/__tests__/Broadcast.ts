@@ -1,4 +1,6 @@
-import { expect, it, vi } from 'vitest'
+import v8 from 'node:v8'
+import vm from 'node:vm'
+import { expect, it } from 'vitest'
 
 import Broadcast from '../Broadcast'
 import wait from '../wait'
@@ -8,22 +10,11 @@ const iterate = <T>(iterable: AsyncIterable<T>) =>
 
 const end = { value: undefined, done: true }
 
-// The project does not include types for Node modules.
-interface V8 {
-  setFlagsFromString: (flags: string) => void
-}
-
-interface VM {
-  runInNewContext: (code: 'gc') => () => void
-}
-
-const v8 = await vi.importActual<V8>('v8')
-const vm = await vi.importActual<VM>('vm')
-
 const collectGarbage = async () => {
   v8.setFlagsFromString('--expose-gc')
   await wait(0) // a WeakRef keeps its target alive until the current job ends
-  vm.runInNewContext('gc')()
+  const gc = vm.runInNewContext('gc') as () => void
+  gc()
 }
 
 /**
