@@ -1,0 +1,4 @@
+body: Incomplete `peregrine://` URLs no longer crash the app. They get an error response instead.
+time: 2026-12-27T01:22:03.383983-07:00
+custom:
+    Platforms: iOS

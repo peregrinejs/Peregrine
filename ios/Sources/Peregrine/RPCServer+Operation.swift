@@ -8,14 +8,17 @@ extension RPCServer {
 
         internal init(request: URLRequest) throws {
             let url = request.url! // swiftlint:disable:this force_unwrapping
-            let namespace = url.pathComponents[1]
+            // Skip the leading slash. A missing component becomes an empty string,
+            // which is handled like any other unknown name.
+            var components = url.pathComponents.dropFirst().makeIterator()
+            let namespace = components.next() ?? ""
 
             switch namespace {
             case RPCServer.rpcNamespace:
-                let operation = url.pathComponents[2]
+                let operation = components.next() ?? ""
                 switch operation {
                 case "invoke":
-                    let method = url.pathComponents[3]
+                    let method = components.next() ?? ""
                     let body = request.httpBody ?? Data()
                     self = .invoke(method, body)
                 case "subscribe":
