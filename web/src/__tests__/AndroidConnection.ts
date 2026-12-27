@@ -15,6 +15,7 @@ import StringClient from '../StringClient'
 class FakePort extends EventTarget {
   onmessage: ((event: { data: unknown }) => void) | null = null
   postMessage = vi.fn<(message: string) => void>()
+  close = vi.fn<() => void>()
 }
 
 const request = { id: '1', function: 'echo', data: { name: 'hi' } }
@@ -260,6 +261,48 @@ it('should stop sending after it disconnects', async () => {
     connection.send(request)
   }).toThrow(ErrorMessages.NOT_CONNECTED)
   expect(port.postMessage).not.toHaveBeenCalled()
+})
+
+it('should stop receiving after it disconnects', async () => {
+  const { port1: port, port2: nativePort } = new MessageChannel()
+  const { connection, context, onReceive } = createConnection()
+  const connected = connection.connect()
+  context.dispatchEvent(
+    Object.assign(new Event('message'), {
+      data: 'peregrine:connect',
+      origin: '',
+      ports: [port],
+    }),
+  )
+  await connected
+
+  const event = { observable: 'count$', data: 1 }
+  nativePort.postMessage(JSON.stringify(event))
+  await vi.waitFor(() => {
+    expect(onReceive.mock.calls).toEqual([[event]])
+  })
+
+  await connection.disconnect()
+  nativePort.postMessage(JSON.stringify({ ...event, data: 2 }))
+  await wait(50)
+  expect(onReceive).toHaveBeenCalledTimes(1)
+})
+
+it('should receive each message once after it connects again', async () => {
+  const { connection, onReceive, port, postToWindow } = await connect()
+  await connection.disconnect()
+  expect(port.close).toHaveBeenCalledTimes(1)
+
+  const connected = connection.connect()
+  const newPort = postToWindow('peregrine:connect')
+  await connected
+
+  const event = { observable: 'count$', data: 1 }
+  port.onmessage?.({ data: JSON.stringify(event) })
+  expect(onReceive).not.toHaveBeenCalled()
+
+  newPort.onmessage?.({ data: JSON.stringify(event) })
+  expect(onReceive.mock.calls).toEqual([[event]])
 })
 
 it('should stop waiting for the port after it disconnects', async () => {
