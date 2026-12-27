@@ -1,0 +1,240 @@
+package com.peregrinejs
+
+import android.net.Uri
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * The protocol shared with the web client.
+ *
+ * The messages are written out in full because released web clients depend on them. See
+ * `web/src/AndroidConnection.ts`.
+ */
+@RunWith(RobolectricTestRunner::class)
+class RpcTest {
+    @Serializable
+    data class Person(val name: String, val age: Int? = null)
+
+    private fun assertMessages(expected: List<String>, actual: List<String>) {
+        val parse = { message: String -> Json.decodeFromString(JsonElement.serializer(), message) }
+
+        assertEquals(expected.map(parse), actual.map(parse))
+    }
+
+    /** Asserts what the web client receives after sending one message. */
+    private fun assertReply(expected: String, message: String, functions: RemoteFunctions) {
+        val app = TestApp(functions = functions)
+        val client = app.connect()
+
+        client.send(message)
+
+        assertMessages(listOf(expected), client.received)
+    }
+
+    // Connecting
+
+    @Test
+    fun `subscribing sends a port to the app`() {
+        val app = TestApp()
+
+        val response = app.request("https://peregrine/__rpc__/subscribe")!!
+        app.idle()
+
+        assertEquals(200, response.statusCode)
+        assertEquals("https://app", response.responseHeaders["Access-Control-Allow-Origin"])
+
+        val posted = app.shadowWebView.postedMessages.single()
+        assertEquals("peregrine:connect", posted.message.data)
+        assertEquals(1, posted.message.ports?.size)
+        assertEquals("https://app/", posted.targetOrigin.toString())
+    }
+
+    @Test
+    fun `subscribing only allows the origin of a remote app`() {
+        val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
+
+        val response = app.request("https://peregrine/__rpc__/subscribe")!!
+        app.idle()
+
+        assertEquals(
+            "https://example.com:8080",
+            response.responseHeaders["Access-Control-Allow-Origin"]
+        )
+
+        val targetOrigin = app.shadowWebView.postedMessages.single().targetOrigin
+        assertEquals("https", targetOrigin.scheme)
+        assertEquals("example.com:8080", targetOrigin.authority)
+    }
+
+    @Test
+    fun `subscribing again replaces the port`() {
+        val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
+
+        val oldClient = app.connect()
+        val newClient = app.connect()
+        newClient.send("""{"id":"1","function":"ping"}""")
+
+        assertTrue(oldClient.isDisconnected)
+        assertFalse(newClient.isDisconnected)
+        assertMessages(emptyList(), oldClient.received)
+        assertMessages(listOf("""{"id":"1","status":"success","data":"pong"}"""), newClient.received)
+    }
+
+    @Test
+    fun `an unknown operation is a bad request`() {
+        val response = TestApp().request("https://peregrine/__rpc__/unknown")!!
+
+        assertEquals(400, response.statusCode)
+        assertEquals("Bad Request", response.text)
+        assertEquals("https://app", response.responseHeaders["Access-Control-Allow-Origin"])
+    }
+
+    // Functions
+
+    @Test
+    fun `a function exchanges text`() = assertReply(
+        """{"id":"1","status":"success","data":"Hello, \"wörld\" 🤌!"}""",
+        """{"id":"1","function":"greet","data":"\"wörld\" 🤌"}""",
+        mapOf("greet" to { call -> call.respond("Hello, ${call.request.text}!") })
+    )
+
+    @Test
+    fun `a function exchanges serializable objects`() = assertReply(
+        """{"id":"1","status":"success","data":[{"name":"Ada","age":36},{"name":"Bob"}]}""",
+        """{"id":"1","function":"addBob","data":{"name":"Ada","age":36}}""",
+        mapOf("addBob" to { call -> call.respond(listOf(call.request.json(), Person("Bob"))) })
+    )
+
+    @Test
+    fun `a function can be called without data and respond without data`() {
+        var data: JsonElement? = null
+
+        assertReply(
+            """{"id":"1","status":"success","data":null}""",
+            """{"id":"1","function":"save"}""",
+            mapOf("save" to { call ->
+                data = call.request.data
+                call.respond()
+            })
+        )
+
+        assertEquals(JsonNull, data)
+    }
+
+    @Test
+    fun `a function can fail with a message and code`() = assertReply(
+        """{"id":"1","status":"error","error":{"message":"No camera","code":"NO_CAMERA"}}""",
+        """{"id":"1","function":"takePhoto"}""",
+        mapOf("takePhoto" to { call -> call.fail("No camera", "NO_CAMERA") })
+    )
+
+    @Test
+    fun `a function can fail without a message and code`() = assertReply(
+        """{"id":"1","status":"error","error":{"message":"Error","code":null}}""",
+        """{"id":"1","function":"takePhoto"}""",
+        mapOf("takePhoto" to { call -> call.fail() })
+    )
+
+    @Test
+    fun `calling an unknown function fails`() = assertReply(
+        """
+        {
+            "id": "1",
+            "status": "error",
+            "error": {
+                "message": "Remote function not found: 'missing'",
+                "code": "REMOTE_FUNCTION_NOT_FOUND"
+            }
+        }
+        """,
+        """{"id":"1","function":"missing"}""",
+        mapOf("other" to { call -> call.respond() })
+    )
+
+    @Test
+    fun `functions can respond later and in any order`() {
+        val calls = mutableListOf<Call>()
+        val app = TestApp(functions = mapOf("wait" to { call -> calls += call }))
+        val client = app.connect()
+
+        client.send("""{"id":"1","function":"wait"}""")
+        client.send("""{"id":"2","function":"wait"}""")
+        assertMessages(emptyList(), client.received)
+
+        calls[1].respond("second")
+        calls[0].respond("first")
+        app.idle()
+
+        assertMessages(
+            listOf(
+                """{"id":"2","status":"success","data":"second"}""",
+                """{"id":"1","status":"success","data":"first"}""",
+            ),
+            client.received
+        )
+    }
+
+    // Observables
+
+    @Test
+    fun `an observable sends its events in order`() {
+        val people = MutableSharedFlow<Person?>(extraBufferCapacity = 3)
+        val app = TestApp(observables = mapOf("people$" to people.map { Event(it) }))
+        val client = app.connect()
+
+        people.tryEmit(Person("Ada", 36))
+        people.tryEmit(null)
+        people.tryEmit(Person("Bob"))
+        app.idle()
+
+        assertMessages(
+            listOf(
+                """{"observable":"people$","data":{"name":"Ada","age":36}}""",
+                """{"observable":"people$","data":null}""",
+                """{"observable":"people$","data":{"name":"Bob"}}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `an observable with a current value sends it on connection`() {
+        val app = TestApp(observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }))
+
+        assertMessages(listOf("""{"observable":"count$","data":5}"""), app.connect().received)
+    }
+
+    @Test
+    fun `observables are no longer collected once the activity is destroyed`() {
+        val events = MutableSharedFlow<Event>()
+        val app = TestApp(observables = mapOf("events$" to events))
+        app.connect()
+        assertEquals(1, events.subscriptionCount.value)
+
+        app.controller.pause().stop().destroy()
+        app.idle()
+
+        assertEquals(0, events.subscriptionCount.value)
+    }
+
+    @Test
+    fun `an observable name must end with a dollar sign`() {
+        val app = TestApp(observables = mapOf("count" to MutableSharedFlow()))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            app.request("https://peregrine/__rpc__/subscribe")
+        }
+    }
+}

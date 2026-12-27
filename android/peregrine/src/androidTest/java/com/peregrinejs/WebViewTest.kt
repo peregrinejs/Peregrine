@@ -1,0 +1,152 @@
+package com.peregrinejs
+
+import android.webkit.WebResourceResponse
+import androidx.fragment.app.FragmentActivity
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.webkit.WebViewAssetLoader
+import com.peregrinejs.ext.uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * What the unit tests have to fake: a page in a real web view, with real message channels.
+ *
+ * CI does not run these. Run them with a device or emulator and `./gradlew connectedCheck`.
+ */
+@RunWith(AndroidJUnit4::class)
+class WebViewTest {
+    private lateinit var scenario: ActivityScenario<FragmentActivity>
+    private lateinit var frame: WebFrame
+
+    @Before
+    fun launch() {
+        scenario = ActivityScenario.launch(FragmentActivity::class.java)
+        scenario.onActivity { activity ->
+            val configuration = WebFrame.Configuration(
+                // Test assets are in the test app, not in the library
+                baseUrl = activity.assets.uri("www"),
+                functions = mapOf("greet" to { call -> call.respond("Hello, ${call.request.text}!") }),
+                observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }),
+                pathHandlers = mapOf("/images/" to ImagePathHandler()),
+            )
+            frame = WebFrame(activity, configuration)
+
+            activity.supportFragmentManager.beginTransaction()
+                .add(android.R.id.content, WebFrameFragment(frame))
+                .commitNow()
+        }
+
+        await("location.href === 'https://app/' && document.readyState === 'complete'")
+    }
+
+    @After
+    fun close() = scenario.close()
+
+    @Test
+    fun connectsAndExchangesMessages() {
+        // Like `web/src/AndroidConnection.ts`
+        run(
+            """
+            window.received = [];
+            const connected = new Promise(resolve => {
+                addEventListener('message', event => {
+                    window.port = event.ports[0];
+                    port.onmessage = ({ data }) => received.push(JSON.parse(data));
+                    resolve(event.data);
+                }, { once: true });
+            });
+            const response = await fetch('https://peregrine/__rpc__/subscribe');
+            if (!response.ok || await connected !== 'peregrine:connect') throw 'Not connected';
+            port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'wörld 🤌' }));
+            """
+        )
+        await("received.length === 2")
+
+        assertEquals(
+            """[{"observable":"count$","data":5},{"id":"1","status":"success","data":"Hello, wörld 🤌!"}]""",
+            run("return JSON.stringify(received)")
+        )
+    }
+
+    @Test
+    fun servesOnlyFilesInsideFolder() {
+        fun fetch(path: String) = run(
+            "const response = await fetch('$path'); return response.status + ' ' + await response.text()"
+        )
+
+        assertEquals("200 index", fetch("/"))
+        assertEquals("200 text", fetch("/nested/with%20space.txt"))
+        // Robolectric does not find this file.
+        assertEquals("200 unicode", fetch("/w%C3%B6rld.txt"))
+        assertEquals("404 Not Found", fetch("/secret.txt"))
+        assertEquals("404 Not Found", fetch("/..%2Fsecret.txt"))
+        assertEquals("404 Not Found", fetch("/%252e%252e%252fsecret.txt"))
+    }
+
+    @Test
+    fun loadsImagesFromPathHandlers() {
+        assertEquals(
+            "3x2",
+            run(
+                """
+                const image = new Image();
+                image.src = 'https://peregrine/__user__/images/3x2.svg';
+                await image.decode();
+                return image.naturalWidth + 'x' + image.naturalHeight;
+                """
+            )
+        )
+    }
+
+    private class ImagePathHandler : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse {
+            val (width, height) = path.removeSuffix(".svg").split("x")
+            val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$height"/>"""
+
+            return WebResourceResponse("image/svg+xml", "UTF-8", svg.byteInputStream())
+        }
+    }
+
+    /** Evaluates an expression in the page and returns its result as JSON. */
+    private fun evaluate(expression: String): String {
+        val result = LinkedBlockingQueue<String>()
+        scenario.onActivity { frame.webView.evaluateJavascript(expression, result::add) }
+
+        return checkNotNull(result.poll(10, TimeUnit.SECONDS)) { "No result: $expression" }
+    }
+
+    private fun await(condition: String) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+
+        while (evaluate(condition) != "true") {
+            check(System.nanoTime() < deadline) { "Timed out: $condition" }
+            Thread.sleep(50)
+        }
+    }
+
+    /** Runs the body of an async function in the page and returns its result as text. */
+    private fun run(body: String): String {
+        evaluate(
+            """
+            window.result = null;
+            (async () => { $body })().then(
+                value => { result = { value: String(value) } },
+                error => { result = { value: 'Error: ' + error } }
+            );
+            """
+        )
+        await("result !== null")
+
+        return Json.decodeFromString(String.serializer(), evaluate("result.value"))
+    }
+}

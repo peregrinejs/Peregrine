@@ -1,0 +1,78 @@
+package com.peregrinejs
+
+import android.webkit.WebResourceResponse
+import androidx.webkit.WebViewAssetLoader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.File
+
+/** Path handlers, which the web client reaches with `client.url(path)`. */
+@RunWith(RobolectricTestRunner::class)
+class PathHandlersTest {
+    private class EchoPathHandler(private val name: String) : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String) =
+            WebResourceResponse("text/plain", "UTF-8", "$name: $path".byteInputStream())
+    }
+
+    @Test
+    fun `a handler is given the rest of the path`() {
+        val app = TestApp(
+            pathHandlers = mapOf(
+                "/photos/" to EchoPathHandler("photos"),
+                "/my files/new/" to EchoPathHandler("files"),
+            )
+        )
+        val text = { path: String -> app.request("https://peregrine/__user__/$path")?.text }
+
+        assertEquals("photos: a/b.txt", text("photos/a/b.txt"))
+        assertEquals("photos: a.txt", text("photos/a.txt?query#hash"))
+        assertEquals("photos: wörld 100%.txt", text("photos/w%C3%B6rld%20100%25.txt"))
+        assertEquals("files: a.txt", text("my%20files/new/a.txt"))
+    }
+
+    @Test
+    fun `a handler is only used for its own path`() {
+        val app = TestApp(pathHandlers = mapOf("/photos/" to EchoPathHandler("photos")))
+
+        for (url in listOf(
+            "https://peregrine/__user__/other/a.txt",
+            "https://peregrine/__user__/other/photos/a.txt",
+            "https://peregrine/__user__/photosextra/a.txt",
+            "https://peregrine/photos/a.txt",
+            "https://example.com/__user__/photos/a.txt",
+        )) {
+            assertNull(url, app.request(url))
+        }
+
+        assertEquals(404, app.request("https://app/__user__/photos/a.txt")?.statusCode)
+    }
+
+    @Test
+    fun `internal storage is served without files outside of the folder`() {
+        val context = RuntimeEnvironment.getApplication()
+        val folder = File(context.filesDir, "photos").apply { mkdirs() }
+        File(folder, "a.txt").writeText("photo")
+        File(context.filesDir, "secret.txt").writeText("secret")
+
+        val app = TestApp(
+            pathHandlers = mapOf(
+                "/photos/" to WebViewAssetLoader.InternalStoragePathHandler(context, folder)
+            )
+        )
+
+        assertEquals("photo", app.request("https://peregrine/__user__/photos/a.txt")?.text)
+
+        for (path in listOf(
+            "../secret.txt",
+            "..%2Fsecret.txt",
+            "%2e%2e/secret.txt",
+            "%252e%252e%252fsecret.txt",
+        )) {
+            assertNull(path, app.request("https://peregrine/__user__/photos/$path")?.text)
+        }
+    }
+}
