@@ -218,6 +218,27 @@ class RpcTest {
     }
 
     @Test
+    fun `text is compact JSON when a function is called with an object or array`() {
+        val texts = mapOf(
+            "{}" to "{}",
+            "[]" to "[]",
+            """{ "b": [1, 1.50, 1e+21, true, null], "a": { "name": "Ada" } }""" to
+                """{"b":[1,1.50,1e+21,true,null],"a":{"name":"Ada"}}""",
+            """["\"wörld\" 🤌","\\ / \b\f\n\r\t\u001f",{"\"":"5"}]""" to
+                """["\"wörld\" 🤌","\\ / \b\f\n\r\t\u001f",{"\"":"5"}]""",
+        )
+
+        for ((data, expected) in texts) {
+            var text: String? = "not called"
+            val app = TestApp(functions = mapOf("save" to { call -> text = call.request.text }))
+
+            app.connect().send("""{"id":"1","function":"save","data":$data}""")
+
+            assertEquals(data, expected, text)
+        }
+    }
+
+    @Test
     fun `a function can fail with a message and code`() = assertReply(
         """{"id":"1","status":"error","error":{"message":"No camera","code":"NO_CAMERA"}}""",
         """{"id":"1","function":"takePhoto"}""",
