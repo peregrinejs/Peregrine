@@ -1,0 +1,4 @@
+body: 'TypeScript no longer reports errors from inside `@peregrine/web` in projects that use settings such as `verbatimModuleSyntax` or `"moduleResolution": "nodenext"`. The package now includes type declarations instead of using its source code as its types. The main file is now `dist/index.mjs` instead of `dist/index.js`, which matters only if you load it by its path.'
+time: 2026-12-27T00:40:54.777568-07:00
+custom:
+    Platforms: web

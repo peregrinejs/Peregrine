@@ -2,13 +2,13 @@
   "name": "@peregrine/web",
   "version": "0.0.0",
   "description": "Peregrine for Web: native container for hybrid apps",
-  "main": "dist/index.js",
-  "module": "dist/index.js",
-  "types": "src/index.ts",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.mts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./dist/index.js"
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
     }
   },
   "scripts": {
@@ -16,10 +16,8 @@
     "lint": "pnpm run eslint && pnpm run prettier --check",
     "fmt": "pnpm run eslint --fix && pnpm run prettier --write",
     "eslint": "eslint src",
-    "rolldown": "rolldown --config rolldown.config.ts",
-    "clean": "rimraf dist",
-    "build": "pnpm run clean && pnpm run rolldown",
-    "watch": "pnpm run rolldown --watch",
+    "build": "tsdown",
+    "watch": "tsdown --watch",
     "typecheck": "tsc --noEmit && tsc --project tsconfig.test.json",
     "test": "pnpm run typecheck && vitest run",
     "prepare": "pnpm run build"
@@ -42,10 +40,9 @@
     "@types/node": "22.9.3",
     "eslint": "^10.4.0",
     "prettier": "^3.0.0",
-    "rimraf": "^3.0.2",
-    "rolldown": "^1.6.0",
     "rxjs": "^7.8.1",
-    "typescript": "^4.6.3",
+    "tsdown": "^0.23.12",
+    "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
   "prettier": "@imhoff/prettier-config"
