@@ -1,0 +1,4 @@
+body: Calling a native function on iOS whose name contains special characters, such as `a?b` or `a#b`, now calls that function instead of another one, such as `a`. Names that cannot work on iOS (an empty name, `.`, `..`, or any name that contains `/`) now fail with a clear error.
+time: 2026-12-27T01:29:44.84733-07:00
+custom:
+    Platforms: web
