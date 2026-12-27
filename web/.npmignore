@@ -2,3 +2,4 @@
 __tests__
 /*.config.*
 /tsconfig*.json
+/pnpm-workspace.yaml

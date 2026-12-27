@@ -14,6 +14,7 @@ it('should emit a single value and continue looping', async () => {
     expect(true).toBe(false) // won't reach because it should continue looping
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
   subscribe()
   subject.next(1)
 })
@@ -47,6 +48,7 @@ it('should iterate and emit correct values', async () => {
     expect(true).toBe(false) // won't reach because it should continue looping
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
   subscribe()
 
   for (const n of [1, 2, 3]) {
@@ -68,6 +70,7 @@ it('should iterate and finish when done() is called', async () => {
     expect(true).toBe(true)
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
   subscribe()
 
   for (const n of [1, 2, 3]) {

@@ -1,10 +1,11 @@
-import { ErrorMessages } from './Client'
 import type Connector from './Connector'
+import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
 import type { RemoteFunction, RemoteObservable } from './StringClient'
-import type AsyncIterableSubject from './lib/AsyncIterableSubject'
+
+import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 
 export type LocalConnectorInterface = Record<
@@ -17,9 +18,9 @@ export interface LocalConnectorConfig<T extends LocalConnectorInterface> {
   readonly events: AsyncIterableSubject<RemoteObservableEvent>
 }
 
-export default class LocalConnector<T extends LocalConnectorInterface>
-  implements Connector
-{
+export default class LocalConnector<
+  T extends LocalConnectorInterface,
+> implements Connector {
   protected readonly interface: T
   protected readonly events: AsyncIterableSubject<RemoteObservableEvent>
   protected connected = false
@@ -32,6 +33,7 @@ export default class LocalConnector<T extends LocalConnectorInterface>
   async connect(): Promise<void> {
     for (const [name, endpoint] of Object.entries(this.interface)) {
       if (name.endsWith('$')) {
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises -- errors from the observable are not handled
         this.subscribeToObservable(
           name,
           endpoint as () => RemoteObservable<any>,
@@ -55,11 +57,13 @@ export default class LocalConnector<T extends LocalConnectorInterface>
     assert(typeof fn === 'function', ErrorMessages.BAD_INVOCATION)
 
     try {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const data = await fn(request.data)
 
       return {
         id: request.id,
         status: 'success',
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data,
       }
     } catch (e) {
@@ -85,6 +89,7 @@ export default class LocalConnector<T extends LocalConnectorInterface>
     for await (const data of observable()) {
       const event: RemoteObservableEvent = {
         observable: name,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data,
       }
 

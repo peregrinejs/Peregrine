@@ -1,10 +1,11 @@
-import { ErrorMessages } from './Client'
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
-import Deferred from './lib/Deferred'
+
+import { ErrorMessages } from './Client'
 import assert from './lib/assert'
+import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 
@@ -45,16 +46,17 @@ export default class iOSConnection implements Connection {
     source.onmessage = (event: MessageEvent<string>) => {
       const data = event.data
       const index = data.indexOf('$')
-      const observable = data.substring(0, index + 1)
-      const message = data.substring(index + 1)
+      const observable = data.slice(0, index + 1)
+      const message = data.slice(index + 1)
 
       this.receive({
         observable,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data: message ? JSON.parse(message) : null,
       })
     }
 
-    source.onerror = event => {
+    source.onerror = (event) => {
       log.error(`Received 'error' from event source (event: %O)`, event)
     }
 
@@ -73,6 +75,7 @@ export default class iOSConnection implements Connection {
 
   send(data: SendableData): void {
     assert(isNonNull(this.source), ErrorMessages.NOT_CONNECTED)
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     this.sendRemoteFunctionRequest(data)
   }
 
@@ -86,7 +89,7 @@ export default class iOSConnection implements Connection {
     const invokeURL = new URL(`invoke/${request.function}`, this.rpcURL)
 
     try {
-      const response = await this.context.fetch(invokeURL.toString(), {
+      const response = await this.context.fetch(invokeURL.href, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -103,11 +106,13 @@ export default class iOSConnection implements Connection {
           data,
         })
       } else {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         const error = await response.json()
 
         this.receive({
           id: request.id,
           status: 'error',
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           error,
         })
       }
@@ -126,8 +131,8 @@ export default class iOSConnection implements Connection {
       typeof data === 'string'
         ? encoder.encode(data).buffer
         : typeof data === 'object'
-        ? encoder.encode(JSON.stringify(data)).buffer
-        : data
+          ? encoder.encode(JSON.stringify(data)).buffer
+          : data
 
     return buffer
   }
@@ -135,15 +140,18 @@ export default class iOSConnection implements Connection {
   private getDataFromFetchResponse(response: Response): Promise<Data> {
     const contentType =
       response.headers.get('Content-Type') ?? 'application/octet-stream'
-    const mimeType = contentType.split(';')[0]
+    const mimeType = contentType.split(';', 1)[0]
 
     switch (mimeType) {
-      case 'application/json':
+      case 'application/json': {
         return response.json()
-      case 'text/plain':
+      }
+      case 'text/plain': {
         return response.text()
-      default:
+      }
+      default: {
         return response.arrayBuffer()
+      }
     }
   }
 }

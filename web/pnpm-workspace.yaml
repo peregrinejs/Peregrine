@@ -1,0 +1,3 @@
+minimumReleaseAgeExclude:
+  - '@imhoff/eslint-config'
+  - '@imhoff/prettier-config'

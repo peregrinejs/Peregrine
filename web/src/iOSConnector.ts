@@ -1,7 +1,8 @@
 import type { BaseConnectorConfig } from './BaseConnector'
+
 import BaseConnector from './BaseConnector'
-import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 import iOSConnection from './iOSConnection'
+import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 
 export interface iOSConnectorConfig extends BaseConnectorConfig {
   readonly rpcURL?: URL
@@ -22,7 +23,7 @@ export default class iOSConnector extends BaseConnector {
     return new iOSConnection({
       rpcURL: this.rpcURL,
       context: this.context,
-      onReceive: data => {
+      onReceive: (data) => {
         if (isRemoteFunctionResponse(data)) {
           this.handleRemoteFunctionResponse(data)
         } else {
