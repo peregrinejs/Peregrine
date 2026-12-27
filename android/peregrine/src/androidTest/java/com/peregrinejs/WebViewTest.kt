@@ -108,6 +108,36 @@ class WebViewTest {
         )
     }
 
+    @Test
+    fun loadsIframes() {
+        run(
+            """
+            window.loaded = [];
+            addEventListener('message', event => loaded.push(event.data));
+            const add = (attribute, value) => {
+                const iframe = document.createElement('iframe');
+                iframe[attribute] = value;
+                document.body.append(iframe);
+            };
+            add('src', 'unknown:link');
+            add('src', 'data:text/html,<script>parent.postMessage("data", "*")</script>');
+            add('srcdoc', '<script>parent.postMessage("srcdoc", "*")</script>');
+            """
+        )
+        await("loaded.includes('data') && loaded.includes('srcdoc')")
+
+        assertEquals("https://app/", run("return location.href"))
+    }
+
+    @Test
+    fun staysOnPageWhenNoAppCanOpenLink() {
+        run("window.isSamePage = true; location.href = 'unknown:link'")
+        // The link is handled after the script has finished.
+        Thread.sleep(500)
+
+        assertEquals("https://app/ true", run("return location.href + ' ' + window.isSamePage"))
+    }
+
     private class ImagePathHandler : WebViewAssetLoader.PathHandler {
         override fun handle(path: String): WebResourceResponse {
             val (width, height) = path.removeSuffix(".svg").split("x")

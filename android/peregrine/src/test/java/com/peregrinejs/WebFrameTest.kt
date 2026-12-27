@@ -5,6 +5,7 @@ import android.net.Uri
 import com.peregrinejs.ext.uri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,11 +60,39 @@ class WebFrameTest {
         val app = TestApp()
 
         val isHandled = app.webView.webViewClient
-            .shouldOverrideUrlLoading(app.webView, TestRequest("https://example.com/a?b#c"))
+            .shouldOverrideUrlLoading(
+                app.webView,
+                TestRequest("https://example.com/a?b#c", isForMainFrame = true)
+            )
 
         val intent = shadowOf(app.controller.get()).nextStartedActivity
         assertTrue(isHandled)
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals("https://example.com/a?b#c", intent.dataString)
+    }
+
+    @Test
+    fun `stays on the page when no app can open a link`() {
+        val app = TestApp()
+        shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
+
+        val isHandled = app.webView.webViewClient
+            .shouldOverrideUrlLoading(app.webView, TestRequest("unknown:link", isForMainFrame = true))
+
+        assertTrue(isHandled)
+        assertNull(shadowOf(app.controller.get()).nextStartedActivity)
+    }
+
+    @Test
+    fun `lets iframes navigate without opening other apps`() {
+        val app = TestApp()
+
+        for (url in listOf("https://example.com/", "data:text/html,frame", "unknown:link")) {
+            val isHandled = app.webView.webViewClient
+                .shouldOverrideUrlLoading(app.webView, TestRequest(url, isForMainFrame = false))
+
+            assertFalse(url, isHandled)
+            assertNull(url, shadowOf(app.controller.get()).nextStartedActivity)
+        }
     }
 }
