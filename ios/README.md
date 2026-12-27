@@ -56,10 +56,9 @@ type MyRemoteInterface = {
 }
 
 const client = new ProxyClient<MyRemoteInterface>()
-const statuses = client.status$
-
 await client.connect()
 
+const statuses = client.status$
 console.log(await client.ping('ping'))
 
 for await (const status of statuses) {
@@ -67,8 +66,8 @@ for await (const status of statuses) {
 }
 ```
 
-Get observables before you connect, because they only receive events sent after
-you access them.
+Observables only receive events sent after you access them, so get them before
+you wait for anything else.
 
 ## Configuration
 

@@ -24,10 +24,9 @@ type Interface = {
 
 const client = new ProxyClient<Interface>()
 
-const battery = client.device.battery$
-
 await client.connect()
 
+const battery = client.device.battery$
 const greeting = await client.greet('world')
 
 for await (const level of battery) {
@@ -35,7 +34,7 @@ for await (const level of battery) {
 }
 ```
 
-Get observables before you connect, because they only receive events sent after you access them.
+Observables only receive events sent after you access them, so get them before you wait for anything else.
 
 The names above are examples. They must match what your native app registers.
 
