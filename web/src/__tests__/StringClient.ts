@@ -413,3 +413,23 @@ it('should keep a newer connection when an older attempt fails', async () => {
     'third',
   ])
 })
+
+it('should not be connected after connecting again fails', async () => {
+  const { client, attempts } = createPendingClient()
+  const first = client.connect()
+  await flush()
+  attempts[0].resolve()
+  await first
+  expect(await settle([client.get('echo')('hi')])).toEqual(['hi'])
+
+  const second = client.connect()
+  await flush()
+  attempts[1].reject(new Error('no connection'))
+  await expect(second).rejects.toThrow('no connection')
+
+  expect(await settle(callAll(client))).toEqual([
+    notConnected,
+    notConnected,
+    notConnected,
+  ])
+})
