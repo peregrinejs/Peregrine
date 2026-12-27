@@ -63,6 +63,39 @@ final class RPCServerTests: XCTestCase {
         try assertResponse(to: "peregrine:///__rpc__/invoke/greet", is: 200, "Hello!")
     }
 
+    func testTextIsNilOnlyWithoutData() throws {
+        // The web client sends no body when a function is called without data.
+        let bodies: [(Data?, String?)] = [
+            (nil, nil),
+            (Data(), ""),
+            (Data("null".utf8), "null"),
+            (Data("hi".utf8), "hi")
+        ]
+
+        for (body, expected) in bodies {
+            var received: Request?
+            let server = RPCServer(
+                configuration: RPCServer.Configuration(
+                    scheme: "peregrine",
+                    allowedOrigin: "app://",
+                    functions: ["save": { received = $0.request }],
+                    observables: nil,
+                    pathHandlers: nil
+                )
+            )
+            let url = try XCTUnwrap(URL(string: "peregrine:///__rpc__/invoke/save"))
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.httpBody = body
+
+            server.respond(to: request, usingHandler: ResponseRecorder())
+
+            let call = try XCTUnwrap(received)
+            XCTAssertEqual(call.text, expected)
+            XCTAssertEqual(call.data, body ?? Data())
+        }
+    }
+
     func testInvokesFunctionWithEscapedName() throws {
         // As `encodeURIComponent` escapes it in the web client.
         try assertResponse(

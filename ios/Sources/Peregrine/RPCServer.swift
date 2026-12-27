@@ -181,7 +181,7 @@ internal final class RPCServer: Server, ServerProtocol {
 
     private func invoke(
         method methodKey: String,
-        with body: Data,
+        with body: Data?,
         didReceive: @escaping (Response) -> Void
     ) {
         let call = Call(request: Request(data: body)) { response in

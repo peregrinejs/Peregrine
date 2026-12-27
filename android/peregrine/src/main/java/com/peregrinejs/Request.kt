@@ -5,7 +5,7 @@ import kotlinx.serialization.json.*
 class Request internal constructor(
     internal val id: String,
     internal val function: String,
-    val data: JsonElement,
+    private val sentData: JsonElement?,
 ) {
     internal companion object {
         /** Returns null if the request is malformed. */
@@ -13,7 +13,7 @@ class Request internal constructor(
             return Request(
                 id = deserializeId(element) ?: return null,
                 function = element.string("function") ?: return null,
-                data = element["data"] ?: JsonNull,
+                sentData = element["data"],
             )
         }
 
@@ -25,8 +25,12 @@ class Request internal constructor(
             (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 
-    val text: String
-        get() = data.jsonPrimitive.content
+    val data: JsonElement
+        get() = sentData ?: JsonNull
+
+    /** Null if the call has no data. */
+    val text: String?
+        get() = sentData?.jsonPrimitive?.content
 
     inline fun <reified T> json(): T {
         return Json.decodeFromJsonElement(data)

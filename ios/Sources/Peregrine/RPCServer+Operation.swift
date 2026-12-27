@@ -2,7 +2,7 @@ import Foundation
 
 extension RPCServer {
     internal enum Operation {
-        case invoke(String, Data)
+        case invoke(String, Data?)
         case subscribe
         case user(URL)
 
@@ -19,8 +19,7 @@ extension RPCServer {
                 switch operation {
                 case "invoke":
                     let method = components.next() ?? ""
-                    let body = request.httpBody ?? Data()
-                    self = .invoke(method, body)
+                    self = .invoke(method, request.httpBody)
                 case "subscribe":
                     self = .subscribe
                 default:

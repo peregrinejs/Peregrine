@@ -9,4 +9,5 @@ public enum TransferableType {
 public protocol Transferable {
     var type: TransferableType { get }
     var data: Data { get }
+    var text: String? { get }
 }
