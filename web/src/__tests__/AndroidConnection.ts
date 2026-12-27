@@ -114,6 +114,39 @@ it.each([
   },
 )
 
+it.each([
+  ['a cross-origin frame', 'https://example.com'],
+  ['a sandboxed frame', 'null'],
+])(
+  'should ignore an unreadable message from %s and wait for the port',
+  async (_, origin) => {
+    const { connection, context, postToWindow } = createConnection()
+    const connected = connection.connect()
+    await wait(0)
+
+    context.dispatchEvent(
+      Object.assign(new Event('messageerror'), { data: null, origin }),
+    )
+    const port = postToWindow('peregrine:connect')
+    await connected
+
+    connection.send(request)
+    expect(port.postMessage).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('should fail to connect if the native message is unreadable', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { connection, context } = createConnection()
+  const connected = connection.connect()
+  await wait(0)
+
+  context.dispatchEvent(
+    Object.assign(new Event('messageerror'), { data: null, origin: '' }),
+  )
+  await expect(connected).rejects.toThrow('Could not connect to message port.')
+})
+
 it('should send requests as JSON', async () => {
   const { connection, port } = await connect()
   connection.send(request)
