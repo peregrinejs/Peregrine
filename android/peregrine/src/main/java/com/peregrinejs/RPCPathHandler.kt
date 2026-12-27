@@ -4,6 +4,7 @@ import android.util.Log
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.*
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.*
 
 internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.PathHandler {
     private var connection: MessageChannelConnection? = null
+    private var collectors: List<Job> = emptyList()
 
     private val defaultHeaders = mapOf(
         "Access-Control-Allow-Origin" to frame.configuration.allowedOrigin,
@@ -28,6 +30,19 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
     }
 
     private fun handleSubscribe(): WebResourceResponse {
+        for (observableName in frame.configuration.observables.keys) {
+            require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
+        }
+
+        // Requests arrive on background threads and can overlap. Events are sent on the main
+        // thread, so replacing the connection there means that none is sent halfway through.
+        frame.webView.post(::replaceConnection)
+
+        return WebResourceResponses.OK(headers = defaultHeaders)
+    }
+
+    private fun replaceConnection() {
+        collectors.forEach(Job::cancel)
         connection?.close()
         connection = MessageChannelConnection(
             webView = frame.webView,
@@ -35,15 +50,12 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
             didReceiveMessage = ::receiveWebMessage
         )
 
-        for ((observableName, observable) in frame.configuration.observables) {
-            require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
-
+        collectors = frame.configuration.observables.map { (observableName, observable) ->
             observable
+                .cancellable() // not every flow stops by itself when its collector is cancelled
                 .onEach { event -> handleEvent(observableName, event) }
                 .launchIn(frame.scope)
         }
-
-        return WebResourceResponses.OK(headers = defaultHeaders)
     }
 
     private fun handleEvent(observable: String, event: Event) {
