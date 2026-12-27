@@ -69,9 +69,9 @@ for await (const status of client.status$) {
 
 `WebFrame.Configuration` takes these options. All of them have defaults.
 
-- `baseURL`: where to load the web content from. A file URL is served from the
-  device; any other URL is loaded remotely. Defaults to `www` in the main bundle,
-  and crashes if that folder is missing.
+- `baseURL`: a file URL to the web app bundled into your app. Use a remote URL only
+  for development, such as a local dev server. Defaults to `www` in the main
+  bundle, and crashes if that folder is missing.
 - `functions`: functions the web content can call. Each receives a `Call` and
   should finish with `respond` or `fail`.
 - `observables`: Combine publishers of `Event?` values. Names must end in `$`.

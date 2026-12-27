@@ -5,8 +5,8 @@ extension WebFrame {
         /// The URL from which to load HTML.
         ///
         /// If `baseURL` is a file URL, the files are loaded from the device at
-        /// the specified URL using the built-in `app://` server. Otherwise,
-        /// files are loaded from the specified URL as remote resources.
+        /// the specified URL using the built-in `app://` server. Use a
+        /// remote URL only for development, such as a local dev server.
         public let baseURL: URL
         public let functions: RemoteFunctions?
         public let observables: RemoteObservables?

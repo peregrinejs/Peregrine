@@ -14,8 +14,8 @@ class WebFrame(val context: Context, val configuration: Configuration) {
          * The URL to the web app.
          *
          * If this is a file URI that lies within the Android asset directory
-         * (e.g. `file://android_asset/www/`), then the app will be loaded locally. Otherwise,
-         * the URI is assumed to be remote and the app will be loaded remotely.
+         * (e.g. `file://android_asset/www/`), then the app will be loaded locally. Use a
+         * remote URL only for development, such as a local dev server.
          */
         internal val baseUrl: Uri,
 
