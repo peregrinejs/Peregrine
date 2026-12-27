@@ -21,11 +21,11 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
       'fn1': async () => {
         // do nothing
       },
-      'fn2': async data => data,
+      'fn2': async (data) => data,
       'evt1$': async function* () {
         // do nothing
       },
-      'nested.fn': async data => data,
+      'nested.fn': async (data) => data,
       'nested.evt$': async function* () {
         // do nothing
       },
@@ -35,7 +35,9 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
   })
 
   return new ProxyClient<{
-    [K in keyof ConnectorInterface]: ConnectorInterface[K] extends () => AsyncGenerator<
+    [
+      K in keyof ConnectorInterface
+    ]: ConnectorInterface[K] extends () => AsyncGenerator<
       infer T,
       infer TReturn,
       infer TNext
@@ -130,7 +132,7 @@ it('should proxy nested function calls to the connector', async () => {
   expect(result).toBe('pong')
 })
 
-it('should proxy observables to the connector', done => {
+it('should proxy observables to the connector', (done) => {
   const client = createClient({
     evt1$: async function* () {
       await wait(1)
@@ -150,7 +152,7 @@ it('should proxy observables to the connector', done => {
   })
 })
 
-it('should proxy nested observables to the connector', done => {
+it('should proxy nested observables to the connector', (done) => {
   const client = createClient({
     'nested.evt$': async function* () {
       yield 1
@@ -169,7 +171,7 @@ it('should proxy nested observables to the connector', done => {
   })
 })
 
-it('should handle multiple iterations of an observable', done => {
+it('should handle multiple iterations of an observable', (done) => {
   let assertions = 0
 
   const client = createClient({
@@ -195,7 +197,7 @@ it('should handle multiple iterations of an observable', done => {
   })
 })
 
-it('should handle multiple values from an observable', done => {
+it('should handle multiple values from an observable', (done) => {
   expect.assertions(3)
 
   const client = createClient({
@@ -223,7 +225,7 @@ it('should handle multiple values from an observable', done => {
   })
 })
 
-it('should handle multiple iterations of and multiple values from an observable', done => {
+it('should handle multiple iterations of and multiple values from an observable', (done) => {
   let assertions = 0
 
   const client = createClient({
@@ -256,7 +258,7 @@ it('should handle multiple iterations of and multiple values from an observable'
   })
 })
 
-it('should handle multiple values from an rxjs observable', done => {
+it('should handle multiple values from an rxjs observable', (done) => {
   const client = createClient({
     evt1$: async function* () {
       await wait(1)
@@ -273,7 +275,7 @@ it('should handle multiple values from an rxjs observable', done => {
 
     let iterations = 0
 
-    observable$.subscribe(value => {
+    observable$.subscribe((value) => {
       expect(value).toEqual(++iterations)
 
       if (iterations === 3) {
@@ -283,7 +285,7 @@ it('should handle multiple values from an rxjs observable', done => {
   })
 })
 
-it('should handle multiple iterations of and multiple values from an rxjs observable', done => {
+it('should handle multiple iterations of and multiple values from an rxjs observable', (done) => {
   let assertions = 0
 
   const client = createClient({
@@ -303,7 +305,7 @@ it('should handle multiple iterations of and multiple values from an rxjs observ
 
       let iterations = 0
 
-      observable$.subscribe(value => {
+      observable$.subscribe((value) => {
         expect(value).toEqual(++iterations)
 
         if (++assertions === 9) {
@@ -318,7 +320,7 @@ it('should handle multiple iterations of and multiple values from an rxjs observ
   })
 })
 
-it('should allow unsubscribing from an rxjs observable', done => {
+it('should allow unsubscribing from an rxjs observable', (done) => {
   expect.assertions(2)
 
   const client = createClient({
@@ -337,7 +339,7 @@ it('should allow unsubscribing from an rxjs observable', done => {
 
     let iterations = 0
 
-    const subscription = observable$.subscribe(value => {
+    const subscription = observable$.subscribe((value) => {
       expect(value).toEqual(++iterations)
 
       if (iterations === 2) {
