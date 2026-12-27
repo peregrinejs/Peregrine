@@ -51,8 +51,8 @@ internal final class FileServer: Server, ServerProtocol {
         else {
             log(
                 """
-                File not found at '\(fileURL.absoluteString)', or it is outside \
-                of the served folder. Server will respond with 404 Not Found.
+                File not found at '\(fileURL.absoluteString)'. Server will \
+                respond with 404 Not Found.
                 """,
                 level: .warn
             )
