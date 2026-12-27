@@ -1,4 +1,6 @@
-import { expect, it, vi } from 'vitest'
+import v8 from 'node:v8'
+import vm from 'node:vm'
+import { expect, it } from 'vitest'
 
 import Broadcast from '../Broadcast'
 import wait from '../wait'
@@ -8,18 +10,11 @@ const iterate = <T>(iterable: AsyncIterable<T>) =>
 
 const end = { value: undefined, done: true }
 
-// The project does not include types for Node modules.
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const v8 = await vi.importActual<any>('v8')
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const vm = await vi.importActual<any>('vm')
-
 const collectGarbage = async () => {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
   v8.setFlagsFromString('--expose-gc')
   await wait(0) // a WeakRef keeps its target alive until the current job ends
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-  vm.runInNewContext('gc')()
+  const gc = vm.runInNewContext('gc') as () => void
+  gc()
 }
 
 /**

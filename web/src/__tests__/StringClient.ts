@@ -1,3 +1,5 @@
+import v8 from 'node:v8'
+import vm from 'node:vm'
 import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -26,8 +28,7 @@ class TestConnector extends BaseConnector {
   /**
    * Receive an event the way a connection does: synchronously.
    */
-  emit(observable: string, data: any): void {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+  emit(observable: string, data: unknown): void {
     this.handleRemoteObservableEvent({ observable, data })
   }
 }
@@ -53,18 +54,11 @@ const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
  */
 const flush = () => wait(0)
 
-// The project does not include types for Node modules.
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const v8 = await vi.importActual<any>('v8')
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const vm = await vi.importActual<any>('vm')
-
 const collectGarbage = async () => {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
   v8.setFlagsFromString('--expose-gc')
   await flush() // a WeakRef keeps its target alive until the current job ends
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-  vm.runInNewContext('gc')()
+  const gc = vm.runInNewContext('gc') as () => void
+  gc()
 }
 
 const collect = <T>(iterable: AsyncIterable<T>): T[] => {

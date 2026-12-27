@@ -36,7 +36,7 @@ export default class LocalConnector<
         // eslint-disable-next-line @typescript-eslint/no-floating-promises -- errors from the observable are not handled
         this.subscribeToObservable(
           name,
-          endpoint as () => RemoteObservable<any>,
+          endpoint as () => RemoteObservable<unknown>,
         )
       }
     }
@@ -84,12 +84,11 @@ export default class LocalConnector<
 
   private async subscribeToObservable(
     name: string,
-    observable: () => RemoteObservable<any>,
+    observable: () => RemoteObservable<unknown>,
   ): Promise<void> {
     for await (const data of observable()) {
       const event: RemoteObservableEvent = {
         observable: name,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data,
       }
 

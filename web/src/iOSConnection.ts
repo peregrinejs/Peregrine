@@ -51,8 +51,7 @@ export default class iOSConnection implements Connection {
 
       this.receive({
         observable,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        data: message ? JSON.parse(message) : null,
+        data: message ? (JSON.parse(message) as unknown) : null,
       })
     }
 
