@@ -3,7 +3,6 @@ import Network
 import WebKit
 import XCTest
 
-/// Notes the error of a failed navigation, then passes it on to the real delegate.
 private final class NavigationRecorder: NSObject, WKNavigationDelegate {
     let delegate: WebFrameNavigationDelegate
     let failed = XCTestExpectation(description: "Navigation failed")
@@ -48,7 +47,6 @@ private final class NavigationRecorder: NSObject, WKNavigationDelegate {
 }
 
 final class WebFrameNavigationDelegateTests: XCTestCase {
-    /// Loads a first page that does not finish, and returns the error.
     private func errorOfFirstLoad(from baseURL: URL) throws -> Error {
         let frame = WebFrame(configuration: WebFrame.Configuration(baseURL: baseURL))
         let recorder = NavigationRecorder(frame.webViewNavigationDelegate)
@@ -62,11 +60,13 @@ final class WebFrameNavigationDelegateTests: XCTestCase {
         return try withExtendedLifetime(window) { try XCTUnwrap(recorder.error) }
     }
 
-    func testFirstPageThatCannotLoadDoesNotCrash() throws {
-        let url = try XCTUnwrap(URL(string: "https://peregrine.invalid/"))
-        let error = try errorOfFirstLoad(from: url)
+    func testFailureIsNotCancelled() {
+        let codes = [NSURLErrorCannotConnectToHost, NSURLErrorTimedOut]
 
-        XCTAssertFalse(WebFrameNavigationDelegate.isCancellation(error), "\(error)")
+        for code in codes {
+            let error = NSError(domain: NSURLErrorDomain, code: code)
+            XCTAssertFalse(WebFrameNavigationDelegate.isCancellation(error), "\(error)")
+        }
     }
 
     func testFirstPageThatStopsLoadingIsCancelled() throws {
