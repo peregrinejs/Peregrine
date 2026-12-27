@@ -164,6 +164,7 @@ it('should proxy nested observables to the connector', async () => {
   const finished = new Deferred<void>()
   const client = createClient({
     'nested.evt$': async function* () {
+      await wait(1)
       yield 1
     },
   })
@@ -190,6 +191,7 @@ it('should handle multiple iterations of an observable', async () => {
 
   const client = createClient({
     evt1$: async function* () {
+      await wait(1)
       yield 1
     },
   })
@@ -223,6 +225,7 @@ it('should handle multiple values from an observable', async () => {
 
   const client = createClient({
     evt1$: async function* () {
+      await wait(1)
       yield 1
       yield 2
       yield 3

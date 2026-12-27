@@ -8,7 +8,6 @@ import ClientError from './ClientError'
 import assert from './lib/assert'
 import AsyncIterableSubject from './lib/AsyncIterableSubject'
 import Broadcast from './lib/Broadcast'
-import Deferred from './lib/Deferred'
 import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { detectPlatform } from './lib/Platform'
@@ -39,8 +38,8 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   private readonly _broadcasts: Map<string, Broadcast<any>> = new Map()
 
-  private _connector: Deferred<Connector> | null = null
-  private _context: Window | null = null
+  private _connector: Promise<Connector> | null = null
+  private _disconnecting: Promise<void> | null = null
   private _events: AsyncIterableSubject<RemoteObservableEvent>
 
   constructor(config: StringClientConfig = {}) {
@@ -51,36 +50,30 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async connect(context: Window = globalThis.window): Promise<void> {
-    const deferred = new Deferred<Connector>()
-    this._connector = deferred
-    this._context = context
+    const connecting = (this._connector ??= this._connect(context))
 
     try {
-      const connector = await this._loadConnector()
-      await connector.connect()
-      deferred.resolve(connector)
+      await connecting
     } catch (error) {
-      // Another call to `connect()` may have replaced it.
-      if (this._connector === deferred) {
+      // Calls to `disconnect()` and `connect()` may have replaced it.
+      if (this._connector === connecting) {
         this._connector = null
       }
 
-      deferred.reject(error)
-      await deferred.promise // throws the error, even if no calls wait for it
+      throw error
     }
   }
 
   async disconnect(): Promise<void> {
     assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-    const connector = await this._connector.promise
-    await connector.disconnect()
+    this._disconnecting = this._disconnect(this._connector)
     this._connector = null
-    this._context = null
+    await this._disconnecting
   }
 
   async url(path: string): Promise<URL> {
     assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-    const connector = await this._connector.promise
+    const connector = await this._connector
     return await connector.url(path.replace(/^\/+/, ''))
   }
 
@@ -111,7 +104,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     if (!fn) {
       fn = async (data) => {
         assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-        const connector = await this._connector.promise
+        const connector = await this._connector
         const response = await connector.invoke({
           id: generateId(),
           function: name,
@@ -152,19 +145,34 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     }
   }
 
-  private async _loadConnector(): Promise<Connector> {
+  private async _connect(context: Window): Promise<Connector> {
+    if (this._disconnecting) {
+      await Promise.allSettled([this._disconnecting])
+    }
+
+    const connector = await this._loadConnector(context)
+    await connector.connect()
+    return connector
+  }
+
+  private async _disconnect(connecting: Promise<Connector>): Promise<void> {
+    const connector = await connecting
+    await connector.disconnect()
+  }
+
+  private async _loadConnector(context: Window): Promise<Connector> {
     if (this._options.connector) {
       return this._options.connector
     }
 
-    assert(isNonNull(this._context), ErrorMessages.MISSING_CONTEXT)
+    assert(isNonNull(context), ErrorMessages.MISSING_CONTEXT)
 
-    const platform = detectPlatform(this._context)
+    const platform = detectPlatform(context)
 
     if (platform === 'android') {
       const { default: AndroidConnector } = await import('./AndroidConnector')
       return new AndroidConnector({
-        context: this._context,
+        context,
         events: this._events,
       })
     }
@@ -172,7 +180,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     if (platform === 'ios') {
       const { default: iOSConnector } = await import('./iOSConnector')
       return new iOSConnector({
-        context: this._context,
+        context,
         events: this._events,
       })
     }

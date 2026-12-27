@@ -1,0 +1,4 @@
+body: Calling `connect()` again now keeps the current connection, so events no longer arrive twice and function calls no longer hang. To force a new connection, call `disconnect()` first. You can call `connect()` before `disconnect()` has finished, but calling `disconnect()` again before it has finished now fails with "Client is not connected."
+time: 2026-12-27T14:18:21.812503-07:00
+custom:
+    Platforms: web

@@ -14,6 +14,9 @@ export default interface Client {
    * This method "activates" this Peregrine client by subscribing to native
    * plugin events which will propagate through observables.
    *
+   * If the client is already connected or connecting, this keeps that connection.
+   * To replace it, call `disconnect()` first.
+   *
    * @param context - The window to connect to. Defaults to the global `window`.
    *
    * @returns - A promise that resolves when the client has connected.
