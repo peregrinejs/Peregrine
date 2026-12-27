@@ -15,9 +15,6 @@ on:
 
 permissions: {}
 
-# There is no concurrency group: it could drop the waiting run for a release
-# commit, which would then never be tagged.
-
 jobs:
   prepare:
     name: Prepare
