@@ -52,11 +52,12 @@ internal class TestApp(
     /**
      * Requests a URL like the web view does, which is not on the main thread.
      *
+     * @param origin The `Origin` header, which the web view only sends with some requests.
      * @return The response, or null if the web view should load the URL from the network.
      */
-    fun request(url: String): WebResourceResponse? {
+    fun request(url: String, origin: String? = null): WebResourceResponse? {
         val task = FutureTask {
-            webView.webViewClient.shouldInterceptRequest(webView, TestRequest(url))
+            webView.webViewClient.shouldInterceptRequest(webView, TestRequest(url, origin = origin))
         }
         thread { task.run() }
 
@@ -69,7 +70,8 @@ internal class TestApp(
 
     /** Connects like the web client does. */
     fun connect(): TestClient {
-        assertEquals(200, request("https://peregrine/__rpc__/subscribe")?.statusCode)
+        val response = request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+        assertEquals(200, response?.statusCode)
         idle()
 
         val ports = shadowWebView.postedMessages.last().message.ports!!
@@ -102,13 +104,14 @@ internal class TestClient(private val app: TestApp, private val port: RoboWebMes
 internal class TestRequest(
     private val url: String,
     private val isForMainFrame: Boolean = false,
+    private val origin: String? = null,
 ) : WebResourceRequest {
     override fun getUrl(): Uri = Uri.parse(url)
     override fun isForMainFrame() = isForMainFrame
     override fun isRedirect() = false
     override fun hasGesture() = false
     override fun getMethod() = "GET"
-    override fun getRequestHeaders() = emptyMap<String, String>()
+    override fun getRequestHeaders() = listOfNotNull(origin?.let { "Origin" to it }).toMap()
 }
 
 internal val WebResourceResponse.text: String?

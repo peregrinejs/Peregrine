@@ -54,28 +54,38 @@ class WebViewTest {
 
     @Test
     fun connectsAndExchangesMessages() {
-        // Like `web/src/AndroidConnection.ts`
-        run(
-            """
-            window.received = [];
-            const connected = new Promise(resolve => {
-                addEventListener('message', event => {
-                    window.port = event.ports[0];
-                    port.onmessage = ({ data }) => received.push(JSON.parse(data));
-                    resolve(event.data);
-                }, { once: true });
-            });
-            const response = await fetch('https://peregrine/__rpc__/subscribe');
-            if (!response.ok || await connected !== 'peregrine:connect') throw 'Not connected';
-            port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'wörld 🤌' }));
-            """
-        )
+        connect()
+        run("port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'wörld 🤌' }))")
         await("received.length === 2")
 
         assertEquals(
             """[{"observable":"count$","data":5},{"id":"1","status":"success","data":"Hello, wörld 🤌!"}]""",
             run("return JSON.stringify(received)")
         )
+    }
+
+    @Test
+    fun keepsConnectionWhenIframeSubscribes() {
+        connect()
+
+        val message = run(
+            """
+            const message = new Promise(resolve => addEventListener('message', resolve, { once: true }));
+            const iframe = document.createElement('iframe');
+            iframe.sandbox = 'allow-scripts';
+            iframe.srcdoc = `<script>
+                const subscribe = mode => fetch('https://peregrine/__rpc__/subscribe', { mode }).catch(() => {});
+                Promise.all([subscribe('cors'), subscribe('no-cors')])
+                    .then(() => parent.postMessage('done', '*'));
+            </script>`;
+            document.body.append(iframe);
+            return (await message).data;
+            """
+        )
+        assertEquals("done", message)
+
+        run("port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'again' }))")
+        await("received.some(message => message.data === 'Hello, again!')")
     }
 
     @Test
@@ -141,6 +151,25 @@ class WebViewTest {
         Thread.sleep(500)
 
         assertEquals("https://app/ true", run("return location.href + ' ' + window.isSamePage"))
+    }
+
+    /** Connects like `web/src/AndroidConnection.ts`. */
+    private fun connect() {
+        val result = run(
+            """
+            window.received = [];
+            const connected = new Promise(resolve => {
+                addEventListener('message', event => {
+                    window.port = event.ports[0];
+                    port.onmessage = ({ data }) => received.push(JSON.parse(data));
+                    resolve(event.data);
+                }, { once: true });
+            });
+            const response = await fetch('https://peregrine/__rpc__/subscribe');
+            if (!response.ok || await connected !== 'peregrine:connect') throw 'Not connected';
+            """
+        )
+        assertEquals("undefined", result)
     }
 
     private class ImagePathHandler : WebViewAssetLoader.PathHandler {

@@ -14,7 +14,7 @@ internal class Server(private val frame: WebFrame) {
 
         return when (url.origin) {
             frame.configuration.appUrl.origin -> handleAppUrl(url)
-            frame.configuration.peregrineUrl.origin -> handlePeregrineUrl(url)
+            frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
         }
     }
@@ -26,14 +26,26 @@ internal class Server(private val frame: WebFrame) {
             null
     }
 
-    private fun handlePeregrineUrl(url: Uri): WebResourceResponse? {
+    private fun handlePeregrineRequest(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
         val segments = url.pathSegments
 
         return when (segments.firstOrNull()) {
-            PEREGRINE_RPC_DIRECTIVE -> rpcHandler.handle(url.normalizedPath)
+            PEREGRINE_RPC_DIRECTIVE -> handleRpcDirective(request)
             PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
             else -> null
         }
+    }
+
+    private fun handleRpcDirective(request: WebResourceRequest): WebResourceResponse {
+        val origin = request.requestHeaders.entries
+            .find { it.key.equals("Origin", ignoreCase = true) }?.value
+
+        // CORS only hides the response from other origins. Requests without CORS have no origin.
+        return if (origin == frame.configuration.allowedOrigin)
+            rpcHandler.handle(request.url.normalizedPath)
+        else
+            WebResourceResponses.BadRequest()
     }
 
     private fun handleUserDirective(url: Uri): WebResourceResponse? {
