@@ -2,6 +2,7 @@
 import XCTest
 
 private final class ResponseRecorder: ServerResponseHandler {
+    let isActive = true
     var response: HTTPURLResponse?
     var body = Data()
 

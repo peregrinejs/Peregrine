@@ -7,7 +7,7 @@ internal final class RPCServer: Server, ServerProtocol {
 
     internal let configuration: Configuration
 
-    private var subscriptionRequest: URLRequest?
+    // Use `subscriptionHandler` and `queuedEvents` only on the main thread.
     private var subscriptionHandler: ServerResponseHandler?
     private var subscriptions: Set<AnyCancellable> = Set()
     private var queuedEvents: [(Event, String)] = []
@@ -172,10 +172,9 @@ internal final class RPCServer: Server, ServerProtocol {
         )
     }
 
-    internal func stopResponding(to request: URLRequest) {
-        if request == subscriptionRequest {
+    internal func didStopRequest() {
+        if subscriptionHandler?.isActive == false {
             subscriptionHandler = nil
-            subscriptionRequest = nil
         }
     }
 
@@ -216,14 +215,17 @@ internal final class RPCServer: Server, ServerProtocol {
 
         handler.didReceive(response: httpResponse)
 
-        subscriptionRequest = request
-        subscriptionHandler = handler
+        DispatchQueue.main.async {
+            guard handler.isActive else { return }
 
-        for (event, key) in queuedEvents {
-            handle(event: event, with: key)
+            self.subscriptionHandler = handler
+
+            for (event, key) in self.queuedEvents {
+                self.handle(event: event, with: key)
+            }
+
+            self.queuedEvents.removeAll()
         }
-
-        queuedEvents.removeAll()
     }
 
     private func handle(event: Event, with key: String) {

@@ -112,6 +112,32 @@ final class SchemeHandlerTests: XCTestCase {
         wait(for: [blocker.started], timeout: timeout)
     }
 
+    private func subscribe(as source: String) {
+        waitForPage {
+            run("""
+            const \(source) = new EventSource('peregrine:///__rpc__/subscribe');
+            const \(source)Events = [];
+            \(source).onmessage = ({ data }) => {
+                const event = JSON.parse(data.replace('event$', ''));
+                \(source)Events.push(event);
+                if (event === 'Last') invoke('page');
+            };
+            \(source).onopen = () => invoke('page')
+            """)
+        }
+    }
+
+    private func assertEvents(_ expected: [String], receivedBy source: String) {
+        waitForPage { events.send(Event("Last")) }
+
+        let read = expectation(description: "Events read")
+        frame.webView.evaluateJavaScript("\(source)Events") { result, _ in
+            XCTAssertEqual(result as? [String], expected + ["Last"])
+            read.fulfill()
+        }
+        wait(for: [read], timeout: timeout)
+    }
+
     private func assertPageStillWorks() {
         waitForPage { run("invoke('page')") }
     }
@@ -162,21 +188,50 @@ final class SchemeHandlerTests: XCTestCase {
         assertPageStillWorks()
     }
 
-    func testEventIsSentAfterUnsubscribe() {
-        waitForPage {
-            run("""
-            const source = new EventSource('peregrine:///__rpc__/subscribe');
-            source.onopen = () => invoke('page')
-            """)
-        }
+    func testEventSentAfterUnsubscribeIsQueued() {
+        subscribe(as: "first")
         blockRequests()
 
-        run("source.close()")
+        run("first.close()")
         events.send(Event("Late"))
         run("")
         blocker.unblock.signal()
 
+        subscribe(as: "second")
+        assertEvents(["Late"], receivedBy: "second")
+    }
+
+    func testEventIsSentAfterOlderSubscriptionCloses() {
+        subscribe(as: "older")
+        subscribe(as: "newer")
+
+        run("older.close()")
         assertPageStillWorks()
+
+        assertEvents([], receivedBy: "newer")
+    }
+
+    func testEventsKeepOrderDuringSubscribe() {
+        var sent: [String] = []
+        var isSubscribing = true
+
+        func send() {
+            sent.append("\(sent.count)")
+            events.send(Event(sent.last))
+        }
+
+        func sendWhileSubscribing() {
+            guard isSubscribing else { return }
+            send()
+            DispatchQueue.main.async(execute: sendWhileSubscribing)
+        }
+
+        for _ in 0..<1_000 { send() }
+        sendWhileSubscribing()
+        subscribe(as: "source")
+        isSubscribing = false
+
+        assertEvents(sent, receivedBy: "source")
     }
 
     func testFunctionsRespondDuringAborts() {

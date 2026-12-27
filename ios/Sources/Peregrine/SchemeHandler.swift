@@ -4,6 +4,10 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
     internal let task: WKURLSchemeTask
     internal let schemeHandler: SchemeHandler<T>
 
+    var isActive: Bool {
+        schemeHandler.activeTasks.contains(ObjectIdentifier(task))
+    }
+
     func didReceive(response: URLResponse) {
         sendIfActive { $0.didReceive(response) }
     }
@@ -23,7 +27,7 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
     /// on the main thread, so checking there is safe. A lock could deadlock.
     private func sendIfActive(_ send: @escaping (WKURLSchemeTask) -> Void) {
         DispatchQueue.main.async {
-            guard schemeHandler.activeTasks.contains(ObjectIdentifier(task)) else { return }
+            guard isActive else { return }
             send(task)
         }
     }
@@ -52,11 +56,7 @@ internal class SchemeHandler<T: ServerProtocol>: NSObject, WKURLSchemeHandler {
 
     internal func webView(_: WKWebView, stop task: WKURLSchemeTask) {
         activeTasks.remove(ObjectIdentifier(task))
-
-        queue.async {
-            let request = task.request
-            self.server.stopResponding(to: request)
-        }
+        server.didStopRequest()
     }
 }
 
