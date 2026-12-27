@@ -9,7 +9,7 @@
 | `web/`              | TypeScript package                            |
 | `Package.swift`     | Swift package manifest                        |
 | `Peregrine.podspec` | CocoaPods spec                                |
-| `scripts/`          | Release scripts                               |
+| `scripts/`          | CI and release scripts                        |
 | `.changeset/`       | Changelog entries for the next release        |
 | `package.json`      | Release tooling and the shared version        |
 
@@ -103,31 +103,32 @@ A release uses the largest bump among its changesets.
 ## CI
 
 CI runs on pull requests and on pushes to `main`. It verifies only the platforms
-a change affects, and all of them when `ci.yml` or `Peregrine.podspec` changes.
-Every release changes the podspec, so release pull requests verify everything.
+a change affects, and all of them when `ci.yml` or the root `package.json`
+changes. Every release changes that file, so release pull requests verify
+everything.
 In branch protection, require only the check named `CI`. It always reports a
 result, while the platform jobs are skipped when they are not needed.
 
 ## Releasing
 
 All three packages are released together with the same version, even if only one
-changed.
+changed. The version is in the root `package.json`. The podspec reads it from
+there, and the npm and Android packages get it from the tag, so `web/package.json`
+always says `0.0.0`.
 
-1. Prepare the release on a new branch:
+1. On a new branch from the latest `main`, turn the changesets into a new version
+   and a section of `CHANGELOG.md`:
 
    ```sh
-   git switch main && git pull
-   git switch -c release
    pnpm install --frozen-lockfile
-   pnpm prepare-release
+   pnpm changeset version
    ```
 
-   This turns the changesets into a new version and a section of `CHANGELOG.md`.
-   It fails if there is nothing to release.
+   Review the result, open a pull request named `Release X.Y.Z`, and merge it.
 
-2. Review the changes, commit them as `Release X.Y.Z`, and open a pull request.
-   Merge it once the `CI` check passes. Nothing is published yet.
-3. Tag the merge commit. **This publishes for real and cannot be undone.**
+2. Wait for CI to pass on `main`. The release workflow does not run the tests.
+3. Tag the merge commit, with no `v`. **This publishes for real and cannot be
+   undone.**
 
    ```sh
    git switch main && git pull
@@ -135,48 +136,23 @@ changed.
    git push origin X.Y.Z
    ```
 
-The tag starts the release workflow, which checks the versions, verifies all
-three platforms, and publishes web to npm and Android to Maven Central. When both
-succeed, it creates a GitHub release with the version's section of `CHANGELOG.md`
-as its notes.
+The tag alone releases iOS, through SwiftPM. It also starts the release workflow,
+which publishes to npm and Maven Central, then creates a GitHub release. A new
+version can take a while to appear on Maven Central.
 
-iOS has no publish job: SwiftPM reads the tag directly, so the iOS release is
-available as soon as the tag is pushed.
-
-CocoaPods [made trunk read-only](https://blog.cocoapods.org/) in December 2026,
-so new versions cannot be published there; the podspec is kept for installing
-straight from git with `pod 'Peregrine', :git => '<repository URL>', :tag => 'X.Y.Z'`.
-
-Do not run `changeset publish` or `changeset git-tag`. Publishing is done only by
-the release workflow, and Changesets would name the tag `vX.Y.Z`.
-
-### Tags
-
-Use one plain tag per release, such as `0.14.0`, with no `v` and no platform
-prefix. SwiftPM finds versions by looking for tags that are semantic versions,
-so it would not see a tag like `ios-0.14.0`. Android also uses the tag as its
-version, exactly as written.
-
-Never move or reuse a tag that has been pushed. SwiftPM users may already have
-resolved it. Plain tags up to `0.13.2` are iOS-only releases from before the
-monorepo.
+Never move or reuse a pushed tag, and do not run `changeset publish` or
+`changeset git-tag`. The podspec is only for installing from git, because
+CocoaPods trunk is read-only.
 
 ### If a publish job fails
 
-The npm and Maven Central jobs are independent, so one can fail after the other
-has published. Published versions cannot be replaced on either registry. Each
-job first checks whether the version is live, and skips publishing if it is.
+Check whether the version was published, on npm or in the
+[Central Portal](https://central.sonatype.com/publishing/deployments).
 
-1. For Maven Central, look at the deployments in the
-   [Central Portal](https://central.sonatype.com/publishing/deployments) first. A
-   new version takes a while to appear on Maven Central after it is published. A
-   rerun during that delay does not see it and tries to upload it again. If the
-   version is published or still publishing there, wait; nothing needs a rerun.
-2. If the cause was outside the code, such as an expired token or an outage, fix
-   that and rerun only the failed job from the same workflow run. This keeps it
-   on the tag, which both jobs need.
-3. If the fix needs a code change, release a new patch version of all three
-   packages. Do not move the tag.
+- **Not published:** fix the cause, such as an expired token, and rerun the failed
+  jobs. If the fix needs a code change, release a new patch version instead.
+- **Published anyway:** do not rerun the job. Once both packages are out, create
+  the GitHub release by hand.
 
 ### Owner setup
 
