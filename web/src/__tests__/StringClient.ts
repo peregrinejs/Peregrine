@@ -371,11 +371,11 @@ it('should not be connected after the platform is not recognized', async () => {
   ])
 })
 
-it('should say to pass window when connecting without it', async () => {
+it('should say that a context is required when connecting without one', async () => {
   vi.spyOn(AndroidConnector.prototype, 'connect').mockResolvedValue()
   const client = new StringClient<EchoInterface>()
   await expect(client.connect()).rejects.toThrow(
-    'Pass `window` to `connect()`.',
+    '`connect()` requires a context, such as `window`.',
   )
 
   expect(await settle(callAll(client))).toEqual([
