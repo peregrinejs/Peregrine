@@ -1,0 +1,4 @@
+body: A malformed response from the native side now rejects its function call with an error. Any other malformed message is logged and ignored instead of causing an uncaught error.
+time: 2026-12-27T01:20:30.909805-07:00
+custom:
+    Platforms: web

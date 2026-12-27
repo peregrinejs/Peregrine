@@ -1,14 +1,19 @@
 import { getEventListeners } from 'node:events'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 import type { ReceivableData } from '../Connection'
+import type RemoteFunctionRequest from '../RemoteFunctionRequest'
+import type RemoteObservableEvent from '../RemoteObservableEvent'
 
 import AndroidConnection from '../AndroidConnection'
+import AndroidConnector from '../AndroidConnector'
 import { ErrorMessages } from '../Client'
+import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
+import StringClient from '../StringClient'
 
 class FakePort extends EventTarget {
-  onmessage: ((event: { data: string }) => void) | null = null
+  onmessage: ((event: { data: unknown }) => void) | null = null
   postMessage = vi.fn<(message: string) => void>()
 }
 
@@ -45,6 +50,10 @@ const connect = async () => {
 
   return { ...result, port }
 }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 it('should connect once the port arrives and ignore other messages', async () => {
   const { connection, fetch, postToWindow } = createConnection()
@@ -86,12 +95,95 @@ it.each([
     'an error response',
     { id: '1', status: 'error', error: { message: 'No', code: null } },
   ],
+  ['a response with null', { id: '1', status: 'success', data: null }],
   ['an event', { observable: 'count$', data: 1 }],
+  ['an event with null', { observable: 'ping$', data: null }],
 ])('should receive %s', async (_, data) => {
   const { onReceive, port } = await connect()
   port.onmessage?.({ data: JSON.stringify(data) })
   expect(onReceive.mock.calls).toEqual([[data]])
 })
+
+it.each([
+  ['invalid JSON', '{'],
+  ['binary data', new ArrayBuffer(1)],
+  ['null', 'null'],
+  ['a value that is not an object', '1'],
+  ['no fields', '{}'],
+  ['an id of the wrong type', '{"id":1,"status":"success","data":1}'],
+  ['an observable name of the wrong type', '{"observable":1,"data":1}'],
+  ['an observable name but no data', '{"observable":"count$"}'],
+])('should ignore a message with %s', async (_, message) => {
+  const logError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { onReceive, port } = await connect()
+  expect(() => {
+    port.onmessage?.({ data: message })
+  }).not.toThrow()
+  expect(onReceive).not.toHaveBeenCalled()
+  expect(logError).toHaveBeenCalledTimes(1)
+
+  const event = { observable: 'count$', data: 1 }
+  port.onmessage?.({ data: JSON.stringify(event) })
+  expect(onReceive.mock.calls).toEqual([[event]])
+})
+
+it.each([
+  ['no status', { data: 1 }, ErrorMessages.BAD_RESPONSE, null],
+  [
+    'an unknown status',
+    { status: 'done', data: 1 },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  ['no data', { status: 'success' }, ErrorMessages.BAD_RESPONSE, null],
+  ['no error', { status: 'error' }, ErrorMessages.BAD_RESPONSE, null],
+  [
+    'an error that is null',
+    { status: 'error', error: null },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  [
+    'an error with a message of the wrong type',
+    { status: 'error', error: { message: 1, code: 'DENIED' } },
+    ErrorMessages.BAD_RESPONSE,
+    'DENIED',
+  ],
+  [
+    'an error with a code of the wrong type',
+    { status: 'error', error: { message: 'No', code: 1 } },
+    'No',
+    null,
+  ],
+])(
+  'should reject a call that receives a response with %s',
+  async (_, response, message, code) => {
+    const { context, postToWindow } = createConnection()
+    const events = new AsyncIterableSubject<RemoteObservableEvent>()
+    const connector = new AndroidConnector({
+      context: context as unknown as Window,
+      events,
+    })
+    const client = new StringClient({ connector, events })
+    const connected = client.connect()
+    await wait(0)
+    const port = postToWindow('peregrine:connect')
+    await connected
+
+    port.postMessage.mockImplementation((json) => {
+      const { id } = JSON.parse(json) as RemoteFunctionRequest
+      setTimeout(() => {
+        port.onmessage?.({ data: JSON.stringify({ id, ...response }) })
+      })
+    })
+
+    await expect(client.invoke('echo')).rejects.toMatchObject({
+      name: 'ClientError',
+      message,
+      code,
+    })
+  },
+)
 
 it('should stop sending after it disconnects', async () => {
   const { connection, port } = await connect()

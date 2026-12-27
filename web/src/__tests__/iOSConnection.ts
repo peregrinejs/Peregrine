@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type { ReceivableData } from '../Connection'
+import type RemoteObservableEvent from '../RemoteObservableEvent'
 
 import { ErrorMessages } from '../Client'
 import iOSConnection from '../iOSConnection'
+import iOSConnector from '../iOSConnector'
+import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
+import StringClient from '../StringClient'
 
 class FakeEventSource {
   static last: FakeEventSource
@@ -72,6 +76,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it('should connect once the event source opens', async () => {
@@ -97,6 +102,22 @@ it.each([
   const { onReceive, source } = await connect()
   source.emit(observable + message)
   expect(onReceive.mock.calls).toEqual([[{ observable, data }]])
+})
+
+it.each([
+  ['invalid JSON', 'count${'],
+  ['no observable name', '{"count":1}'],
+])('should ignore an event with %s', async (_, message) => {
+  const logError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { onReceive, source } = await connect()
+  expect(() => {
+    source.emit(message)
+  }).not.toThrow()
+  expect(onReceive).not.toHaveBeenCalled()
+  expect(logError).toHaveBeenCalledTimes(1)
+
+  source.emit('count$1')
+  expect(onReceive.mock.calls).toEqual([[{ observable: 'count$', data: 1 }]])
 })
 
 it.each([
@@ -137,6 +158,7 @@ it.each([
 
 it.each([
   ['JSON', 'application/json; charset=utf-8', '{"a":1}', { a: 1 }],
+  ['null', 'application/json; charset=utf-8', 'null', null],
   ['text', 'text/plain; charset=utf-8', '{"a":1}', '{"a":1}'],
   [
     'binary',
@@ -156,6 +178,50 @@ it('should pass on an error response', async () => {
   const received = await invoke(async () => new Response(body, { status: 400 }))
   expect(received).toEqual([{ id: '1', status: 'error', error }])
 })
+
+it.each([
+  ['invalid JSON', 200, '{', /^SyntaxError: /, null],
+  ['an error that is invalid JSON', 500, 'Oops', /^SyntaxError: /, null],
+  ['an error that is null', 400, 'null', ErrorMessages.BAD_RESPONSE, null],
+  ['an error without a message', 400, '{}', ErrorMessages.BAD_RESPONSE, null],
+  [
+    'an error with a message of the wrong type',
+    400,
+    '{"message":1,"code":"DENIED"}',
+    ErrorMessages.BAD_RESPONSE,
+    'DENIED',
+  ],
+  ['an error without a code', 400, '{"message":"No"}', 'No', null],
+  [
+    'an error with a code of the wrong type',
+    400,
+    '{"message":"No","code":1}',
+    'No',
+    null,
+  ],
+])(
+  'should reject a call that receives %s',
+  async (_, status, body, message, code) => {
+    const headers = { 'Content-Type': 'application/json' }
+    const fetch = async () => new Response(body, { status, headers })
+    const events = new AsyncIterableSubject<RemoteObservableEvent>()
+    const context = { fetch } as unknown as Window
+    const connector = new iOSConnector({ context, events })
+    const client = new StringClient({ connector, events })
+    const connected = client.connect()
+    await vi.waitFor(() => {
+      expect(FakeEventSource.last.onopen).not.toBeNull()
+    })
+    FakeEventSource.last.onopen?.()
+    await connected
+
+    await expect(client.invoke('echo')).rejects.toMatchObject({
+      name: 'ClientError',
+      message: expect.stringMatching(message) as string,
+      code,
+    })
+  },
+)
 
 it('should report a failed fetch as an error response', async () => {
   const received = await invoke(async () => {
