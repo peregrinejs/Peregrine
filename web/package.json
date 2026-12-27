@@ -20,7 +20,8 @@
     "clean": "rimraf dist",
     "build": "pnpm run clean && pnpm run rollup",
     "watch": "pnpm run rollup --watch",
-    "test": "jest",
+    "typecheck": "tsc --project tsconfig.test.json",
+    "test": "pnpm run typecheck && vitest run",
     "prepare": "pnpm run build"
   },
   "repository": {
@@ -39,17 +40,15 @@
     "@imhoff/eslint-config": "2.0.0",
     "@imhoff/prettier-config": "^1.2.0",
     "@rollup/plugin-typescript": "^8.3.1",
-    "@types/jest": "^27.4.1",
     "eslint": "^8.12.0",
-    "jest": "^27.5.1",
     "prettier": "^2.6.1",
     "rimraf": "^3.0.2",
     "rollup": "^2.70.1",
     "rollup-plugin-terser": "^7.0.2",
     "rxjs": "^7.8.1",
-    "ts-jest": "^27.1.4",
     "tslib": "^2.4.0",
-    "typescript": "^4.6.3"
+    "typescript": "^4.6.3",
+    "vitest": "^5.1.2"
   },
   "prettier": "@imhoff/prettier-config",
   "eslintConfig": {
