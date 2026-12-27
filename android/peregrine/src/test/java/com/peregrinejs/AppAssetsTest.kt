@@ -59,6 +59,7 @@ class AppAssetsTest {
             "module.wasm" to "application/wasm",
             "image.png" to "image/png",
             "data.unknown" to "text/plain",
+            "x%23y.html" to "text/html",
         )) {
             assertEquals(file, type, app.request("https://app/$file")?.mimeType)
         }

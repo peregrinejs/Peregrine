@@ -18,7 +18,8 @@ internal class AssetLoader(private val assets: AssetManager) : FileLoader {
         return when (path.extension) {
             ".js", ".mjs" -> "application/javascript"
             ".wasm" -> "application/wasm"
-            else -> URLConnection.guessContentTypeFromName(path) ?: DEFAULT_MIME_TYPE
+            // This expects a URL, and some Android versions crash if a name has `#` before the extension.
+            else -> URLConnection.guessContentTypeFromName(path.extension) ?: DEFAULT_MIME_TYPE
         }
     }
 }
