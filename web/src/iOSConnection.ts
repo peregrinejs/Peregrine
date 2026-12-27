@@ -125,6 +125,19 @@ export default class iOSConnection implements Connection {
   }
 
   private convertDataToArrayBuffer(data: Data): ArrayBuffer {
+    if (data instanceof ArrayBuffer) {
+      return data
+    }
+
+    if (ArrayBuffer.isView(data)) {
+      // Copy only the bytes in the view, which may be part of a larger buffer.
+      return new Uint8Array(
+        data.buffer,
+        data.byteOffset,
+        data.byteLength,
+      ).slice().buffer
+    }
+
     const encoder = new TextEncoder()
     const buffer =
       typeof data === 'string'

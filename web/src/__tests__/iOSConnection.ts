@@ -114,6 +114,28 @@ it.each([
 })
 
 it.each([
+  ['an ArrayBuffer', new Uint8Array([0, 1, 254, 255]).buffer, [0, 1, 254, 255]],
+  ['an empty ArrayBuffer', new ArrayBuffer(0), []],
+  ['a Uint8Array', new Uint8Array([0, 1, 254, 255]), [0, 1, 254, 255]],
+  [
+    'part of a buffer',
+    new Uint8Array([0, 1, 254, 255]).subarray(1, 3),
+    [1, 254],
+  ],
+  [
+    'a DataView',
+    new DataView(new Uint8Array([0, 1, 254, 255]).buffer, 2),
+    [254, 255],
+  ],
+])('should call a function with %s', async (_, data, expectedBytes) => {
+  const { connection, fetch } = await connect()
+  connection.send({ ...request, data })
+
+  const body = await new Response(fetch.mock.calls[0][1]?.body).arrayBuffer()
+  expect([...new Uint8Array(body)]).toEqual(expectedBytes)
+})
+
+it.each([
   ['JSON', 'application/json; charset=utf-8', '{"a":1}', { a: 1 }],
   ['text', 'text/plain; charset=utf-8', '{"a":1}', '{"a":1}'],
   [
