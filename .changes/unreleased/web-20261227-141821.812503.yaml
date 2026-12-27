@@ -1,0 +1,4 @@
+body: Calling `connect()` or `disconnect()` before an earlier call has finished now works. Calling `connect()` again keeps the current connection, so events no longer arrive twice and function calls no longer hang. To force a new connection, call `disconnect()` first.
+time: 2026-12-27T14:18:21.812503-07:00
+custom:
+    Platforms: web

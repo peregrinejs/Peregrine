@@ -431,17 +431,34 @@ it('should only reject connect() when it fails and no calls wait', async () => {
   expect(onUnhandledRejection).not.toHaveBeenCalled()
 })
 
-it('should keep a newer connection when an older attempt fails', async () => {
+it('should share a connection attempt that fails', async () => {
   const { client, attempts } = createPendingClient()
-  const first = client.connect()
-  const firstCall = client.get('echo')('first')
-  const second = client.connect()
-  const secondCall = client.get('echo')('second')
+  const connecting = [client.connect(), client.connect()]
   await flush()
+  expect(attempts).toHaveLength(1)
   const error = new Error('no connection')
   attempts[0].reject(error)
 
-  expect(await settle([first, firstCall, second, secondCall])).toEqual([
+  expect(await settle(connecting)).toEqual([error, error])
+  expect(await settle(callAll(client))).toEqual([
+    notConnected,
+    notConnected,
+    notConnected,
+  ])
+})
+
+it('should connect again after an attempt that was disconnected fails', async () => {
+  const { client, attempts } = createPendingClient()
+  const first = client.connect()
+  const disconnecting = client.disconnect()
+  const second = client.connect()
+  const call = client.get('echo')('hi')
+  await flush()
+  expect(attempts).toHaveLength(1)
+  const error = new Error('no connection')
+  attempts[0].reject(error)
+
+  expect(await settle([first, disconnecting, second, call])).toEqual([
     error,
     error,
     'pending',
@@ -449,32 +466,28 @@ it('should keep a newer connection when an older attempt fails', async () => {
   ])
 
   attempts[1].resolve()
-  await second
-
-  expect(await settle([secondCall, client.get('echo')('third')])).toEqual([
-    'second',
-    'third',
-  ])
+  expect(await settle([second, call])).toEqual([undefined, 'hi'])
 })
 
-it('should not be connected after connecting again fails', async () => {
+it('should run overlapping calls one after the other', async () => {
   const { client, attempts } = createPendingClient()
-  const first = client.connect()
-  await flush()
-  attempts[0].resolve()
-  await first
+  const calls = [
+    client.connect(),
+    client.disconnect(),
+    client.connect(),
+    client.disconnect(),
+    client.disconnect(),
+    client.connect(),
+  ]
+
+  for (const n of [1, 2, 3]) {
+    await flush()
+    expect(attempts).toHaveLength(n)
+    attempts[n - 1].resolve()
+  }
+
+  expect(await settle(calls)).toEqual(calls.map(() => undefined))
   expect(await settle([client.get('echo')('hi')])).toEqual(['hi'])
-
-  const second = client.connect()
-  await flush()
-  attempts[1].reject(new Error('no connection'))
-  await expect(second).rejects.toThrow('no connection')
-
-  expect(await settle(callAll(client))).toEqual([
-    notConnected,
-    notConnected,
-    notConnected,
-  ])
 })
 
 it('should reject waiting calls even if disconnecting fails', async () => {

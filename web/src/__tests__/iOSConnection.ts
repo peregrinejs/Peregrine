@@ -412,3 +412,85 @@ it('should stop sending and receiving after it disconnects', async () => {
   }).toThrow(ErrorMessages.NOT_CONNECTED)
   expect(fetch).not.toHaveBeenCalled()
 })
+
+const createClient = () => {
+  const sources: FakeEventSource[] = []
+
+  vi.stubGlobal(
+    'EventSource',
+    class extends FakeEventSource {
+      constructor(url: URL) {
+        super(url)
+        sources.push(this)
+        setTimeout(() => this.onopen?.())
+      }
+    },
+  )
+
+  const fetch: Window['fetch'] = async (_, init) =>
+    new Response(init?.body, { headers: { 'Content-Type': 'text/plain' } })
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const context = { fetch } as unknown as Window
+  const connector = new iOSConnector({ context, events })
+  const client = new StringClient<{
+    echo: (data: string) => Promise<string>
+    count$: AsyncIterable<number>
+  }>({ connector, events })
+
+  const counts: number[] = []
+  const count$ = client.get('count$')
+  const read = async () => {
+    for await (const count of count$) {
+      counts.push(count)
+    }
+  }
+  void read()
+
+  const emit = async (count: number) => {
+    for (const source of sources) {
+      source.emit(`count$${count}`)
+    }
+    await wait(0)
+  }
+
+  return { client, counts, emit }
+}
+
+it('should have one connection after connecting while connected', async () => {
+  const { client, counts, emit } = createClient()
+  await client.connect()
+  await client.connect()
+  await emit(1)
+  expect(counts).toEqual([1])
+
+  await client.disconnect()
+  await emit(2)
+  expect(counts).toEqual([1])
+})
+
+it('should have one connection after connecting while connecting', async () => {
+  const { client, counts, emit } = createClient()
+  const first = client.connect()
+  const call = client.invoke('echo', 'hi')
+  await Promise.all([first, client.connect()])
+  expect(await call).toBe('hi')
+  await emit(1)
+  expect(counts).toEqual([1])
+
+  await client.disconnect()
+  await emit(2)
+  expect(counts).toEqual([1])
+})
+
+it('should be connected after connecting while disconnecting', async () => {
+  const { client, counts, emit } = createClient()
+  await client.connect()
+  const disconnecting = client.disconnect()
+  const connecting = client.connect()
+  const call = client.invoke('echo', 'first')
+  await Promise.all([disconnecting, connecting])
+  expect(await call).toBe('first')
+  expect(await client.invoke('echo', 'second')).toBe('second')
+  await emit(1)
+  expect(counts).toEqual([1])
+})

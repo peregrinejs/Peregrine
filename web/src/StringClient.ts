@@ -40,7 +40,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   private readonly _broadcasts: Map<string, Broadcast<any>> = new Map()
 
   private _connector: Deferred<Connector> | null = null
-  private _context: Window | null = null
+  private _disconnecting: Promise<void> | null = null
   private _events: AsyncIterableSubject<RemoteObservableEvent>
 
   constructor(config: StringClientConfig = {}) {
@@ -51,16 +51,24 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async connect(context: Window = globalThis.window): Promise<void> {
+    if (this._connector) {
+      await this._connector.promise
+      return
+    }
+
     const deferred = new Deferred<Connector>()
     this._connector = deferred
-    this._context = context
 
     try {
-      const connector = await this._loadConnector()
+      if (this._disconnecting) {
+        await Promise.allSettled([this._disconnecting])
+      }
+
+      const connector = await this._loadConnector(context)
       await connector.connect()
       deferred.resolve(connector)
     } catch (error) {
-      // Another call to `connect()` may have replaced it.
+      // Calls to `disconnect()` and `connect()` may have replaced it.
       if (this._connector === deferred) {
         this._connector = null
       }
@@ -71,11 +79,21 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async disconnect(): Promise<void> {
-    assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-    const connector = await this._connector.promise
-    await connector.disconnect()
-    this._connector = null
-    this._context = null
+    if (this._connector) {
+      this._disconnecting = this._disconnect(this._connector.promise)
+      this._connector = null
+    }
+
+    const disconnecting = this._disconnecting
+    assert(isNonNull(disconnecting), ErrorMessages.NOT_CONNECTED)
+
+    try {
+      await disconnecting
+    } finally {
+      if (this._disconnecting === disconnecting) {
+        this._disconnecting = null
+      }
+    }
   }
 
   async url(path: string): Promise<URL> {
@@ -152,19 +170,24 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     }
   }
 
-  private async _loadConnector(): Promise<Connector> {
+  private async _disconnect(connecting: Promise<Connector>): Promise<void> {
+    const connector = await connecting
+    await connector.disconnect()
+  }
+
+  private async _loadConnector(context: Window): Promise<Connector> {
     if (this._options.connector) {
       return this._options.connector
     }
 
-    assert(isNonNull(this._context), ErrorMessages.MISSING_CONTEXT)
+    assert(isNonNull(context), ErrorMessages.MISSING_CONTEXT)
 
-    const platform = detectPlatform(this._context)
+    const platform = detectPlatform(context)
 
     if (platform === 'android') {
       const { default: AndroidConnector } = await import('./AndroidConnector')
       return new AndroidConnector({
-        context: this._context,
+        context,
         events: this._events,
       })
     }
@@ -172,7 +195,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     if (platform === 'ios') {
       const { default: iOSConnector } = await import('./iOSConnector')
       return new iOSConnector({
-        context: this._context,
+        context,
         events: this._events,
       })
     }

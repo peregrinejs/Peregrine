@@ -437,3 +437,75 @@ it('should stop waiting for the port after it disconnects', async () => {
     connection.send(request)
   }).toThrow(ErrorMessages.NOT_CONNECTED)
 })
+
+/**
+ * Create a client for a native side that keeps only its newest connection.
+ */
+const createClient = () => {
+  const { context, fetch, postToWindow } = createConnection()
+  const ports: FakePort[] = []
+
+  fetch.mockImplementation(async () => {
+    setTimeout(() => {
+      const port = postToWindow('peregrine:connect')
+      port.postMessage.mockImplementation((json) => {
+        const { id, data } = JSON.parse(json) as RemoteFunctionRequest
+        if (port === ports.at(-1)) {
+          port.onmessage?.({
+            data: JSON.stringify({ id, status: 'success', data }),
+          })
+        }
+      })
+      ports.push(port)
+    }, 5)
+    return new Response()
+  })
+
+  const events = new AsyncIterableSubject<RemoteObservableEvent>()
+  const connector = new AndroidConnector({
+    context: context as unknown as Window,
+    events,
+  })
+  const client = new StringClient<{
+    echo: (data: string) => Promise<string>
+  }>({ connector, events })
+
+  return { client, ports }
+}
+
+const openPorts = (ports: FakePort[]) =>
+  ports.filter((port) => port.close.mock.calls.length === 0)
+
+it('should have one connection after connecting while connected', async () => {
+  const { client, ports } = createClient()
+  await client.connect()
+  await client.connect()
+  expect(openPorts(ports)).toHaveLength(1)
+  expect(await client.invoke('echo', 'hi')).toBe('hi')
+
+  await client.disconnect()
+  expect(openPorts(ports)).toEqual([])
+})
+
+it('should have one connection after connecting while connecting', async () => {
+  const { client, ports } = createClient()
+  const first = client.connect()
+  const call = client.invoke('echo', 'first')
+  await Promise.all([first, client.connect()])
+  await wait(20)
+  expect(openPorts(ports)).toHaveLength(1)
+  expect(await call).toBe('first')
+  expect(await client.invoke('echo', 'second')).toBe('second')
+})
+
+it('should be connected after connecting while disconnecting', async () => {
+  const { client, ports } = createClient()
+  await client.connect()
+  const disconnecting = client.disconnect()
+  const connecting = client.connect()
+  const call = client.invoke('echo', 'first')
+  await Promise.all([disconnecting, connecting])
+  expect(await call).toBe('first')
+  expect(await client.invoke('echo', 'second')).toBe('second')
+  expect(openPorts(ports)).toHaveLength(1)
+})
