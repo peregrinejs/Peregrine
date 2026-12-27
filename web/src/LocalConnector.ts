@@ -33,6 +33,7 @@ export default class LocalConnector<
   async connect(): Promise<void> {
     for (const [name, endpoint] of Object.entries(this.interface)) {
       if (name.endsWith('$')) {
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises -- errors from the observable are not handled
         this.subscribeToObservable(
           name,
           endpoint as () => RemoteObservable<any>,
@@ -56,11 +57,13 @@ export default class LocalConnector<
     assert(typeof fn === 'function', ErrorMessages.BAD_INVOCATION)
 
     try {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const data = await fn(request.data)
 
       return {
         id: request.id,
         status: 'success',
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data,
       }
     } catch (e) {
@@ -86,6 +89,7 @@ export default class LocalConnector<
     for await (const data of observable()) {
       const event: RemoteObservableEvent = {
         observable: name,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data,
       }
 

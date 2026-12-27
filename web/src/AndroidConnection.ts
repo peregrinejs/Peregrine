@@ -121,6 +121,7 @@ export default class AndroidConnection implements Connection {
   }
 
   private handlePortMessage = (event: MessageEvent<string>): void => {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     this.receive(JSON.parse(event.data))
   }
 

@@ -46,6 +46,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   constructor(config: StringClientConfig = {}) {
     this._options = config
     this._events = config.events ?? new AsyncIterableSubject()
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     this._subscribeToEvents()
   }
 

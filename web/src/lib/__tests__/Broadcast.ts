@@ -9,12 +9,16 @@ const iterate = <T>(iterable: AsyncIterable<T>) =>
 const end = { value: undefined, done: true }
 
 // The project does not include types for Node modules.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
 const v8 = await vi.importActual<any>('v8')
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
 const vm = await vi.importActual<any>('vm')
 
 const collectGarbage = async () => {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
   v8.setFlagsFromString('--expose-gc')
   await wait(0) // a WeakRef keeps its target alive until the current job ends
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
   vm.runInNewContext('gc')()
 }
 
@@ -203,6 +207,7 @@ it('should keep values in memory for an iterable that is not read yet', async ()
   await collectGarbage()
 
   expect(ref.deref()).toBeDefined()
+  // eslint-disable-next-line unicorn/no-await-expression-member
   expect((await iterate(iterable).next()).value).toBe(ref.deref())
 })
 

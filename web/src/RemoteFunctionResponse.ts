@@ -2,6 +2,7 @@ import type Data from './Data'
 
 export const isRemoteFunctionResponse = (
   obj: any,
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return
 ): obj is RemoteFunctionResponse => obj?.id && obj.status
 
 export interface RemoteFunctionError {

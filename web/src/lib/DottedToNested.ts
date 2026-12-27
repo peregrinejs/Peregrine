@@ -8,16 +8,20 @@ type RecurseDottedToNestedUnion<
   K extends keyof T,
 > = K extends `${string}.${string}`
   ? {
+      // eslint-disable-next-line @typescript-eslint/no-shadow
       [K in keyof T as DottedHead<K>]: RecurseDottedToNestedUnion<
+        // eslint-disable-next-line @typescript-eslint/consistent-indexed-object-style -- keeps the published type as it is
         { [K2 in DottedTail<K>]: T[K] },
         DottedTail<K>
       >
     }
-  : { [K in keyof T]: T[K] }
+  : // eslint-disable-next-line @typescript-eslint/no-shadow
+    { [K in keyof T]: T[K] }
 
 type DottedToNestedUnion<T> = {
   [K in keyof T as DottedHead<K>]: K extends `${string}.${string}`
-    ? RecurseDottedToNestedUnion<{ [K2 in DottedTail<K>]: T[K] }, DottedTail<K>>
+    ? // eslint-disable-next-line @typescript-eslint/consistent-indexed-object-style -- keeps the published type as it is
+      RecurseDottedToNestedUnion<{ [K2 in DottedTail<K>]: T[K] }, DottedTail<K>>
     : T[K]
 }
 

@@ -144,6 +144,7 @@ it('should proxy observables to the connector', async () => {
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const subscribe = async () => {
       for await (const event of client.evt1$) {
@@ -152,6 +153,7 @@ it('should proxy observables to the connector', async () => {
       }
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
   })
 
@@ -166,6 +168,7 @@ it('should proxy nested observables to the connector', async () => {
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const subscribe = async () => {
       for await (const event of client.nested.evt$) {
@@ -174,6 +177,7 @@ it('should proxy nested observables to the connector', async () => {
       }
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
   })
 
@@ -190,6 +194,7 @@ it('should handle multiple iterations of an observable', async () => {
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const subscribe = async () => {
       for await (const value of client.evt1$) {
@@ -201,8 +206,11 @@ it('should handle multiple iterations of an observable', async () => {
       }
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
   })
 
@@ -221,6 +229,7 @@ it('should handle multiple values from an observable', async () => {
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const subscribe = async () => {
       let iterations = 0
@@ -234,6 +243,7 @@ it('should handle multiple values from an observable', async () => {
       }
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
   })
 
@@ -255,6 +265,7 @@ it('should handle multiple iterations of and multiple values from an observable'
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const subscribe = async () => {
       let iterations = 0
@@ -268,8 +279,11 @@ it('should handle multiple iterations of and multiple values from an observable'
       }
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     subscribe()
   })
 
@@ -289,6 +303,7 @@ it('should handle multiple values from an rxjs observable', async () => {
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const observable$ = from(client.evt1$)
 
@@ -321,6 +336,7 @@ it('should handle multiple iterations of and multiple values from an rxjs observ
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const iterate = () => {
       const observable$ = from(client.evt1$)
@@ -359,6 +375,7 @@ it('should allow unsubscribing from an rxjs observable', async () => {
     },
   })
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
   client.connect().then(() => {
     const observable$ = from(client.evt1$)
 

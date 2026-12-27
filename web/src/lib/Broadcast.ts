@@ -98,6 +98,7 @@ export default class Broadcast<T> {
       },
       return: async (value) => {
         finish()
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         return { value: await value, done: true }
       },
       throw: async (e) => {

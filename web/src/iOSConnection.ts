@@ -51,6 +51,7 @@ export default class iOSConnection implements Connection {
 
       this.receive({
         observable,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data: message ? JSON.parse(message) : null,
       })
     }
@@ -74,6 +75,7 @@ export default class iOSConnection implements Connection {
 
   send(data: SendableData): void {
     assert(isNonNull(this.source), ErrorMessages.NOT_CONNECTED)
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
     this.sendRemoteFunctionRequest(data)
   }
 
@@ -104,11 +106,13 @@ export default class iOSConnection implements Connection {
           data,
         })
       } else {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         const error = await response.json()
 
         this.receive({
           id: request.id,
           status: 'error',
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           error,
         })
       }
