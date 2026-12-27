@@ -153,6 +153,27 @@ class RpcTest {
     }
 
     @Test
+    fun `text is empty only when a function is called without data`() {
+        val texts = mapOf(
+            """{"id":"1","function":"save"}""" to "",
+            """{"id":"1","function":"save","data":""}""" to "",
+            """{"id":"1","function":"save","data":null}""" to "null",
+            """{"id":"1","function":"save","data":"null"}""" to "null",
+            """{"id":"1","function":"save","data":5}""" to "5",
+            """{"id":"1","function":"save","data":true}""" to "true",
+        )
+
+        for ((message, expected) in texts) {
+            var text: String? = null
+            val app = TestApp(functions = mapOf("save" to { call -> text = call.request.text }))
+
+            app.connect().send(message)
+
+            assertEquals(message, expected, text)
+        }
+    }
+
+    @Test
     fun `a function can fail with a message and code`() = assertReply(
         """{"id":"1","status":"error","error":{"message":"No camera","code":"NO_CAMERA"}}""",
         """{"id":"1","function":"takePhoto"}""",
