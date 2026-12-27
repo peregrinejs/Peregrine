@@ -236,7 +236,10 @@ final class SchemeHandlerTests: XCTestCase {
         func sendWhileSubscribing() {
             guard isSubscribing else { return }
             send()
-            DispatchQueue.main.async(execute: sendWhileSubscribing)
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + .milliseconds(1),
+                execute: sendWhileSubscribing
+            )
         }
 
         for _ in 0..<1_000 { send() }
