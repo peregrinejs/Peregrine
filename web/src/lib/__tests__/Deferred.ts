@@ -11,5 +11,5 @@ it('should create a deferred promise that resolves', async () => {
 it('should create a deferred promise that rejects', async () => {
   const deferred = new Deferred<number>()
   deferred.reject(new Error('uh oh!'))
-  await expect(deferred.promise).rejects.toThrowError(/uh oh/)
+  await expect(deferred.promise).rejects.toThrow(/uh oh/)
 })

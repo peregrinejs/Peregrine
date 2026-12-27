@@ -1,0 +1,247 @@
+import { getEventListeners } from 'node:events'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import type { ReceivableData } from '../Connection'
+import type RemoteFunctionRequest from '../RemoteFunctionRequest'
+import type RemoteObservableEvent from '../RemoteObservableEvent'
+
+import AndroidConnection from '../AndroidConnection'
+import AndroidConnector from '../AndroidConnector'
+import { ErrorMessages } from '../Client'
+import AsyncIterableSubject from '../lib/AsyncIterableSubject'
+import wait from '../lib/wait'
+import StringClient from '../StringClient'
+
+class FakePort extends EventTarget {
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  postMessage = vi.fn<(message: string) => void>()
+}
+
+const request = { id: '1', function: 'echo', data: { name: 'hi' } }
+
+const createConnection = () => {
+  const fetch = vi.fn<Window['fetch']>(async () => new Response())
+  const context = Object.assign(new EventTarget(), { fetch })
+  const onReceive = vi.fn<(data: ReceivableData) => void>()
+  const connection = new AndroidConnection({
+    rpcURL: new URL('https://peregrine/__rpc__/'),
+    context: context as unknown as Window,
+    onReceive,
+  })
+
+  /**
+   * Send a message to the window with a port, and return the port.
+   *
+   * By default, the source and origin are those of a native message.
+   */
+  const postToWindow = (
+    data: unknown,
+    { source = null, origin = '' }: { source?: unknown; origin?: string } = {},
+  ): FakePort => {
+    const port = new FakePort()
+    const event = Object.assign(new Event('message'), {
+      data,
+      source,
+      origin,
+      ports: [port],
+    })
+    context.dispatchEvent(event)
+    return port
+  }
+
+  return { connection, context, fetch, onReceive, postToWindow }
+}
+
+const connect = async () => {
+  const result = createConnection()
+  const connected = result.connection.connect()
+  const port = result.postToWindow('peregrine:connect')
+  await connected
+
+  return { ...result, port }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+it('should connect once the port arrives and ignore other messages', async () => {
+  const { connection, fetch, postToWindow } = createConnection()
+  const connected = connection.connect()
+  expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/subscribe']])
+
+  const otherPort = postToWindow({ type: 'unrelated' })
+  await wait(0)
+  expect(await Promise.race([connected, Promise.resolve('pending')])).toBe(
+    'pending',
+  )
+
+  const port = postToWindow('peregrine:connect')
+  await connected
+
+  connection.send(request)
+  expect(port.postMessage).toHaveBeenCalledTimes(1)
+  expect(otherPort.postMessage).not.toHaveBeenCalled()
+})
+
+// Depending on the version of the web view, the source of a message from a frame
+// that has been removed is null, undefined, or an object.
+it.each([
+  ['the page or a same-origin frame', { source: {}, origin: 'https://app' }],
+  ['a cross-origin frame', { source: {}, origin: 'https://example.com' }],
+  ['a sandboxed frame', { source: {}, origin: 'null' }],
+  ['a removed frame', { source: null, origin: 'https://example.com' }],
+  ['a removed sandboxed frame', { source: null, origin: 'null' }],
+])(
+  'should ignore a port from %s and wait for the native one',
+  async (_, sender) => {
+    const { connection, postToWindow } = createConnection()
+    const connected = connection.connect()
+
+    const otherPort = postToWindow('peregrine:connect', sender)
+    await wait(0)
+    expect(await Promise.race([connected, Promise.resolve('pending')])).toBe(
+      'pending',
+    )
+
+    const port = postToWindow('peregrine:connect')
+    await connected
+
+    connection.send(request)
+    expect(port.postMessage).toHaveBeenCalledTimes(1)
+    expect(otherPort.postMessage).not.toHaveBeenCalled()
+  },
+)
+
+it('should send requests as JSON', async () => {
+  const { connection, port } = await connect()
+  connection.send(request)
+  expect(port.postMessage).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(port.postMessage.mock.calls[0][0])).toEqual(request)
+})
+
+it('should reject binary data', async () => {
+  const { connection, port } = await connect()
+  expect(() => {
+    connection.send({ ...request, data: new ArrayBuffer(1) })
+  }).toThrow('Binary data is not supported on Android.')
+  expect(port.postMessage).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['a response', { id: '1', status: 'success', data: { name: 'hi' } }],
+  [
+    'an error response',
+    { id: '1', status: 'error', error: { message: 'No', code: null } },
+  ],
+  ['a response with null', { id: '1', status: 'success', data: null }],
+  ['an event', { observable: 'count$', data: 1 }],
+  ['an event with null', { observable: 'ping$', data: null }],
+])('should receive %s', async (_, data) => {
+  const { onReceive, port } = await connect()
+  port.onmessage?.({ data: JSON.stringify(data) })
+  expect(onReceive.mock.calls).toEqual([[data]])
+})
+
+it.each([
+  ['invalid JSON', '{'],
+  ['binary data', new ArrayBuffer(1)],
+  ['null', 'null'],
+  ['a value that is not an object', '1'],
+  ['no fields', '{}'],
+  ['an id of the wrong type', '{"id":1,"status":"success","data":1}'],
+  ['an observable name of the wrong type', '{"observable":1,"data":1}'],
+  ['an observable name but no data', '{"observable":"count$"}'],
+])('should ignore a message with %s', async (_, message) => {
+  const logError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { onReceive, port } = await connect()
+  expect(() => {
+    port.onmessage?.({ data: message })
+  }).not.toThrow()
+  expect(onReceive).not.toHaveBeenCalled()
+  expect(logError).toHaveBeenCalledTimes(1)
+
+  const event = { observable: 'count$', data: 1 }
+  port.onmessage?.({ data: JSON.stringify(event) })
+  expect(onReceive.mock.calls).toEqual([[event]])
+})
+
+it.each([
+  ['no status', { data: 1 }, ErrorMessages.BAD_RESPONSE, null],
+  [
+    'an unknown status',
+    { status: 'done', data: 1 },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  ['no data', { status: 'success' }, ErrorMessages.BAD_RESPONSE, null],
+  ['no error', { status: 'error' }, ErrorMessages.BAD_RESPONSE, null],
+  [
+    'an error that is null',
+    { status: 'error', error: null },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  [
+    'an error with a message of the wrong type',
+    { status: 'error', error: { message: 1, code: 'DENIED' } },
+    ErrorMessages.BAD_RESPONSE,
+    'DENIED',
+  ],
+  [
+    'an error with a code of the wrong type',
+    { status: 'error', error: { message: 'No', code: 1 } },
+    'No',
+    null,
+  ],
+])(
+  'should reject a call that receives a response with %s',
+  async (_, response, message, code) => {
+    const { context, postToWindow } = createConnection()
+    const events = new AsyncIterableSubject<RemoteObservableEvent>()
+    const connector = new AndroidConnector({
+      context: context as unknown as Window,
+      events,
+    })
+    const client = new StringClient({ connector, events })
+    const connected = client.connect()
+    await wait(0)
+    const port = postToWindow('peregrine:connect')
+    await connected
+
+    port.postMessage.mockImplementation((json) => {
+      const { id } = JSON.parse(json) as RemoteFunctionRequest
+      setTimeout(() => {
+        port.onmessage?.({ data: JSON.stringify({ id, ...response }) })
+      })
+    })
+
+    await expect(client.invoke('echo')).rejects.toMatchObject({
+      name: 'ClientError',
+      message,
+      code,
+    })
+  },
+)
+
+it('should stop sending after it disconnects', async () => {
+  const { connection, port } = await connect()
+  await connection.disconnect()
+  expect(() => {
+    connection.send(request)
+  }).toThrow(ErrorMessages.NOT_CONNECTED)
+  expect(port.postMessage).not.toHaveBeenCalled()
+})
+
+it('should stop waiting for the port after it disconnects', async () => {
+  const { connection, context, postToWindow } = createConnection()
+  void connection.connect()
+  await connection.disconnect()
+  expect(getEventListeners(context, 'message')).toEqual([])
+  expect(getEventListeners(context, 'messageerror')).toEqual([])
+
+  postToWindow('peregrine:connect')
+  expect(() => {
+    connection.send(request)
+  }).toThrow(ErrorMessages.NOT_CONNECTED)
+})

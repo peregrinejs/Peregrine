@@ -2,14 +2,13 @@
 
 ## Layout
 
-| Path                | Contents                                      |
-| ------------------- | --------------------------------------------- |
-| `ios/`              | Swift sources and tests                       |
-| `android/`          | Gradle project: `peregrine` library and `app` |
-| `web/`              | TypeScript package                            |
-| `Package.swift`     | Swift package manifest                        |
-| `Peregrine.podspec` | CocoaPods spec                                |
-| `scripts/`          | CI scripts                                    |
+| Path            | Contents                                      |
+| --------------- | --------------------------------------------- |
+| `ios/`          | Swift sources and tests                       |
+| `android/`      | Gradle project: `peregrine` library and `app` |
+| `web/`          | TypeScript package                            |
+| `Package.swift` | Swift package manifest                        |
+| `scripts/`      | CI scripts                                    |
 
 `Package.swift` is at the root because SwiftPM only looks for a manifest at the
 root of a git repository. It points to the sources in `ios/`.
@@ -43,8 +42,9 @@ Requires JDK 17 and the Android SDK, with `ANDROID_HOME` set. From `android/`:
 
 ### Web
 
-Requires Node.js 22.12 or later and pnpm 10 or later. pnpm downloads and runs the
-exact version pinned as `packageManager` in `web/package.json`. From `web/`:
+Requires an LTS release of Node.js, 22.18 or later, and pnpm 10 or later. pnpm
+downloads and runs the exact version pinned as `packageManager` in
+`web/package.json`. From `web/`:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -80,8 +80,8 @@ Describe the change and select the platforms it affects. This creates a file in
 ## Releasing
 
 All three packages are released together with the same version, even if only one
-changed. `Peregrine.podspec` has the version, which Changie updates. The npm and
-Android packages get it from the tag, so `web/package.json` always says `0.0.0`.
+changed. The version comes from the tag, so `web/package.json` always says
+`0.0.0`.
 
 1. On a new branch from the latest `main`, turn the entries into a new version:
 
@@ -110,8 +110,7 @@ The tag alone releases iOS, through SwiftPM. It also starts the release workflow
 which publishes to npm and Maven Central, then creates a GitHub release. A new
 version can take a while to appear on Maven Central.
 
-Never move or reuse a pushed tag. The podspec is only for installing from git,
-because CocoaPods trunk is read-only.
+Never move or reuse a pushed tag.
 
 ### If a publish job fails
 

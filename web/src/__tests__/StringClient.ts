@@ -1,17 +1,15 @@
+import v8 from 'node:v8'
+import vm from 'node:vm'
 import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import BaseConnector from '../BaseConnector'
 import type Connection from '../Connection'
 import type RemoteObservableEvent from '../RemoteObservableEvent'
-import StringClient from '../StringClient'
+
+import BaseConnector from '../BaseConnector'
 import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
-
-type Interface = {
-  a$: AsyncIterable<number>
-  b$: AsyncIterable<number>
-}
+import StringClient from '../StringClient'
 
 class TestConnector extends BaseConnector {
   createConnection(): Connection {
@@ -30,12 +28,17 @@ class TestConnector extends BaseConnector {
   /**
    * Receive an event the way a connection does: synchronously.
    */
-  emit(observable: string, data: any): void {
+  emit(observable: string, data: unknown): void {
     this.handleRemoteObservableEvent({ observable, data })
   }
 }
 
 const createClient = async () => {
+  type Interface = {
+    a$: AsyncIterable<number>
+    b$: AsyncIterable<number>
+  }
+
   const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const connector = new TestConnector({ context: {} as Window, events })
   const client = new StringClient<Interface>({ connector, events })
@@ -51,14 +54,11 @@ const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
  */
 const flush = () => wait(0)
 
-// The project does not include types for Node modules.
-const v8 = await vi.importActual<any>('v8')
-const vm = await vi.importActual<any>('vm')
-
 const collectGarbage = async () => {
   v8.setFlagsFromString('--expose-gc')
   await flush() // a WeakRef keeps its target alive until the current job ends
-  vm.runInNewContext('gc')()
+  const gc = vm.runInNewContext('gc') as () => void
+  gc()
 }
 
 const collect = <T>(iterable: AsyncIterable<T>): T[] => {
@@ -70,6 +70,7 @@ const collect = <T>(iterable: AsyncIterable<T>): T[] => {
     }
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
   read()
 
   return values
@@ -132,15 +133,19 @@ it('should deliver a synchronous burst of events in order', async () => {
   await flush()
 
   expect(a).toEqual(range(100))
-  expect(b).toEqual(range(100).map(n => -n))
+  expect(b).toEqual(range(100).map((n) => -n))
 })
 
 it('should deliver a synchronous burst of events to an rxjs observable', async () => {
   const { client, connector } = await createClient()
   const values: number[] = []
-  from(client.get('a$')).subscribe(value => values.push(value))
+  from(client.get('a$')).subscribe((value) => {
+    values.push(value)
+  })
 
-  range(100).forEach(n => connector.emit('a$', n))
+  for (const n of range(100)) {
+    connector.emit('a$', n)
+  }
   await flush()
 
   expect(values).toEqual(range(100))
@@ -208,7 +213,9 @@ it('should keep delivering events when another reader stops or fails', async () 
   const failed = expect(fail()).rejects.toThrow('failed on 1')
   const values = collect(client.get('a$'))
 
-  range(3).forEach(n => connector.emit('a$', n))
+  for (const n of range(3)) {
+    connector.emit('a$', n)
+  }
   await flush()
 
   expect(await stopped).toBe(1)

@@ -1,4 +1,6 @@
-import { expect, it, vi } from 'vitest'
+import v8 from 'node:v8'
+import vm from 'node:vm'
+import { expect, it } from 'vitest'
 
 import Broadcast from '../Broadcast'
 import wait from '../wait'
@@ -8,14 +10,11 @@ const iterate = <T>(iterable: AsyncIterable<T>) =>
 
 const end = { value: undefined, done: true }
 
-// The project does not include types for Node modules.
-const v8 = await vi.importActual<any>('v8')
-const vm = await vi.importActual<any>('vm')
-
 const collectGarbage = async () => {
   v8.setFlagsFromString('--expose-gc')
   await wait(0) // a WeakRef keeps its target alive until the current job ends
-  vm.runInNewContext('gc')()
+  const gc = vm.runInNewContext('gc') as () => void
+  gc()
 }
 
 /**
@@ -203,6 +202,7 @@ it('should keep values in memory for an iterable that is not read yet', async ()
   await collectGarbage()
 
   expect(ref.deref()).toBeDefined()
+  // eslint-disable-next-line unicorn/no-await-expression-member
   expect((await iterate(iterable).next()).value).toBe(ref.deref())
 })
 

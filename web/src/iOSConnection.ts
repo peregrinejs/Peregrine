@@ -1,12 +1,15 @@
-import { ErrorMessages } from './Client'
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
-import Deferred from './lib/Deferred'
+import type RemoteObservableEvent from './RemoteObservableEvent'
+
+import { ErrorMessages } from './Client'
 import assert from './lib/assert'
+import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
+import { toRemoteFunctionError } from './RemoteFunctionResponse'
 
 export interface iOSConnectionOptions {
   readonly rpcURL: URL
@@ -43,18 +46,24 @@ export default class iOSConnection implements Connection {
     }
 
     source.onmessage = (event: MessageEvent<string>) => {
-      const data = event.data
-      const index = data.indexOf('$')
-      const observable = data.substring(0, index + 1)
-      const message = data.substring(index + 1)
+      let received: RemoteObservableEvent
 
-      this.receive({
-        observable,
-        data: message ? JSON.parse(message) : null,
-      })
+      try {
+        received = this.parseEvent(event.data)
+      } catch (error) {
+        log.error(
+          `Ignored malformed event (event.data = %O, error: %O)`,
+          event.data,
+          error,
+        )
+
+        return
+      }
+
+      this.receive(received)
     }
 
-    source.onerror = event => {
+    source.onerror = (event) => {
       log.error(`Received 'error' from event source (event: %O)`, event)
     }
 
@@ -73,20 +82,60 @@ export default class iOSConnection implements Connection {
 
   send(data: SendableData): void {
     assert(isNonNull(this.source), ErrorMessages.NOT_CONNECTED)
-    this.sendRemoteFunctionRequest(data)
+    // Throw here, because the caller cannot receive an error response yet.
+    const invokeURL = this.getInvokeURL(data.function)
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    this.sendRemoteFunctionRequest(data, invokeURL)
   }
 
   receive(data: ReceivableData): void {
     this.onReceive(data)
   }
 
+  /**
+   * Split an event into the observable name, which ends in `$`, and its data,
+   * which is JSON or empty.
+   *
+   * The name can contain other `$`s, so it ends at the first one that is
+   * followed by valid data. An earlier `$` cannot match: JSON allows `$` only
+   * in strings, and the data cannot close a string that the name opened.
+   */
+  private parseEvent(event: string): RemoteObservableEvent {
+    let error: unknown = new Error('Observable name is missing.')
+
+    for (let i = event.indexOf('$'); i !== -1; i = event.indexOf('$', i + 1)) {
+      const message = event.slice(i + 1)
+
+      try {
+        const data: unknown = message ? JSON.parse(message) : null
+
+        return { observable: event.slice(0, i + 1), data }
+      } catch (parseError) {
+        error = parseError
+      }
+    }
+
+    throw error
+  }
+
+  private getInvokeURL(name: string): URL {
+    // The native side reads the name from one path component. URL parsing
+    // removes `.` and `..` even when they are escaped, and iOS splits the path
+    // at an escaped slash too, which would call another function.
+    assert(
+      !['', '.', '..'].includes(name) && !name.includes('/'),
+      `Function name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
+    )
+
+    return new URL(`invoke/${encodeURIComponent(name)}`, this.rpcURL)
+  }
+
   private async sendRemoteFunctionRequest(
     request: RemoteFunctionRequest,
+    invokeURL: URL,
   ): Promise<void> {
-    const invokeURL = new URL(`invoke/${request.function}`, this.rpcURL)
-
     try {
-      const response = await this.context.fetch(invokeURL.toString(), {
+      const response = await this.context.fetch(invokeURL.href, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -103,7 +152,7 @@ export default class iOSConnection implements Connection {
           data,
         })
       } else {
-        const error = await response.json()
+        const error = toRemoteFunctionError(await response.json())
 
         this.receive({
           id: request.id,
@@ -121,13 +170,26 @@ export default class iOSConnection implements Connection {
   }
 
   private convertDataToArrayBuffer(data: Data): ArrayBuffer {
+    if (data instanceof ArrayBuffer) {
+      return data
+    }
+
+    if (ArrayBuffer.isView(data)) {
+      // Copy only the bytes in the view, which may be part of a larger buffer.
+      return new Uint8Array(
+        data.buffer,
+        data.byteOffset,
+        data.byteLength,
+      ).slice().buffer
+    }
+
     const encoder = new TextEncoder()
     const buffer =
       typeof data === 'string'
         ? encoder.encode(data).buffer
         : typeof data === 'object'
-        ? encoder.encode(JSON.stringify(data)).buffer
-        : data
+          ? encoder.encode(JSON.stringify(data)).buffer
+          : data
 
     return buffer
   }
@@ -135,15 +197,18 @@ export default class iOSConnection implements Connection {
   private getDataFromFetchResponse(response: Response): Promise<Data> {
     const contentType =
       response.headers.get('Content-Type') ?? 'application/octet-stream'
-    const mimeType = contentType.split(';')[0]
+    const mimeType = contentType.split(';', 1)[0]
 
     switch (mimeType) {
-      case 'application/json':
+      case 'application/json': {
         return response.json()
-      case 'text/plain':
+      }
+      case 'text/plain': {
         return response.text()
-      default:
+      }
+      default: {
         return response.arrayBuffer()
+      }
     }
   }
 }

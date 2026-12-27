@@ -1,10 +1,12 @@
-import { ErrorMessages } from './Client'
-import type { RemoteInterface } from './StringClient'
-import StringClient from './StringClient'
+/* eslint-disable canonical/filename-match-exported */
 import type DottedToNested from './lib/DottedToNested'
+import type { RemoteInterface } from './StringClient'
+
+import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 import getPropertyNames from './lib/getPropertyNames'
 import isNonNull from './lib/isNonNull'
+import StringClient from './StringClient'
 
 class ProxyClient<T extends RemoteInterface> extends StringClient<T> {
   /** @internal */
@@ -13,17 +15,21 @@ class ProxyClient<T extends RemoteInterface> extends StringClient<T> {
 
 type Endpoint = ((...args: any[]) => any) | AsyncIterator<any>
 
-const createProxy = (client: ProxyClient<any>, basePath?: string) => {
+const createProxy = (
+  client: ProxyClient<RemoteInterface>,
+  basePath?: string,
+) => {
   const target = basePath ? client.get(basePath) : client
   const targetProperties = getPropertyNames(target)
 
-  const handler: ProxyHandler<ProxyClient<any>> = {
-    apply: (_1, _2, args) => {
+  const handler: ProxyHandler<typeof target> = {
+    apply: (_1, _2, args): unknown => {
       assert(isNonNull(basePath), ErrorMessages.BAD_INVOCATION)
-      return client.invoke(basePath, ...args)
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      return (client as ProxyClient<any>).invoke(basePath, ...args)
     },
-    get: (_, property) => {
-      if (targetProperties.has(property) || typeof property === 'symbol') {
+    get: (_, property): unknown => {
+      if (typeof property === 'symbol' || targetProperties.has(property)) {
         return target[property as keyof typeof target]
       }
 
@@ -33,7 +39,7 @@ const createProxy = (client: ProxyClient<any>, basePath?: string) => {
         return client.get(endpointPath)
       }
 
-      let proxy = client._proxyCache.get(endpointPath)
+      let proxy: unknown = client._proxyCache.get(endpointPath)
 
       if (!proxy) {
         proxy = createProxy(client, endpointPath)
@@ -47,12 +53,14 @@ const createProxy = (client: ProxyClient<any>, basePath?: string) => {
   return new Proxy(target, handler)
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
 const _ProxyClient: {
   new <T extends RemoteInterface>(
     ...args: ConstructorParameters<typeof ProxyClient>
   ): DottedToNested<T, Endpoint> & ProxyClient<T>
 } = new Proxy(ProxyClient, {
-  construct: (target, args) => createProxy(new target(...args)),
+  construct: (target, args: ConstructorParameters<typeof ProxyClient>) =>
+    createProxy(new target(...args)),
 }) as any
 
 export default _ProxyClient

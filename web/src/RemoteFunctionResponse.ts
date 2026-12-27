@@ -1,12 +1,28 @@
 import type Data from './Data'
 
+import { ErrorMessages } from './Client'
+
 export const isRemoteFunctionResponse = (
-  obj: any,
-): obj is RemoteFunctionResponse => obj?.id && obj?.status
+  obj: Partial<RemoteFunctionResponse> | null | undefined,
+): obj is RemoteFunctionResponse => !!(obj?.id && obj.status)
 
 export interface RemoteFunctionError {
   readonly message: string
   readonly code: string | null
+}
+
+/**
+ * Read an error sent by the native side, whatever its shape.
+ *
+ * iOS leaves out `code` if there is none, and Android sends `null`.
+ */
+export const toRemoteFunctionError = (value: unknown): RemoteFunctionError => {
+  const { message, code } = (value ?? {}) as Record<string, unknown>
+
+  return {
+    message: typeof message === 'string' ? message : ErrorMessages.BAD_RESPONSE,
+    code: typeof code === 'string' ? code : null,
+  }
 }
 
 type RemoteFunctionResponse =

@@ -2,25 +2,23 @@
   "name": "@peregrine/web",
   "version": "0.0.0",
   "description": "Peregrine for Web: native container for hybrid apps",
-  "main": "dist/index.js",
-  "module": "dist/index.js",
-  "types": "src/index.ts",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.mts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./dist/index.js"
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
     }
   },
   "scripts": {
     "prettier": "prettier 'src/**/*.ts'",
     "lint": "pnpm run eslint && pnpm run prettier --check",
     "fmt": "pnpm run eslint --fix && pnpm run prettier --write",
-    "eslint": "eslint src --ext .ts",
-    "rollup": "rollup --config rollup.config.ts",
-    "clean": "rimraf dist",
-    "build": "pnpm run clean && pnpm run rollup",
-    "watch": "pnpm run rollup --watch",
-    "typecheck": "tsc --project tsconfig.test.json",
+    "eslint": "eslint src",
+    "build": "tsdown",
+    "watch": "tsdown --watch",
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.test.json",
     "test": "pnpm run typecheck && vitest run",
     "prepare": "pnpm run build"
   },
@@ -37,21 +35,15 @@
   },
   "homepage": "https://github.com/peregrinejs/Peregrine/tree/main/web#readme",
   "devDependencies": {
-    "@imhoff/eslint-config": "2.0.0",
-    "@imhoff/prettier-config": "^1.2.0",
-    "@rollup/plugin-typescript": "^8.3.1",
-    "eslint": "^8.12.0",
-    "prettier": "^2.6.1",
-    "rimraf": "^3.0.2",
-    "rollup": "^2.70.1",
-    "rollup-plugin-terser": "^7.0.2",
+    "@imhoff/eslint-config": "^5.0.1",
+    "@imhoff/prettier-config": "^2.2.1",
+    "@types/node": "22.9.3",
+    "eslint": "^10.4.0",
+    "prettier": "^3.0.0",
     "rxjs": "^7.8.1",
-    "tslib": "^2.4.0",
-    "typescript": "^4.6.3",
+    "tsdown": "^0.23.12",
+    "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
-  "prettier": "@imhoff/prettier-config",
-  "eslintConfig": {
-    "extends": "@imhoff/eslint-config/recommended"
-  }
+  "prettier": "@imhoff/prettier-config"
 }

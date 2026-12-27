@@ -1,0 +1,92 @@
+@testable import Peregrine
+import XCTest
+
+private final class ResponseRecorder: ServerResponseHandler {
+    var response: HTTPURLResponse?
+    var body = Data()
+
+    func didReceive(response: URLResponse) {
+        self.response = response as? HTTPURLResponse
+    }
+
+    func didReceive(bytes: Data) {
+        body += bytes
+    }
+
+    func didFinish() {}
+}
+
+final class RPCServerTests: XCTestCase {
+    private func response(to url: String, line: UInt = #line) throws -> ResponseRecorder {
+        let server = RPCServer(
+            configuration: RPCServer.Configuration(
+                scheme: "peregrine",
+                allowedOrigin: "app://",
+                functions: [
+                    "greet": { $0.respond(with: "Hello!") },
+                    "a": { $0.respond(with: "Wrong function") },
+                    "a?b#c%2F é😀": { $0.respond(with: "Special!") }
+                ],
+                observables: nil,
+                pathHandlers: nil
+            )
+        )
+        let recorder = ResponseRecorder()
+
+        server.respond(
+            to: URLRequest(url: try XCTUnwrap(URL(string: url), line: line)),
+            usingHandler: recorder
+        )
+
+        return recorder
+    }
+
+    private func assertResponse(
+        to url: String,
+        is statusCode: Int,
+        _ text: String,
+        line: UInt = #line
+    ) throws {
+        let recorder = try response(to: url, line: line)
+
+        XCTAssertEqual(recorder.response?.statusCode, statusCode, url, line: line)
+        XCTAssertEqual(String(data: recorder.body, encoding: .utf8), text, url, line: line)
+    }
+
+    func testInvokesFunction() throws {
+        try assertResponse(to: "peregrine:///__rpc__/invoke/greet", is: 200, "Hello!")
+    }
+
+    func testInvokesFunctionWithEscapedName() throws {
+        // As `encodeURIComponent` escapes it in the web client.
+        try assertResponse(
+            to: "peregrine:///__rpc__/invoke/a%3Fb%23c%252F%20%C3%A9%F0%9F%98%80",
+            is: 200,
+            "Special!"
+        )
+    }
+
+    func testRespondsWithErrorWithoutNamespace() throws {
+        try assertResponse(to: "peregrine:///", is: 404, "Unknown namespace: ")
+        try assertResponse(to: "peregrine://", is: 404, "Unknown namespace: ")
+    }
+
+    func testRespondsWithErrorWithoutOperation() throws {
+        try assertResponse(to: "peregrine:///__rpc__", is: 404, "Unknown RPC operation: ")
+        try assertResponse(to: "peregrine:///__rpc__/", is: 404, "Unknown RPC operation: ")
+    }
+
+    func testRespondsWithErrorWithoutFunction() throws {
+        for url in ["peregrine:///__rpc__/invoke", "peregrine:///__rpc__/invoke/"] {
+            let recorder = try response(to: url)
+            let error = try JSONDecoder().decode([String: String].self, from: recorder.body)
+
+            XCTAssertEqual(recorder.response?.statusCode, 400, url)
+            XCTAssertEqual(
+                error,
+                ["message": "Unknown function: ", "code": "PEREGRINE_UNKNOWN_METHOD"],
+                url
+            )
+        }
+    }
+}

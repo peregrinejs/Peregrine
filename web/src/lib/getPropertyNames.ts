@@ -1,6 +1,6 @@
-export default function getPropertyNames(obj: any): Set<string | symbol> {
+export default function getPropertyNames(obj: object): Set<string | symbol> {
   const names: Set<string | symbol> = new Set()
-  let proto = obj
+  let proto: unknown = obj
 
   while (proto !== null) {
     for (const prop of Object.getOwnPropertyNames(proto)) {

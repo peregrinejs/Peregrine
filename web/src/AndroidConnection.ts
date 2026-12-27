@@ -1,15 +1,53 @@
-import { ErrorMessages } from './Client'
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
-import Deferred from './lib/Deferred'
+import type Data from './Data'
+
+import { ErrorMessages } from './Client'
 import assert from './lib/assert'
+import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
+import { toRemoteFunctionError } from './RemoteFunctionResponse'
 
 export interface AndroidConnectionOptions {
   readonly rpcURL: URL
   readonly context: Window
   readonly onReceive: (data: ReceivableData) => void
+}
+
+/**
+ * Read a message sent by the native side.
+ *
+ * A malformed message with an `id` becomes an error response, so that its call
+ * is rejected.
+ *
+ * @returns null if the message is malformed and has no `id`.
+ */
+const parseMessage = (json: unknown): ReceivableData | null => {
+  let message: unknown
+
+  try {
+    message = JSON.parse(String(json))
+  } catch {
+    return null
+  }
+
+  const { id, status, data, error, observable } = (message ?? {}) as Record<
+    string,
+    unknown
+  >
+
+  if (typeof id === 'string' && id) {
+    return status === 'success' && data !== undefined
+      ? { id, status, data: data as Data } // may be any JSON value
+      : { id, status: 'error', error: toRemoteFunctionError(error) }
+  }
+
+  if (typeof observable === 'string' && data !== undefined) {
+    return { observable, data }
+  }
+
+  return null
 }
 
 export default class AndroidConnection implements Connection {
@@ -40,7 +78,7 @@ export default class AndroidConnection implements Connection {
     this.connected = connected
 
     const subscribeURL = new URL('subscribe', this.rpcURL)
-    const response = await this.context.fetch(subscribeURL.toString())
+    const response = await this.context.fetch(subscribeURL.href)
 
     log.debug('Initiating subscription...')
     assert(response.ok, 'Error occurred while subscribing.')
@@ -87,6 +125,17 @@ export default class AndroidConnection implements Connection {
       return
     }
 
+    // Messages from the native library have an empty origin. Messages from pages
+    // never do: the origin of a sandboxed frame, for example, is 'null'.
+    if (event.origin !== '') {
+      log.debug(
+        `Received 'message' from context with unexpected origin (event.origin = %O)`,
+        event.origin,
+      )
+
+      return
+    }
+
     if (!this.connected) {
       log.error(
         `Received 'message' from context before a connection was attempted (event.data = %O)`,
@@ -119,8 +168,19 @@ export default class AndroidConnection implements Connection {
     this.connected?.reject(new Error('Could not connect to message port.'))
   }
 
-  private handlePortMessage = (event: MessageEvent<string>): void => {
-    this.receive(JSON.parse(event.data))
+  private handlePortMessage = (event: MessageEvent<unknown>): void => {
+    const message = parseMessage(event.data)
+
+    if (!message) {
+      log.error(
+        `Ignored malformed message from message port (event.data = %O)`,
+        event.data,
+      )
+
+      return
+    }
+
+    this.receive(message)
   }
 
   private handlePortMessageError = (event: MessageEvent<unknown>): void => {
