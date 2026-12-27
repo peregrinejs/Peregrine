@@ -30,7 +30,7 @@
   },
   "author": "Daniel Imhoff <dwieeb@gmail.com>",
   "license": "MIT",
-  "packageManager": "pnpm@7",
+  "packageManager": "pnpm@12.31.0",
   "bugs": {
     "url": "https://github.com/peregrinejs/Peregrine/issues"
   },

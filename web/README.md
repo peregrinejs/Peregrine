@@ -56,7 +56,7 @@ Each access to an observable returns a new, independent async iterable that only
 
 ## Development
 
-Requires pnpm 7.
+Requires pnpm 10 or later, which runs the version pinned in `package.json`.
 
 ```sh
 pnpm install

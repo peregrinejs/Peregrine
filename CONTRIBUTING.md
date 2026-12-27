@@ -43,8 +43,8 @@ Requires JDK 17 and the Android SDK, with `ANDROID_HOME` set. From `android/`:
 
 ### Web
 
-Requires Node.js and pnpm 7. Newer versions of pnpm reject the lockfile; if you
-have one, use `npx pnpm@7` in place of `pnpm`. From `web/`:
+Requires Node.js and pnpm 10 or later. pnpm downloads and runs the exact version
+pinned as `packageManager` in `web/package.json`. From `web/`:
 
 ```sh
 pnpm install --frozen-lockfile
