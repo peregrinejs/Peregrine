@@ -65,7 +65,7 @@ export default class AndroidTransport implements Transport {
   protected onReceive: (data: ReceivableData) => void
 
   protected port: MessagePort | null = null
-  protected portReceived = new Deferred<void>()
+  protected portReceived: Deferred<void> | null = null
   protected connecting = false
 
   protected readonly waiting: { data: SendableData; message: string }[] = []
@@ -226,7 +226,7 @@ export default class AndroidTransport implements Transport {
     port.onmessageerror = this.handlePortMessageError
 
     this.port = port
-    this.portReceived.resolve()
+    this.portReceived?.resolve()
   }
 
   private handleContextMessageError = (event: MessageEvent<unknown>): void => {
@@ -242,7 +242,7 @@ export default class AndroidTransport implements Transport {
 
     log.error(`Received 'messageerror' from context (event: %O)`, event)
 
-    this.portReceived.reject(new Error('Could not connect to message port.'))
+    this.portReceived?.reject(new Error('Could not connect to message port.'))
   }
 
   private handlePortMessage = (event: MessageEvent<unknown>): void => {
