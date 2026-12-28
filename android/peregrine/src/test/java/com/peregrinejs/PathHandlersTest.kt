@@ -180,4 +180,72 @@ class PathHandlersTest {
 
         assertNull(app.request("https://peregrine/__user__/photos/a.txt"))
     }
+
+    @Test
+    fun `audio and video can skip to a part of a file`() {
+        val context = RuntimeEnvironment.getApplication()
+        val folder = File(context.filesDir, "media").apply { mkdirs() }
+        File(folder, "a.mp4").writeText("0123456789")
+
+        val app = TestApp(
+            pathHandlers = mapOf(
+                "/files/" to WebViewAssetLoader.InternalStoragePathHandler(context, folder),
+                "/headers/" to WebViewAssetLoader.PathHandler {
+                    WebResourceResponse(
+                        "video/mp4", null, 200, "OK", mapOf("ETag" to "1"), "0123456789".byteInputStream()
+                    )
+                },
+            )
+        )
+
+        val allowed = mapOf("Access-Control-Allow-Origin" to "https://app")
+
+        for ((path, headers) in mapOf("files/a.mp4" to emptyMap(), "headers/a.mp4" to mapOf("ETag" to "1"))) {
+            for (start in listOf(0, 4, 9)) {
+                val response = app.request("https://peregrine/__user__/$path", headers = mapOf("Range" to "bytes=$start-"))
+
+                assertEquals(206, response?.statusCode)
+                assertEquals(headers + allowed + ("Content-Range" to "bytes $start-9/10"), response?.responseHeaders)
+                assertEquals("0123456789", response?.text)
+            }
+        }
+    }
+
+    @Test
+    fun `other responses stay as the handler made them`() {
+        val handlerHeaders = mapOf("Access-Control-Allow-Origin" to "*", "Content-Range" to "bytes 4-9/10")
+        val respond = { status: Int, reason: String ->
+            WebViewAssetLoader.PathHandler {
+                WebResourceResponse("video/mp4", null, status, reason, handlerHeaders, "0123456789".byteInputStream())
+            }
+        }
+        val app = TestApp(
+            pathHandlers = mapOf(
+                "/ok/" to respond(200, "OK"),
+                "/partial/" to respond(206, "Partial Content"),
+                "/missing/" to respond(404, "Not Found"),
+                "/empty/" to WebViewAssetLoader.PathHandler { WebResourceResponse(null, null, null) },
+                "/blank/" to WebViewAssetLoader.PathHandler {
+                    WebResourceResponse("video/mp4", null, "".byteInputStream())
+                },
+            )
+        )
+        val status = { path: String, range: String? ->
+            val headers = range?.let { mapOf("Range" to it) }.orEmpty()
+            val response = app.request("https://peregrine/__user__/$path/", headers = headers)
+            if (path !in listOf("empty", "blank")) assertEquals(handlerHeaders, response?.responseHeaders)
+            response?.statusCode
+        }
+
+        for (range in listOf(
+            null, "", "bytes=", "bytes=-", "bytes=x-", "bytes=10-", "bytes=99999999999-",
+            "bytes=2-4", "bytes=-3", "bytes=0-1,4-", "items=4-",
+        )) {
+            assertEquals(range, 200, status("ok", range))
+        }
+        assertEquals(206, status("partial", "bytes=4-"))
+        assertEquals(404, status("missing", "bytes=4-"))
+        assertEquals(0, status("empty", "bytes=4-"))
+        assertEquals(0, status("blank", "bytes=0-"))
+    }
 }
