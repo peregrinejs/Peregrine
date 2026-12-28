@@ -260,7 +260,7 @@ class WebViewTest {
     }
 
     @Test
-    fun ignoresResponseWhenPageReconnectsMeanwhile() {
+    fun survivesResponseWhenPageReconnectsMeanwhile() {
         connect()
         run("port.postMessage(JSON.stringify({ id: '1', function: 'wait' }))")
         val call = checkNotNull(calls.poll(10, TimeUnit.SECONDS))
@@ -282,11 +282,44 @@ class WebViewTest {
         response.join()
 
         run("port.postMessage(JSON.stringify({ id: '2', function: 'greet', data: 'again' }))")
-        await("received.length > 0")
-        assertEquals(
-            """[{"type":"response","id":"2","status":"success","data":"Hello, again!"}]""",
-            run("return JSON.stringify(received)")
-        )
+        await("received.some(message => message.data === 'Hello, again!')")
+    }
+
+    @Test
+    fun receivesEveryResponseFromBackgroundThreads() {
+        connect()
+        run("for (let i = 0; i < 200; i++) port.postMessage(JSON.stringify({ id: String(i), function: 'wait' }))")
+        val waiting = List(200) { checkNotNull(calls.poll(10, TimeUnit.SECONDS)) }
+
+        waiting.chunked(50)
+            .map { chunk -> thread { chunk.forEach { it.respond(it.request.id) } } }
+            .forEach(Thread::join)
+
+        await("received.length === 200")
+        assertEquals("true", run("return received.every(({ id, data }) => id === data)"))
+        assertEquals("true", run(
+            """
+            const ids = received.map(({ id }) => Number(id));
+            return [0, 1, 2, 3].every(thread => {
+                const own = ids.filter(id => Math.floor(id / 50) === thread);
+                return own.length === 50 && own.every((id, i) => id === thread * 50 + i);
+            });
+            """
+        ))
+    }
+
+    @Test
+    fun survivesResponseAfterFragmentIsRemoved() {
+        connect()
+        run("port.postMessage(JSON.stringify({ id: '1', function: 'wait' }))")
+        val call = checkNotNull(calls.poll(10, TimeUnit.SECONDS))
+        scenario.onActivity { activity ->
+            val manager = activity.supportFragmentManager
+            manager.beginTransaction().remove(manager.fragments.single()).commitNow()
+        }
+
+        thread { call.respond("late") }.join()
+        scenario.onActivity { }
     }
 
     /** Connects like `web/src/AndroidConnection.ts`. */

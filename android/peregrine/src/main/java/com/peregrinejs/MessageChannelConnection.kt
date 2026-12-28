@@ -7,13 +7,14 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebMessagePortCompat
 import androidx.webkit.WebViewCompat
 
+/** Use this only on the main thread. */
 @SuppressLint("RequiresFeature")
 internal class MessageChannelConnection(
-    private val webView: WebView,
-    private val url: Uri,
+    webView: WebView,
+    url: Uri,
     private val didReceiveMessage: (message: String?) -> Unit
 ) {
-    private var port: WebMessagePortCompat? = null
+    private val port: WebMessagePortCompat
 
     private val callback = object : WebMessagePortCompat.WebMessageCallbackCompat() {
         override fun onMessage(port: WebMessagePortCompat, message: WebMessageCompat?) {
@@ -22,33 +23,25 @@ internal class MessageChannelConnection(
     }
 
     init {
-        webView.post {
-            val (port1, port2) = WebViewCompat.createWebMessageChannel(webView)
+        val (port1, port2) = WebViewCompat.createWebMessageChannel(webView)
 
-            port1.setWebMessageCallback(callback)
+        port = port1
+        port.setWebMessageCallback(callback)
 
-            // Transfers `port2` to the WebView by sending a 'message' event to `window`
-            WebViewCompat.postWebMessage(
-                webView,
-                WebMessageCompat("peregrine:connect", arrayOf(port2)),
-                url
-            )
-
-            port = port1
-        }
+        // Transfers `port2` to the WebView by sending a 'message' event to `window`
+        WebViewCompat.postWebMessage(
+            webView,
+            WebMessageCompat("peregrine:connect", arrayOf(port2)),
+            url
+        )
     }
 
     fun send(message: String) {
-        webView.post {
-            port?.postMessage(WebMessageCompat(message))
-        }
+        port.postMessage(WebMessageCompat(message))
     }
 
     fun close() {
-        webView.post {
-            port?.close()
-            port = null
-        }
+        port.close()
     }
 
     private fun receive(message: String?) {

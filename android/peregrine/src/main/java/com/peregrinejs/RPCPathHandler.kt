@@ -78,7 +78,11 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
     }
 
     private fun send(message: Message) {
-        connection?.send(Json.encodeToString(message.serialize()))
+        val json = Json.encodeToString(message.serialize())
+
+        // Functions can respond on any thread. Reading the connection on the main thread means
+        // that it is never one that was closed.
+        frame.webView.post { connection?.send(json) }
     }
 
     private fun receiveWebMessage(message: String?) {
