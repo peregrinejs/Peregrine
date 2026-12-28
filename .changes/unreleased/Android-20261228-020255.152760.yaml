@@ -1,4 +1,0 @@
-body: '**Breaking:** The error code for calling a function that does not exist is now `PEREGRINE_UNKNOWN_METHOD`, as on iOS. It was `REMOTE_FUNCTION_NOT_FOUND`.'
-time: 2026-12-28T02:02:55.15276-07:00
-custom:
-    Platforms: Android

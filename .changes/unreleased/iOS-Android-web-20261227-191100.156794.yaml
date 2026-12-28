@@ -4,6 +4,7 @@ body: |-
       - Flows and publishers now run once for each loop, and not at all without one.
       - A loop now ends when the observable finishes, and throws an error if the observable does not exist or, on Android, fails.
       - On iOS, observable names can no longer contain `/`.
+      - On Android, calling a function that does not exist now fails with the code `PEREGRINE_UNKNOWN_METHOD`, as on iOS, instead of `REMOTE_FUNCTION_NOT_FOUND`.
 time: 2026-12-27T19:11:00.156794-07:00
 custom:
     Platforms: iOS, Android, web
