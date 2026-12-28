@@ -412,7 +412,8 @@ it('should read events from chunks of any size', async () => {
 })
 
 it('should abort the request when the reader stops or the client disconnects', async () => {
-  const { client, read, streams } = createStreams()
+  const { client, context, read, streams } = createStreams()
+  const addEventListener = vi.spyOn(context, 'addEventListener')
   await client.connect()
   const reader = client.get('a$')[Symbol.asyncIterator]()
   const values = read('b$')
@@ -426,6 +427,7 @@ it('should abort the request when the reader stops or the client disconnects', a
   expect(streams.map(({ signal }) => signal.aborted)).toEqual([true, true])
   await wait(0)
   expect(values).toEqual([])
+  expect(addEventListener).not.toHaveBeenCalled()
 })
 
 it('should throw the error for an observable that cannot be read', async () => {

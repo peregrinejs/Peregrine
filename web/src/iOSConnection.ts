@@ -114,7 +114,7 @@ export default class iOSConnection implements Connection {
       try {
         chunk = await reader.read()
       } catch {
-        return false
+        return signal.aborted
       }
 
       if (chunk.done || signal.aborted) {
