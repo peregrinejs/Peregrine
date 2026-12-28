@@ -33,6 +33,15 @@ const createProxy = (
         return target[property as keyof typeof target]
       }
 
+      // `await`, `JSON.stringify()` and Vue (`__v_raw`) look for these.
+      if (
+        property === 'then' ||
+        property === 'toJSON' ||
+        property.startsWith('__')
+      ) {
+        return undefined
+      }
+
       const endpointPath = basePath ? `${basePath}.${property}` : property
 
       if (property.endsWith('$')) {

@@ -77,6 +77,11 @@ some platforms, because all three are always released together.
   web app and from path handlers. Before, playback went back to the start.
 - **iOS:** The app no longer crashes when it responds to a request that the page
   has cancelled, such as when a function responds after a reload.
+- **Web:** You can now `await` a `ProxyClient`, return it from an async function,
+  and put it in a Vue `ref()`. Before, the first two waited forever and `ref()`
+  failed with "Maximum call stack size exceeded". If your app has a native
+  function named `then` or `toJSON`, or one whose name starts with `__`, call it
+  with `client.invoke(name)`.
 - **Web:** Finished function calls and their responses no longer stay in memory.
 - **Web:** On iOS, passing an argument that cannot be sent, such as an object with
   a circular reference, now fails with an error instead of waiting forever.
