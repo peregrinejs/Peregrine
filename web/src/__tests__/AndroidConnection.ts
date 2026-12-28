@@ -272,10 +272,9 @@ it.each([
       context: context as unknown as Window,
     })
     const client = new StringClient({ connector })
-    const connected = client.url('')
+    const call = client.invoke('echo')
     await wait(0)
     const port = postToWindow('peregrine:connect')
-    await connected
 
     port.postMessage.mockImplementation((json) => {
       const { id } = JSON.parse(json) as RemoteFunctionRequest
@@ -284,7 +283,7 @@ it.each([
       })
     })
 
-    await expect(client.invoke('echo')).rejects.toMatchObject({
+    await expect(call).rejects.toMatchObject({
       name: 'ClientError',
       message,
       code,
@@ -309,12 +308,11 @@ it.each([
     const client = new StringClient<{
       echo: (data: object) => Promise<unknown>
     }>({ connector })
-    const connected = client.url('')
+    const call = client.invoke('echo', argument)
     await wait(0)
     const port = postToWindow('peregrine:connect')
-    await connected
 
-    await expect(client.invoke('echo', argument)).rejects.toThrow(message)
+    await expect(call).rejects.toThrow(message)
     expect(connector['invocations'].size).toBe(0)
     expect(port.postMessage).not.toHaveBeenCalled()
   },
