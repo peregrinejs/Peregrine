@@ -131,8 +131,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
+    void subscribe()
 
     return {
       next: async () => {
