@@ -1,5 +1,6 @@
 package com.peregrinejs
 
+import com.peregrinejs.ext.string
 import kotlinx.serialization.json.*
 
 class Request internal constructor(
@@ -37,6 +38,3 @@ class Request internal constructor(
         return Json.decodeFromJsonElement(data)
     }
 }
-
-internal fun JsonObject.string(key: String): String? =
-    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
