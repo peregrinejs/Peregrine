@@ -38,8 +38,8 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     { name: string; events: AsyncIterableSubject<unknown> }
   > = new Map()
 
-  private _connector: Promise<Connector> | null = null
-  private _connectedConnector: Connector | null = null
+  private _connectorPromise: Promise<Connector> | null = null
+  private _connector: Connector | null = null
   private _disconnecting: Promise<void> | null = null
 
   constructor(config: StringClientConfig = {}) {
@@ -47,14 +47,14 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async connect(context: Window = globalThis.window): Promise<void> {
-    const connecting = (this._connector ??= this._connect(context))
+    const connecting = (this._connectorPromise ??= this._connect(context))
 
     try {
       await connecting
     } catch (error) {
       // Calls to `disconnect()` and `connect()` may have replaced it.
-      if (this._connector === connecting) {
-        this._connector = null
+      if (this._connectorPromise === connecting) {
+        this._connectorPromise = null
       }
 
       throw error
@@ -62,15 +62,15 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async disconnect(): Promise<void> {
-    assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-    this._disconnecting = this._disconnect(this._connector)
-    this._connector = null
+    assert(isNonNull(this._connectorPromise), ErrorMessages.NOT_CONNECTED)
+    this._disconnecting = this._disconnect(this._connectorPromise)
+    this._connectorPromise = null
     await this._disconnecting
   }
 
   async url(path: string): Promise<URL> {
-    assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-    const connector = await this._connector
+    assert(isNonNull(this._connectorPromise), ErrorMessages.NOT_CONNECTED)
+    const connector = await this._connectorPromise
     return await connector.url(path.replace(/^\/+/, ''))
   }
 
@@ -97,8 +97,8 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     if (!fn) {
       fn = async (data) => {
-        assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
-        const connector = await this._connector
+        assert(isNonNull(this._connectorPromise), ErrorMessages.NOT_CONNECTED)
+        const connector = await this._connectorPromise
         const response = await connector.invoke({
           id: generateId(),
           function: name,
@@ -140,12 +140,12 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     const unsubscribe = () => {
       this._subscriptions.delete(id)
-      this._connectedConnector?.unsubscribe(id)
+      this._connector?.unsubscribe(id)
     }
 
     // Without a connection, it subscribes in `connect()`.
     this._subscriptions.set(id, { name, events })
-    this._connectedConnector?.subscribe(id, name, events)
+    this._connector?.subscribe(id, name, events)
 
     return {
       next: async () => {
@@ -177,7 +177,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     const connector = await this._loadConnector(context)
     await connector.connect()
-    this._connectedConnector = connector
+    this._connector = connector
 
     for (const [id, { name, events }] of this._subscriptions) {
       if (!events.isDone) {
@@ -190,7 +190,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   private async _disconnect(connecting: Promise<Connector>): Promise<void> {
     const connector = await connecting
-    this._connectedConnector = null
+    this._connector = null
 
     for (const id of this._subscriptions.keys()) {
       connector.unsubscribe(id)
