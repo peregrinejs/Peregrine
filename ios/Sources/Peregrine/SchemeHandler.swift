@@ -1,15 +1,20 @@
 import WebKit
 
 internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerResponseHandler {
-    internal let task: WKURLSchemeTask
-    internal let schemeHandler: SchemeHandler<T>
+    internal let id: ObjectIdentifier
+    // Weak, because a subscription holds this. WebKit's task holds the scheme
+    // handler, so they would never be freed.
+    private weak var task: WKURLSchemeTask?
+    private weak var schemeHandler: SchemeHandler<T>?
 
-    var id: ObjectIdentifier {
-        ObjectIdentifier(task)
+    internal init(task: WKURLSchemeTask, schemeHandler: SchemeHandler<T>) {
+        id = ObjectIdentifier(task)
+        self.task = task
+        self.schemeHandler = schemeHandler
     }
 
     var isActive: Bool {
-        schemeHandler.activeTasks.contains(id)
+        schemeHandler?.activeTasks.contains(id) ?? false
     }
 
     func didReceive(response: URLResponse) {
@@ -22,7 +27,7 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
 
     func didFinish() {
         sendIfActive {
-            schemeHandler.activeTasks.remove(ObjectIdentifier($0))
+            schemeHandler?.activeTasks.remove(id)
             $0.didFinish()
         }
     }
@@ -31,7 +36,7 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
     /// on the main thread, so checking there is safe. A lock could deadlock.
     private func sendIfActive(_ send: @escaping (WKURLSchemeTask) -> Void) {
         DispatchQueue.main.async {
-            guard isActive else { return }
+            guard isActive, let task = task else { return }
             send(task)
         }
     }

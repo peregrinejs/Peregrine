@@ -20,9 +20,6 @@ class Request internal constructor(
         /** Returns null if there is no ID that a response could refer to. */
         internal fun deserializeId(element: JsonObject): String? =
             element.string("id")?.ifEmpty { null }
-
-        private fun JsonObject.string(key: String): String? =
-            (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 
     val data: JsonElement
@@ -40,3 +37,6 @@ class Request internal constructor(
         return Json.decodeFromJsonElement(data)
     }
 }
+
+internal fun JsonObject.string(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

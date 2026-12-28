@@ -1,9 +1,8 @@
 import type Connection from './Connection'
 import type Connector from './Connector'
-import type AsyncIterableSubject from './lib/AsyncIterableSubject'
+import type { Observer } from './ObservableReader'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
-import type RemoteObservableEvent from './RemoteObservableEvent'
 
 import { ErrorMessages } from './Client'
 import { isDataEmpty } from './Data'
@@ -14,7 +13,6 @@ import { log } from './lib/log'
 
 export interface BaseConnectorConfig {
   readonly context: Window
-  readonly events: AsyncIterableSubject<RemoteObservableEvent>
 }
 
 export default abstract class BaseConnector implements Connector {
@@ -22,7 +20,6 @@ export default abstract class BaseConnector implements Connector {
   abstract url(path: string): Promise<URL>
 
   protected readonly context: Window
-  protected readonly events: AsyncIterableSubject<RemoteObservableEvent>
   protected connection: Connection | null = null
 
   protected readonly invocations: Map<
@@ -32,7 +29,6 @@ export default abstract class BaseConnector implements Connector {
 
   constructor(config: BaseConnectorConfig) {
     this.context = config.context
-    this.events = config.events
   }
 
   async connect(): Promise<void> {
@@ -88,6 +84,18 @@ export default abstract class BaseConnector implements Connector {
     return response.promise
   }
 
+  observe(name: string, observer: Observer): () => void {
+    assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
+
+    return this.connection.observe(name, {
+      ...observer,
+      next: (data) => {
+        log.debug('⬇️ [evt: %s] (data: %o) 🟢', name, data)
+        observer.next(data)
+      },
+    })
+  }
+
   protected handleRemoteFunctionResponse(
     response: RemoteFunctionResponse,
   ): void {
@@ -113,10 +121,5 @@ export default abstract class BaseConnector implements Connector {
 
     this.invocations.delete(response.id)
     invocation.resolve(response)
-  }
-
-  protected handleRemoteObservableEvent(event: RemoteObservableEvent): void {
-    log.debug('⬇️ [evt: %s] (data: %o) 🟢', event.observable, event.data)
-    this.events.next(event)
   }
 }

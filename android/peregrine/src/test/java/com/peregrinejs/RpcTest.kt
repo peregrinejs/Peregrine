@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.Serializable
@@ -20,8 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLog
-import java.util.concurrent.CyclicBarrier
-import kotlin.concurrent.thread
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -399,6 +398,7 @@ class RpcTest {
         val people = MutableSharedFlow<Person?>(extraBufferCapacity = 3)
         val app = TestApp(observables = mapOf("people$" to people.map { Event(it) }))
         val client = app.connect()
+        client.send("""{"id":"1","subscribe":"people$"}""")
 
         people.tryEmit(Person("Ada", 36))
         people.tryEmit(null)
@@ -407,129 +407,166 @@ class RpcTest {
 
         assertMessages(
             listOf(
-                """{"observable":"people$","data":{"name":"Ada","age":36}}""",
-                """{"observable":"people$","data":null}""",
-                """{"observable":"people$","data":{"name":"Bob"}}""",
+                """{"id":"1","status":"next","data":{"name":"Ada","age":36}}""",
+                """{"id":"1","status":"next","data":null}""",
+                """{"id":"1","status":"next","data":{"name":"Bob"}}""",
             ),
             client.received
         )
     }
 
     @Test
-    fun `an observable with a current value sends it on connection`() {
-        val app = TestApp(observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }))
-
-        assertMessages(listOf("""{"observable":"count$","data":5}"""), app.connect().received)
-    }
-
-    @Test
-    fun `an observable sends each event once after connecting again`() {
-        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
-        val app = TestApp(observables = mapOf("events$" to events))
-        val oldClient = app.connect()
-        val newClient = app.connect()
-
-        events.tryEmit(Event(1))
-        app.idle()
-
-        assertMessages(emptyList(), oldClient.received)
-        assertMessages(listOf("""{"observable":"events$","data":1}"""), newClient.received)
-    }
-
-    @Test
-    fun `only the last of two overlapping connections collects observables`() {
-        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
-        val app = TestApp(observables = mapOf("events$" to events))
-
-        // The main thread is busy until both requests are done
-        app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+    fun `an observable is collected only while the web app is subscribed`() {
+        val count = MutableStateFlow(5)
+        val app = TestApp(observables = mapOf("count$" to count.map { Event(it) }))
         val client = app.connect()
-        events.tryEmit(Event(1))
-        app.idle()
+        assertEquals(0, count.subscriptionCount.value)
 
-        assertEquals(1, events.subscriptionCount.value)
-        assertMessages(listOf("""{"observable":"events$","data":1}"""), client.received)
+        client.send("""{"id":"1","subscribe":"count$"}""")
+        client.send("""{"id":"2","subscribe":"count$"}""")
+        assertEquals(2, count.subscriptionCount.value)
+
+        client.send("""{"id":"1","unsubscribe":true}""")
+        client.send("""{"id":"unknown","unsubscribe":true}""")
+        assertEquals(1, count.subscriptionCount.value)
+
+        count.value = 6
+        app.idle()
+        assertMessages(
+            listOf(
+                """{"id":"1","status":"next","data":5}""",
+                """{"id":"2","status":"next","data":5}""",
+                """{"id":"2","status":"next","data":6}""",
+            ),
+            client.received
+        )
     }
 
     @Test
-    fun `connections made at the same time leave one collector`() {
-        val events = MutableSharedFlow<Event>()
-        val app = TestApp(observables = mapOf("events$" to events))
-        val start = CyclicBarrier(2)
-
-        // Collectors that are left behind add up, so it is enough if some requests collide
-        List(2) {
-            thread {
-                repeat(200) {
-                    start.await()
-                    app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")
-                }
-            }
-        }.forEach { it.join() }
-        app.idle()
-
-        assertEquals(1, events.subscriptionCount.value)
-    }
-
-    @Test
-    fun `connecting again sends current and replayed events and restarts cold flows`() {
+    fun `each subscription gets current and replayed events and restarts cold flows`() {
         val state = MutableStateFlow(1)
         val replayed = MutableSharedFlow<Int>(replay = 1).apply { tryEmit(1) }
-        val next = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-        val cold = flow {
-            var count = 0
-            emit(++count)
-            next.collect { emit(++count) }
-        }
         val app = TestApp(
-            observables = mapOf("state$" to state, "replayed$" to replayed, "cold$" to cold)
+            observables = mapOf("state$" to state, "replayed$" to replayed, "cold$" to flowOf(1, 2))
                 .mapValues { (_, flow) -> flow.map { Event(it) } }
         )
-        val emitNext = {
-            state.value++
-            replayed.tryEmit(state.value)
-            next.tryEmit(Unit)
-            app.idle()
-        }
-
-        app.connect()
-        emitNext()
         val client = app.connect()
-        emitNext()
+
+        client.send("""{"id":"1","subscribe":"state$"}""")
+        client.send("""{"id":"2","subscribe":"replayed$"}""")
+        client.send("""{"id":"3","subscribe":"cold$"}""")
+        client.send("""{"id":"4","subscribe":"cold$"}""")
 
         assertMessages(
             listOf(
-                """{"observable":"state$","data":2}""",
-                """{"observable":"replayed$","data":2}""",
-                """{"observable":"cold$","data":1}""",
-                """{"observable":"state$","data":3}""",
-                """{"observable":"replayed$","data":3}""",
-                """{"observable":"cold$","data":2}""",
+                """{"id":"1","status":"next","data":1}""",
+                """{"id":"2","status":"next","data":1}""",
+                """{"id":"3","status":"next","data":1}""",
+                """{"id":"3","status":"next","data":2}""",
+                """{"id":"3","status":"done","data":null}""",
+                """{"id":"4","status":"next","data":1}""",
+                """{"id":"4","status":"next","data":2}""",
+                """{"id":"4","status":"done","data":null}""",
             ),
             client.received
         )
     }
 
     @Test
-    fun `an observable that ignores cancellation sends nothing after connecting again`() {
-        val waiting = mutableListOf<Continuation<Unit>>()
-        val events = listOf(Event(1)).asFlow().onEach { suspendCoroutine { waiting += it } }
+    fun `a subscription gets events from a function called after it`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+        val app = TestApp(
+            functions = mapOf("scan" to { call -> events.tryEmit(Event("code")); call.respond() }),
+            observables = mapOf("scans$" to events),
+        )
+        val client = app.connect()
+
+        client.send("""{"id":"1","subscribe":"scans$"}""", """{"id":"2","function":"scan"}""")
+
+        assertMessages(
+            listOf(
+                """{"id":"2","status":"success","data":null}""",
+                """{"id":"1","status":"next","data":"code"}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `an observable that fails sends and logs the error`() {
+        val failing = flow {
+            emit(Event(1))
+            error("Broken")
+        }
+        val client = TestApp(observables = mapOf("events$" to failing)).connect()
+        ShadowLog.clear()
+
+        client.send("""{"id":"1","subscribe":"events$"}""")
+
+        assertMessages(
+            listOf(
+                """{"id":"1","status":"next","data":1}""",
+                """{"id":"1","status":"error","error":{"message":"Broken","code":null}}""",
+            ),
+            client.received
+        )
+        assertEquals("Broken", ShadowLog.getLogsForTag("Peregrine").single().throwable.message)
+    }
+
+    @Test
+    fun `subscribing to an unknown observable fails`() {
+        val client = TestApp().connect()
+
+        client.send("""{"id":"1","subscribe":"nope$"}""")
+
+        assertMessages(
+            listOf(
+                """
+                {"id":"1","status":"error",
+                 "error":{"message":"Observable not found: 'nope$'","code":"OBSERVABLE_NOT_FOUND"}}
+                """
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `connecting again ends the subscriptions of the old page`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
         val app = TestApp(observables = mapOf("events$" to events))
         val oldClient = app.connect()
+        oldClient.send("""{"id":"1","subscribe":"events$"}""")
         val newClient = app.connect()
+        assertEquals(0, events.subscriptionCount.value)
 
-        waiting.first().resume(Unit)
+        newClient.send("""{"id":"2","subscribe":"events$"}""")
+        events.tryEmit(Event(1))
         app.idle()
 
         assertMessages(emptyList(), oldClient.received)
-        assertMessages(emptyList(), newClient.received)
+        assertMessages(listOf("""{"id":"2","status":"next","data":1}"""), newClient.received)
+    }
+
+    @Test
+    fun `an observable that ignores cancellation sends nothing after unsubscribing`() {
+        val waiting = mutableListOf<Continuation<Unit>>()
+        val events = listOf(Event(1)).asFlow().onEach { suspendCoroutine { waiting += it } }
+        val app = TestApp(observables = mapOf("events$" to events))
+        val client = app.connect()
+        client.send("""{"id":"1","subscribe":"events$"}""")
+        client.send("""{"id":"1","unsubscribe":true}""")
+
+        waiting.single().resume(Unit)
+        app.idle()
+
+        assertMessages(emptyList(), client.received)
     }
 
     @Test
     fun `observables are no longer collected once the activity is destroyed`() {
         val events = MutableSharedFlow<Event>()
         val app = TestApp(observables = mapOf("events$" to events))
-        app.connect()
+        app.connect().send("""{"id":"1","subscribe":"events$"}""")
         assertEquals(1, events.subscriptionCount.value)
 
         app.controller.pause().stop().destroy()

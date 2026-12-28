@@ -1,0 +1,4 @@
+body: '**Breaking:** A `for await` loop over an observable now ends when the native observable finishes, and throws an error if the observable does not exist or, on Android, fails. Before, the loop waited forever, and a flow that failed could crash the app. On iOS, observable names that contain `/` no longer work.'
+time: 2026-12-27T19:11:00.168109-07:00
+custom:
+    Platforms: iOS, Android, web

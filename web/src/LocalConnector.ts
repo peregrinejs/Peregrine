@@ -1,8 +1,7 @@
 import type Connector from './Connector'
-import type AsyncIterableSubject from './lib/AsyncIterableSubject'
+import type { Observer } from './ObservableReader'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
-import type RemoteObservableEvent from './RemoteObservableEvent'
 import type { RemoteFunction, RemoteObservable } from './StringClient'
 
 import { ErrorMessages } from './Client'
@@ -15,37 +14,23 @@ export type LocalConnectorInterface = Record<
 
 export interface LocalConnectorConfig<T extends LocalConnectorInterface> {
   readonly interface: T
-  readonly events: AsyncIterableSubject<RemoteObservableEvent>
 }
 
 export default class LocalConnector<
   T extends LocalConnectorInterface,
 > implements Connector {
   protected readonly interface: T
-  protected readonly events: AsyncIterableSubject<RemoteObservableEvent>
   protected connected = false
 
   constructor(config: LocalConnectorConfig<T>) {
     this.interface = config.interface
-    this.events = config.events
   }
 
   async connect(): Promise<void> {
-    for (const [name, endpoint] of Object.entries(this.interface)) {
-      if (name.endsWith('$')) {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises -- errors from the observable are not handled
-        this.subscribeToObservable(
-          name,
-          endpoint as () => RemoteObservable<unknown>,
-        )
-      }
-    }
-
     this.connected = true
   }
 
   async disconnect(): Promise<void> {
-    // TODO: cancel async iterators
     this.connected = false
   }
 
@@ -82,17 +67,35 @@ export default class LocalConnector<
     return new URL(path)
   }
 
-  private async subscribeToObservable(
-    name: string,
-    observable: () => RemoteObservable<unknown>,
-  ): Promise<void> {
-    for await (const data of observable()) {
-      const event: RemoteObservableEvent = {
-        observable: name,
-        data,
-      }
+  observe(name: string, observer: Observer): () => void {
+    const observable = this.interface[name] as () => RemoteObservable<unknown>
+    let subscribed = true
 
-      this.events.next(event)
+    const read = async () => {
+      try {
+        for await (const data of observable()) {
+          if (!subscribed) {
+            return
+          }
+
+          observer.next(data)
+        }
+
+        if (subscribed) {
+          observer.done()
+        }
+      } catch (error) {
+        if (subscribed) {
+          observer.error(error)
+        }
+      }
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    read()
+
+    return () => {
+      subscribed = false
     }
   }
 }

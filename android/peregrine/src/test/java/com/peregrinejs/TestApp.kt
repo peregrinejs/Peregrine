@@ -93,9 +93,9 @@ internal class TestClient(private val app: TestApp, private val port: RoboWebMes
     val isDisconnected: Boolean
         get() = port.connectedPort.isClosed
 
-    /** Sends a message, and lets the library handle it. */
-    fun send(message: String) {
-        port.postMessage(WebMessage(message))
+    /** Sends messages, and lets the library handle them. */
+    fun send(vararg messages: String) {
+        messages.forEach { port.postMessage(WebMessage(it)) }
         app.idle()
     }
 

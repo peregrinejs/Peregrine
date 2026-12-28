@@ -3,7 +3,7 @@ package com.peregrinejs
 import kotlinx.serialization.json.*
 
 internal enum class ResponseStatus {
-    SUCCESS, ERROR
+    SUCCESS, ERROR, NEXT, DONE
 }
 
 internal data class Response(
@@ -13,8 +13,8 @@ internal data class Response(
 ) {
     fun serialize(): JsonObject {
         val dataKey = when (status) {
-            ResponseStatus.SUCCESS -> "data"
             ResponseStatus.ERROR -> "error"
+            else -> "data"
         }
 
         return buildJsonObject {

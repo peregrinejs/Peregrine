@@ -1,0 +1,4 @@
+body: '**Breaking:** Native observables are now subscribed to when your web app reads them, so `for await (const level of client.battery$)` works anywhere, even before `connect()`, and gets the current value of a `StateFlow` or `CurrentValueSubject` first. Each loop has its own subscription, which ends when you leave the loop. Events sent before a loop starts are now missed, including those that iOS kept until your web app connected: start the loop before you call the function that causes the event, or use an observable with a current value. Flows and publishers now run once for each loop, and not at all without one.'
+time: 2026-12-27T19:11:00.156794-07:00
+custom:
+    Platforms: iOS, Android, web

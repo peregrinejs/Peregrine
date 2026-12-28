@@ -1,10 +1,13 @@
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
+import type { Observer } from './ObservableReader'
 
 import { ErrorMessages } from './Client'
+import ClientError from './ClientError'
 import assert from './lib/assert'
 import Deferred from './lib/Deferred'
+import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 import { toRemoteFunctionError } from './RemoteFunctionResponse'
@@ -15,15 +18,21 @@ export interface AndroidConnectionOptions {
   readonly onReceive: (data: ReceivableData) => void
 }
 
+type RemoteObservableMessage =
+  | { readonly id: string; readonly status: 'next'; readonly data: unknown }
+  | { readonly id: string; readonly status: 'done' }
+
 /**
  * Read a message sent by the native side.
  *
  * A malformed message with an `id` becomes an error response, so that its call
- * is rejected.
+ * or subscription fails.
  *
  * @returns null if the message is malformed and has no `id`.
  */
-const parseMessage = (json: unknown): ReceivableData | null => {
+const parseMessage = (
+  json: unknown,
+): ReceivableData | RemoteObservableMessage | null => {
   let message: unknown
 
   try {
@@ -32,22 +41,23 @@ const parseMessage = (json: unknown): ReceivableData | null => {
     return null
   }
 
-  const { id, status, data, error, observable } = (message ?? {}) as Record<
-    string,
-    unknown
-  >
+  const { id, status, data, error } = (message ?? {}) as Record<string, unknown>
 
-  if (typeof id === 'string' && id) {
-    return status === 'success' && data !== undefined
-      ? { id, status, data: data as Data } // may be any JSON value
-      : { id, status: 'error', error: toRemoteFunctionError(error) }
+  if (typeof id !== 'string' || !id) {
+    return null
   }
 
-  if (typeof observable === 'string' && data !== undefined) {
-    return { observable, data }
+  if (status === 'next') {
+    return { id, status, data }
   }
 
-  return null
+  if (status === 'done') {
+    return { id, status }
+  }
+
+  return status === 'success' && data !== undefined
+    ? { id, status, data: data as Data } // may be any JSON value
+    : { id, status: 'error', error: toRemoteFunctionError(error) }
 }
 
 export default class AndroidConnection implements Connection {
@@ -56,6 +66,7 @@ export default class AndroidConnection implements Connection {
   protected onReceive: (data: ReceivableData) => void
 
   protected port: MessagePort | null = null
+  protected readonly observers: Map<string, Observer> = new Map()
   protected connected: Deferred<void> | null = null
 
   constructor({ rpcURL, context, onReceive }: AndroidConnectionOptions) {
@@ -117,6 +128,18 @@ export default class AndroidConnection implements Connection {
 
   receive(data: ReceivableData): void {
     this.onReceive(data)
+  }
+
+  observe(name: string, observer: Observer): () => void {
+    assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
+    const id = generateId()
+    this.observers.set(id, observer)
+    this.port.postMessage(JSON.stringify({ id, subscribe: name }))
+
+    return () => {
+      this.observers.delete(id)
+      this.port?.postMessage(JSON.stringify({ id, unsubscribe: true }))
+    }
   }
 
   private handleContextMessage = (event: MessageEvent<unknown>): void => {
@@ -194,7 +217,17 @@ export default class AndroidConnection implements Connection {
       return
     }
 
-    this.receive(message)
+    const observer = this.observers.get(message.id)
+
+    if (message.status === 'next') {
+      observer?.next(message.data)
+    } else if (message.status === 'done') {
+      observer?.done()
+    } else if (observer && message.status === 'error') {
+      observer.error(ClientError.fromRemoteFunctionError(message.error))
+    } else {
+      this.receive(message)
+    }
   }
 
   private handlePortMessageError = (event: MessageEvent<unknown>): void => {

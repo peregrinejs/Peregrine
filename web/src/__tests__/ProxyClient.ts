@@ -1,9 +1,6 @@
 import { from } from 'rxjs'
 import { expect, it, vi } from 'vitest'
 
-import type RemoteObservableEvent from '../RemoteObservableEvent'
-
-import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import LocalConnector from '../LocalConnector'
@@ -18,7 +15,6 @@ type ConnectorInterface = {
 }
 
 const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const connector = new LocalConnector<ConnectorInterface>({
     interface: {
       'fn1': async () => {
@@ -34,7 +30,6 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
       },
       ...interfaceOverrides,
     },
-    events,
   })
 
   return new ProxyClient<{
@@ -47,7 +42,7 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
     >
       ? AsyncGenerator<T, TReturn, TNext>
       : ConnectorInterface[K]
-  }>({ connector, events })
+  }>({ connector })
 }
 
 it('should allow instantiation with new', async () => {

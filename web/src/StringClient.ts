@@ -1,16 +1,14 @@
 import type Client from './Client'
 import type Connector from './Connector'
 import type Data from './Data'
-import type RemoteObservableEvent from './RemoteObservableEvent'
 
 import { ErrorMessages } from './Client'
 import ClientError from './ClientError'
 import assert from './lib/assert'
-import AsyncIterableSubject from './lib/AsyncIterableSubject'
-import Broadcast from './lib/Broadcast'
 import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { detectPlatform } from './lib/Platform'
+import ObservableReader from './ObservableReader'
 
 export type RemoteFunction<I, O> = (arg: I) => Promise<O>
 export type RemoteObservable<T> = AsyncIterable<T>
@@ -25,7 +23,6 @@ export type RemoteFunctions<T extends RemoteInterface> = {
 
 export interface StringClientConfig {
   readonly connector?: Connector
-  readonly events?: AsyncIterableSubject<RemoteObservableEvent>
 }
 
 export default class StringClient<T extends RemoteInterface> implements Client {
@@ -36,17 +33,14 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     RemoteFunction<unknown, unknown>
   > = new Map()
 
-  private readonly _broadcasts: Map<string, Broadcast<any>> = new Map()
+  private readonly _readers: Set<ObservableReader> = new Set()
 
   private _connector: Promise<Connector> | null = null
+  private _connected: Connector | null = null
   private _disconnecting: Promise<void> | null = null
-  private _events: AsyncIterableSubject<RemoteObservableEvent>
 
   constructor(config: StringClientConfig = {}) {
     this._options = config
-    this._events = config.events ?? new AsyncIterableSubject()
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this._subscribeToEvents()
   }
 
   async connect(context: Window = globalThis.window): Promise<void> {
@@ -89,14 +83,9 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     assert(typeof name === 'string', ErrorMessages.BAD_ENDPOINT_NAME)
 
     if (name.endsWith('$')) {
-      let broadcast = this._broadcasts.get(name)
-
-      if (!broadcast) {
-        broadcast = new Broadcast()
-        this._broadcasts.set(name, broadcast)
-      }
-
-      return broadcast.observe() as T[N]
+      return {
+        [Symbol.asyncIterator]: () => this._read(name),
+      } as RemoteObservable<unknown> as T[N]
     }
 
     let fn = this._functionCache.get(name)
@@ -139,10 +128,18 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     return fn(arg) as ReturnType<RemoteFunctions<T>[N]>
   }
 
-  private async _subscribeToEvents(): Promise<void> {
-    for await (const event of this._events) {
-      this._broadcasts.get(event.observable)?.next(event.data)
+  private _read(name: string): ObservableReader {
+    const reader = new ObservableReader(name, () => {
+      this._readers.delete(reader)
+    })
+
+    this._readers.add(reader)
+
+    if (this._connected) {
+      reader.subscribe(this._connected)
     }
+
+    return reader
   }
 
   private async _connect(context: Window): Promise<Connector> {
@@ -152,11 +149,23 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     const connector = await this._loadConnector(context)
     await connector.connect()
+    this._connected = connector
+
+    for (const reader of this._readers) {
+      reader.subscribe(connector)
+    }
+
     return connector
   }
 
   private async _disconnect(connecting: Promise<Connector>): Promise<void> {
     const connector = await connecting
+    this._connected = null
+
+    for (const reader of this._readers) {
+      reader.unsubscribe()
+    }
+
     await connector.disconnect()
   }
 
@@ -173,7 +182,6 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       const { default: AndroidConnector } = await import('./AndroidConnector')
       return new AndroidConnector({
         context,
-        events: this._events,
       })
     }
 
@@ -181,7 +189,6 @@ export default class StringClient<T extends RemoteInterface> implements Client {
       const { default: iOSConnector } = await import('./iOSConnector')
       return new iOSConnector({
         context,
-        events: this._events,
       })
     }
 

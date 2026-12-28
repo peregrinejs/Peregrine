@@ -1,36 +1,12 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 import type { ReceivableData } from '../Connection'
-import type RemoteObservableEvent from '../RemoteObservableEvent'
 
 import { ErrorMessages } from '../Client'
 import iOSConnection from '../iOSConnection'
 import iOSConnector from '../iOSConnector'
-import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
-
-class FakeEventSource {
-  static last: FakeEventSource
-
-  onopen: (() => void) | null = null
-  onmessage: ((event: { data: string }) => void) | null = null
-  closed = false
-
-  constructor(readonly url: URL) {
-    FakeEventSource.last = this
-  }
-
-  emit(data: string): void {
-    if (!this.closed) {
-      this.onmessage?.({ data })
-    }
-  }
-
-  close(): void {
-    this.closed = true
-  }
-}
 
 const request = { id: '1', function: 'echo', data: 'hi' }
 
@@ -48,12 +24,8 @@ const createConnection = () => {
 
 const connect = async () => {
   const result = createConnection()
-  const connected = result.connection.connect()
-  const source = FakeEventSource.last
-  source.onopen?.()
-  await connected
-
-  return { ...result, source }
+  await result.connection.connect()
+  return result
 }
 
 /**
@@ -70,59 +42,8 @@ const invoke = async (respond: () => Promise<Response>) => {
   return onReceive.mock.calls.map(([data]) => data)
 }
 
-beforeEach(() => {
-  vi.stubGlobal('EventSource', FakeEventSource)
-})
-
 afterEach(() => {
-  vi.unstubAllGlobals()
   vi.restoreAllMocks()
-})
-
-it('should connect once the event source opens', async () => {
-  const { connection } = createConnection()
-  const connected = connection.connect()
-  const source = FakeEventSource.last
-  expect(source.url.href).toBe('peregrine:///__rpc__/subscribe')
-
-  await wait(0)
-  expect(await Promise.race([connected, Promise.resolve('pending')])).toBe(
-    'pending',
-  )
-
-  source.onopen?.()
-  await connected
-})
-
-it.each([
-  ['data', 'count$', '{"count":1}', { count: 1 }],
-  ['no data', 'ping$', '', null],
-  ['data that contains $', 'price$', '"$5 or US$5"', '$5 or US$5'],
-  ['an extra $ in its name', 'a$b$', '1', 1],
-  ['an extra $ in its name and no data', 'a$b$', '', null],
-  ['an extra $ in its name and data', 'a$b$', '{"$c":"$5"}', { $c: '$5' }],
-  ['an extra $ before a number in its name', 'a$1$', '2', 2],
-])('should receive an event with %s', async (_, observable, message, data) => {
-  const { onReceive, source } = await connect()
-  source.emit(observable + message)
-  expect(onReceive.mock.calls).toEqual([[{ observable, data }]])
-})
-
-it.each([
-  ['invalid JSON', 'count${'],
-  ['invalid JSON and an extra $ in its name', 'a$b${'],
-  ['no observable name', '{"count":1}'],
-])('should ignore an event with %s', async (_, message) => {
-  const logError = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { onReceive, source } = await connect()
-  expect(() => {
-    source.emit(message)
-  }).not.toThrow()
-  expect(onReceive).not.toHaveBeenCalled()
-  expect(logError).toHaveBeenCalledTimes(1)
-
-  source.emit('count$1')
-  expect(onReceive.mock.calls).toEqual([[{ observable: 'count$', data: 1 }]])
 })
 
 it.each([
@@ -170,11 +91,8 @@ it.each(['', '.', '..', '/', 'a/b', '/a', 'a/'])(
 it('should reject a call to a function with an unsupported name', async () => {
   const connector = new iOSConnector({
     context: {} as Window,
-    events: new AsyncIterableSubject<RemoteObservableEvent>(),
   })
-  const connected = connector.connect()
-  FakeEventSource.last.onopen?.()
-  await connected
+  await connector.connect()
 
   await expect(
     connector.invoke({ ...request, function: 'a/b' }),
@@ -268,16 +186,10 @@ it.each([
   async (_, status, body, message, code) => {
     const headers = { 'Content-Type': 'application/json' }
     const fetch = async () => new Response(body, { status, headers })
-    const events = new AsyncIterableSubject<RemoteObservableEvent>()
     const context = { fetch } as unknown as Window
-    const connector = new iOSConnector({ context, events })
-    const client = new StringClient({ connector, events })
-    const connected = client.connect()
-    await vi.waitFor(() => {
-      expect(FakeEventSource.last.onopen).not.toBeNull()
-    })
-    FakeEventSource.last.onopen?.()
-    await connected
+    const connector = new iOSConnector({ context })
+    const client = new StringClient({ connector })
+    await client.connect()
 
     await expect(client.invoke('echo')).rejects.toMatchObject({
       name: 'ClientError',
@@ -289,16 +201,12 @@ it.each([
 
 it('should reject a call with an argument that cannot be converted', async () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const context = { fetch } as unknown as Window
-  const connector = new iOSConnector({ context, events })
+  const connector = new iOSConnector({ context })
   const client = new StringClient<{
     echo: (data: object) => Promise<unknown>
-  }>({ connector, events })
-  const connected = client.connect()
-  await wait(0)
-  FakeEventSource.last.onopen?.()
-  await connected
+  }>({ connector })
+  await client.connect()
 
   const circular: Record<string, unknown> = {}
   circular.self = circular
@@ -311,13 +219,9 @@ it('should reject a call with an argument that cannot be converted', async () =>
 })
 
 it('should not keep a call to a function with an unsupported name', async () => {
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
-  const connector = new iOSConnector({ context: {} as Window, events })
-  const client = new StringClient({ connector, events })
-  const connected = client.connect()
-  await wait(0)
-  FakeEventSource.last.onopen?.()
-  await connected
+  const connector = new iOSConnector({ context: {} as Window })
+  const client = new StringClient({ connector })
+  await client.connect()
 
   await expect(client.invoke('a/b')).rejects.toThrow(
     "Function name is not supported on iOS: 'a/b'",
@@ -327,12 +231,9 @@ it('should not keep a call to a function with an unsupported name', async () => 
 
 it('should not keep a call after its response', async () => {
   const fetch = async () => new Response('hi')
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const context = { fetch } as unknown as Window
-  const connector = new iOSConnector({ context, events })
-  const connected = connector.connect()
-  FakeEventSource.last.onopen?.()
-  await connected
+  const connector = new iOSConnector({ context })
+  await connector.connect()
 
   const call = connector.invoke(request)
   expect(connector['invocations'].size).toBe(1)
@@ -346,24 +247,16 @@ it('should reject waiting calls when the client disconnects', async () => {
     new Promise<Response>((resolve) => {
       respond.push(resolve)
     })
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const context = { fetch } as unknown as Window
-  const connector = new iOSConnector({ context, events })
+  const connector = new iOSConnector({ context })
   const client = new StringClient<
     Record<'a' | 'b' | 'c', () => Promise<unknown>>
-  >({ connector, events })
-
-  const connectClient = async () => {
-    const connected = client.connect()
-    await wait(0)
-    FakeEventSource.last.onopen?.()
-    await connected
-  }
+  >({ connector })
 
   const text = (body: string) =>
     new Response(body, { headers: { 'Content-Type': 'text/plain' } })
 
-  await connectClient()
+  await client.connect()
   const calls = Promise.allSettled([client.invoke('a'), client.invoke('b')])
   await wait(0)
   expect(respond).toHaveLength(2)
@@ -371,7 +264,7 @@ it('should reject waiting calls when the client disconnects', async () => {
   await client.disconnect()
   expect(connector['invocations'].size).toBe(0)
 
-  await connectClient()
+  await client.connect()
   const newCall = client.invoke('c')
   await wait(0)
 
@@ -402,95 +295,217 @@ it('should report a failed fetch as an error response', async () => {
   expect(received).toEqual([{ id: '1', status: 'error', error }])
 })
 
-it('should stop sending and receiving after it disconnects', async () => {
-  const { connection, fetch, onReceive, source } = await connect()
+it('should stop sending after it disconnects', async () => {
+  const { connection, fetch } = await connect()
   await connection.disconnect()
-  source.emit('count$1')
-  expect(onReceive).not.toHaveBeenCalled()
   expect(() => {
     connection.send(request)
   }).toThrow(ErrorMessages.NOT_CONNECTED)
   expect(fetch).not.toHaveBeenCalled()
 })
 
-const createClient = () => {
-  const sources: FakeEventSource[] = []
+/**
+ * Create a client for a native side that keeps the stream of each subscription.
+ */
+const createStreams = () => {
+  const streams: {
+    url: string
+    signal: AbortSignal
+    send: (text: string) => void
+    end: () => void
+    break: () => void
+  }[] = []
+  const encoder = new TextEncoder()
 
-  vi.stubGlobal(
-    'EventSource',
-    class extends FakeEventSource {
-      constructor(url: URL) {
-        super(url)
-        sources.push(this)
-        setTimeout(() => this.onopen?.())
+  const fetch = vi.fn<Window['fetch']>(async (url, init) => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const signal = init?.signal
+    signal?.throwIfAborted()
+    const body = new ReadableStream<Uint8Array>({
+      start: (streamController) => {
+        controller = streamController
+      },
+    })
+    const fail = () => {
+      controller.error(new TypeError('Load failed'))
+    }
+    signal?.addEventListener('abort', fail)
+    streams.push({
+      url: url as string,
+      signal: signal as AbortSignal,
+      send: (text) => {
+        controller.enqueue(encoder.encode(text))
+      },
+      end: () => {
+        controller.close()
+      },
+      break: fail,
+    })
+    return new Response(body)
+  })
+  const context = Object.assign(new EventTarget(), { fetch })
+  const connector = new iOSConnector({ context: context as unknown as Window })
+  const client = new StringClient<Record<string, AsyncIterable<unknown>>>({
+    connector,
+  })
+
+  const read = (name: string) => {
+    const values: unknown[] = []
+    const run = async () => {
+      try {
+        for await (const value of client.get(name)) {
+          values.push(value)
+        }
+        values.push('done')
+      } catch (error) {
+        values.push(error)
       }
-    },
-  )
-
-  const fetch: Window['fetch'] = async (_, init) =>
-    new Response(init?.body, { headers: { 'Content-Type': 'text/plain' } })
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
-  const context = { fetch } as unknown as Window
-  const connector = new iOSConnector({ context, events })
-  const client = new StringClient<{
-    echo: (data: string) => Promise<string>
-    count$: AsyncIterable<number>
-  }>({ connector, events })
-
-  const counts: number[] = []
-  const count$ = client.get('count$')
-  const read = async () => {
-    for await (const count of count$) {
-      counts.push(count)
     }
-  }
-  void read()
-
-  const emit = async (count: number) => {
-    for (const source of sources) {
-      source.emit(`count$${count}`)
-    }
-    await wait(0)
+    void run()
+    return values
   }
 
-  return { client, counts, emit }
+  return { client, context, fetch, read, streams }
 }
 
-it('should have one connection after connecting while connected', async () => {
-  const { client, counts, emit } = createClient()
+it('should read each observable from its own stream', async () => {
+  const { client, read, streams } = createStreams()
   await client.connect()
-  await client.connect()
-  await emit(1)
-  expect(counts).toEqual([1])
+  const first = read('count$')
+  const second = read('a?b$')
+  await wait(0)
+  expect(streams.map(({ url }) => url)).toEqual([
+    'peregrine:///__rpc__/subscribe/count%24',
+    'peregrine:///__rpc__/subscribe/a%3Fb%24',
+  ])
 
-  await client.disconnect()
-  await emit(2)
-  expect(counts).toEqual([1])
+  streams[0].send('1\n')
+  streams[1].send('{"a":"$5"}\n')
+  await wait(0)
+  streams[0].end()
+  await wait(0)
+  expect(first).toEqual([1, 'done'])
+  expect(second).toEqual([{ a: '$5' }])
 })
 
-it('should have one connection after connecting while connecting', async () => {
-  const { client, counts, emit } = createClient()
-  const first = client.connect()
-  const call = client.invoke('echo', 'hi')
-  await Promise.all([first, client.connect()])
-  expect(await call).toBe('hi')
-  await emit(1)
-  expect(counts).toEqual([1])
+it('should read events from chunks of any size', async () => {
+  const { client, fetch, read } = createStreams()
+  const bytes = new TextEncoder().encode('"é\\n😀"\n\nnull\n[1]\n')
+  fetch.mockImplementation(async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        for (const byte of bytes) {
+          controller.enqueue(new Uint8Array([byte]))
+        }
+        controller.enqueue(new TextEncoder().encode('2\n3\n'))
+        controller.close()
+      },
+    })
+    return new Response(body)
+  })
+  await client.connect()
+  const values = read('text$')
 
-  await client.disconnect()
-  await emit(2)
-  expect(counts).toEqual([1])
+  await vi.waitFor(() => {
+    expect(values).toEqual(['é\n😀', null, null, [1], 2, 3, 'done'])
+  })
 })
 
-it('should be connected after connecting while disconnecting', async () => {
-  const { client, counts, emit } = createClient()
+it('should abort the request when the reader stops or the client disconnects', async () => {
+  const { client, read, streams } = createStreams()
   await client.connect()
-  const disconnecting = client.disconnect()
-  const connecting = client.connect()
-  const call = client.invoke('echo', 'first')
-  await Promise.all([disconnecting, connecting])
-  expect(await call).toBe('first')
-  expect(await client.invoke('echo', 'second')).toBe('second')
-  await emit(1)
-  expect(counts).toEqual([1])
+  const reader = client.get('a$')[Symbol.asyncIterator]()
+  const values = read('b$')
+  await wait(0)
+  expect(streams.map(({ signal }) => signal.aborted)).toEqual([false, false])
+
+  await reader.return?.()
+  expect(streams.map(({ signal }) => signal.aborted)).toEqual([true, false])
+
+  await client.disconnect()
+  expect(streams.map(({ signal }) => signal.aborted)).toEqual([true, true])
+  await wait(0)
+  expect(values).toEqual([])
+})
+
+it('should throw the error for an observable that cannot be read', async () => {
+  const { client, fetch, read } = createStreams()
+  await client.connect()
+
+  const error = { message: 'No', code: 'OBSERVABLE_NOT_FOUND' }
+  fetch.mockResolvedValueOnce(Response.json(error, { status: 400 }))
+  const unknown = read('unknown$')
+  fetch.mockRejectedValueOnce(new TypeError('Load failed'))
+  const unreachable = read('count$')
+  const unsupported = read('a/b$')
+  await wait(0)
+
+  expect(unknown).toEqual([
+    expect.objectContaining({ name: 'ClientError', ...error }),
+  ])
+  expect(unreachable).toEqual([new TypeError('Load failed')])
+  expect(unsupported).toEqual([
+    expect.objectContaining({
+      message: expect.stringContaining(
+        "Observable name is not supported on iOS: 'a/b$'",
+      ) as string,
+    }),
+  ])
+})
+
+it('should abort the request when an event is malformed', async () => {
+  const { client, read, streams } = createStreams()
+  await client.connect()
+  const values = read('count$')
+  await wait(0)
+  streams[0].send('{\n')
+  await wait(0)
+  expect(values).toEqual([expect.any(SyntaxError)])
+  expect(streams[0].signal.aborted).toBe(true)
+})
+
+it('should subscribe again when the user comes back to the page', async () => {
+  const { client, context, read, streams } = createStreams()
+  await client.connect()
+  const values = read('count$')
+  await wait(0)
+  streams[0].send('1\n')
+  await wait(0)
+  streams[0].break()
+  await wait(0)
+  expect(streams).toHaveLength(1)
+
+  context.dispatchEvent(new Event('pageshow'))
+  await wait(0)
+  expect(streams).toHaveLength(2)
+  streams[1].send('1\n2\n')
+  await wait(0)
+  expect(values).toEqual([1, 1, 2])
+})
+
+it('should not subscribe again after the reader has stopped', async () => {
+  const { client, context, streams } = createStreams()
+  await client.connect()
+  const reader = client.get('count$')[Symbol.asyncIterator]()
+  await wait(0)
+  streams[0].break()
+  await wait(0)
+  await reader.return?.()
+
+  context.dispatchEvent(new Event('pageshow'))
+  await wait(0)
+  expect(streams).toHaveLength(1)
+})
+
+it('should keep one subscription when it connects again', async () => {
+  const { client, read, streams } = createStreams()
+  read('count$')
+  await Promise.all([client.connect(), client.connect()])
+  await client.connect()
+  await wait(0)
+  expect(streams).toHaveLength(1)
+
+  await Promise.all([client.disconnect(), client.connect()])
+  await wait(0)
+  expect(streams.map(({ signal }) => signal.aborted)).toEqual([true, false])
 })

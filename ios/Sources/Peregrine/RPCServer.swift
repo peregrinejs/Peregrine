@@ -7,30 +7,16 @@ internal final class RPCServer: Server, ServerProtocol {
 
     internal let configuration: Configuration
 
-    // Use `subscriptionHandler` and `queuedEvents` only on the main thread.
-    private var subscriptionHandler: ServerResponseHandler?
-    private var subscriptions: Set<AnyCancellable> = Set()
-    private var queuedEvents: [(Event, String)] = []
+    // Use only on the main thread.
+    private var subscriptions: [ObjectIdentifier: AnyCancellable] = [:]
 
     internal init(configuration: Configuration) {
         self.configuration = configuration
         super.init()
 
-        for (observableName, observable) in configuration.observables ?? [:] {
-            if !observableName.hasSuffix("$") {
-                fatalError("Observables must end in a dollar sign ($).")
-            }
-
-            observable
-                .filter { $0 != nil }
-                .receive(on: RunLoop.main)
-                .sink { event in
-                    self.handle(
-                        event: event!, // swiftlint:disable:this force_unwrapping
-                        with: observableName
-                    )
-                }
-                .store(in: &subscriptions)
+        for observableName in (configuration.observables ?? [:]).keys
+            where !observableName.hasSuffix("$") {
+            fatalError("Observables must end in a dollar sign ($).")
         }
     }
 
@@ -96,8 +82,8 @@ internal final class RPCServer: Server, ServerProtocol {
                     usingHandler: handler
                 )
             }
-        case .subscribe:
-            subscribe(request: request, usingHandler: handler)
+        case let .subscribe(observable):
+            subscribe(to: observable, request: request, usingHandler: handler)
         case let .user(url):
             guard let matchers = configuration.pathMatchers else {
                 respondWithNotFound(
@@ -175,9 +161,7 @@ internal final class RPCServer: Server, ServerProtocol {
     }
 
     internal func stopResponding(to handler: ServerResponseHandler) {
-        if handler.id == subscriptionHandler?.id {
-            subscriptionHandler = nil
-        }
+        subscriptions[handler.id] = nil
     }
 
     private func invoke(
@@ -202,12 +186,26 @@ internal final class RPCServer: Server, ServerProtocol {
     }
 
     private func subscribe(
+        to observableKey: String,
         request: URLRequest,
         usingHandler handler: ServerResponseHandler
     ) {
+        guard let observable = configuration.observables?[observableKey] else {
+            let call = Call(request: Request(data: nil)) { response in
+                self.respond(to: request, with: response, usingHandler: handler)
+            }
+
+            call.fail(
+                "Observable not found: '\(observableKey)'",
+                code: RPCError.unknownObservable.description
+            )
+
+            return
+        }
+
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let httpHeaders = headers()
-            .merging(["Content-Type": "text/event-stream"]) { $1 }
+            .merging(["Content-Type": "application/x-ndjson"]) { $1 }
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: 200,
@@ -217,55 +215,29 @@ internal final class RPCServer: Server, ServerProtocol {
 
         handler.didReceive(response: httpResponse)
 
-        DispatchQueue.main.async {
+        // Wait for the main thread, so that the web app gets events from functions
+        // that it calls after this.
+        DispatchQueue.main.sync {
             guard handler.isActive else { return }
 
-            self.subscriptionHandler = handler
+            subscriptions[handler.id] = observable
+                .compactMap { $0 }
+                .sink(
+                    receiveCompletion: { [weak self] _ in
+                        handler.didFinish()
+                        DispatchQueue.main.async { self?.stopResponding(to: handler) }
+                    },
+                    receiveValue: { event in
+                        handler.didReceive(bytes: event.data + Data("\n".utf8))
 
-            for (event, key) in self.queuedEvents {
-                self.handle(event: event, with: key)
-            }
-
-            self.queuedEvents.removeAll()
+                        log(
+                            """
+                            Observable '\(observableKey)' sent \(event.data.count) bytes.
+                            """,
+                            level: .debug
+                        )
+                    }
+                )
         }
-    }
-
-    private func handle(event: Event, with key: String) {
-        let value = event.data
-
-        guard let handler = subscriptionHandler else {
-            queuedEvents.append((event, key))
-
-            // Invalid UTF-8 must be replaced, not rejected as `String(data:encoding:)` does.
-            // swiftlint:disable:next optional_data_string_conversion
-            let decodedValue = String(decoding: value, as: UTF8.self)
-
-            log(
-                """
-                Observable '\(key)' sent value '\(decodedValue)' while the \
-                subscription connection was not active (likely because it was \
-                not yet established). It has been queued for delivery upon \
-                the next subscription.
-                """,
-                level: .warn
-            )
-
-            return
-        }
-
-        let bytes = (
-            Data("data: \(key)".utf8) +
-                value +
-                Data("\n\n".utf8)
-        )
-
-        handler.didReceive(bytes: bytes)
-
-        log(
-            """
-            Observable '\(key)' sent \(value.count) bytes.
-            """,
-            level: .debug
-        )
     }
 }

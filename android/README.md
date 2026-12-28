@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
 
 - **`baseUrl`**: use `assets.uri(...)` to load the web app bundled into your app. Use a remote URL only for development, such as a local dev server. It requires the `INTERNET` permission.
 - **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.
-- **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`).
+- **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`). Each reader in the web app collects the flow on its own, so use a `StateFlow` if new readers need the latest value, and `shareIn` to run a flow only once.
 - **`pathHandlers`**: optional `WebViewAssetLoader.PathHandler`s, served to the web view under `https://peregrine/__user__/`.
 
 Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
