@@ -16,7 +16,7 @@ internal class Server(private val frame: WebFrame) {
             frame.configuration.appUrl.origin -> handleAppUrl(url)
             frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
-        }?.also { allowSkipping(it, request) }
+        }?.also { allowSkipping(request, it) }
     }
 
     private fun handleAppUrl(url: Uri): WebResourceResponse? {
@@ -69,7 +69,7 @@ internal class Server(private val frame: WebFrame) {
         }
     }
 
-    private fun allowSkipping(response: WebResourceResponse, request: WebResourceRequest) {
+    private fun allowSkipping(request: WebResourceRequest, response: WebResourceResponse) {
         // 0 is a response without a status, which the web view treats as 200.
         if (response.statusCode != 0 && response.statusCode != 200) return
 
