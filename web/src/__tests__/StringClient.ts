@@ -491,7 +491,7 @@ it('should look up the global window when it connects', async () => {
   vi.spyOn(AndroidConnector.prototype, 'connect').mockResolvedValue()
   const client = new StringClient<EchoInterface>()
   await expect(client.url('file')).rejects.toThrow(
-    'Cannot connect without a `window`. Pass one to the constructor: `{ context }`.',
+    'Cannot connect without a `window`.',
   )
 
   vi.stubGlobal('window', { navigator: { userAgent: 'Android' } })
