@@ -1,5 +1,6 @@
 package com.peregrinejs
 
+import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.peregrinejs.ext.*
@@ -12,17 +13,15 @@ internal class Server(private val frame: WebFrame) {
         val url = request.url
 
         return when (url.origin) {
-            frame.configuration.appUrl.origin -> handleAppRequest(request)
+            frame.configuration.appUrl.origin -> handleAppUrl(url)
             frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
-        }
+        }?.also { allowSkipping(it, request) }
     }
 
-    private fun handleAppRequest(request: WebResourceRequest): WebResourceResponse? {
-        val url = request.url
-
+    private fun handleAppUrl(url: Uri): WebResourceResponse? {
         return if (frame.configuration.local && frame.configuration.appUrl contains url)
-            appHandler.handle(url.normalizedPath).also { allowSkipping(it, request) }
+            appHandler.handle(url.normalizedPath)
         else
             null
     }
@@ -33,7 +32,7 @@ internal class Server(private val frame: WebFrame) {
 
         return when (segments.firstOrNull()) {
             PEREGRINE_RPC_DIRECTIVE -> handleRpcDirective(request)
-            PEREGRINE_USER_DIRECTIVE -> handleUserDirective(request)
+            PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
             else -> null
         }
     }
@@ -49,8 +48,7 @@ internal class Server(private val frame: WebFrame) {
             WebResourceResponses.BadRequest()
     }
 
-    private fun handleUserDirective(request: WebResourceRequest): WebResourceResponse? {
-        val url = request.url
+    private fun handleUserDirective(url: Uri): WebResourceResponse? {
         val segments = url.pathSegments
         val path = "/${segments.drop(1).joinToString("/")}"
         val handlerPath = "$path/"
@@ -59,9 +57,7 @@ internal class Server(private val frame: WebFrame) {
             .path(directivePath)
             .build()
 
-        return frame.assetLoader.shouldInterceptRequest(directiveUrl)
-            ?.also(::allowAppOrigin)
-            ?.also { allowSkipping(it, request) }
+        return frame.assetLoader.shouldInterceptRequest(directiveUrl)?.also(::allowAppOrigin)
     }
 
     private fun allowAppOrigin(response: WebResourceResponse) {
@@ -77,11 +73,10 @@ internal class Server(private val frame: WebFrame) {
         // 0 is a response without a status, which the web view treats as 200.
         if (response.statusCode != 0 && response.statusCode != 200) return
 
-        val range = request.requestHeaders.entries
-            .find { it.key.equals("Range", ignoreCase = true) }?.value ?: return
-        val start = Regex("bytes=(\\d+)-").matchEntire(range)?.groupValues?.get(1)?.toLongOrNull() ?: return
+        val range = request.requestHeaders["Range"] ?: return
+        val start = range.removeSurrounding("bytes=", "-").toIntOrNull() ?: return
         val size = response.data?.available() ?: return
-        if (start >= size) return
+        if (start !in 0 until size) return
 
         // The web view skips to the start itself, so the data must stay the whole file.
         response.setStatusCodeAndReasonPhrase(206, "Partial Content")

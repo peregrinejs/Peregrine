@@ -17,8 +17,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -42,7 +40,10 @@ class WebViewTest {
                 baseUrl = activity.assets.uri("www"),
                 functions = mapOf("greet" to { call -> call.respond("Hello, ${call.request.text}!") }),
                 observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }),
-                pathHandlers = mapOf("/images/" to ImagePathHandler(), "/audio/" to AudioPathHandler()),
+                pathHandlers = mapOf(
+                    "/images/" to ImagePathHandler(),
+                    "/assets/" to WebViewAssetLoader.AssetsPathHandler(activity),
+                ),
             )
             val context = object : ContextWrapper(activity) {
                 override fun startActivity(intent: Intent) {
@@ -156,25 +157,25 @@ class WebViewTest {
     }
 
     @Test
-    fun skipsInAudioFromPathHandlers() {
-        assertEquals(
-            "50 10",
-            run(
+    fun skipsInAudio() {
+        for (url in listOf("/silence.mp3", "https://peregrine/__user__/assets/www/silence.mp3")) {
+            assertEquals(url, "50 10", run(
                 """
-                const audio = new Audio('https://peregrine/__user__/audio/silence.wav');
-                const skip = time => new Promise((resolve, reject) => {
+                const audio = new Audio('$url');
+                const wait = name => new Promise((resolve, reject) => {
+                    audio.addEventListener(name, resolve, { once: true });
                     audio.onerror = () => reject(audio.error.message);
-                    audio.onseeked = () => resolve(audio.currentTime);
+                });
+                const skip = async time => {
                     audio.currentTime = time;
-                });
-                await new Promise((resolve, reject) => {
-                    audio.onerror = () => reject(audio.error.message);
-                    audio.onloadedmetadata = resolve;
-                });
+                    await wait('seeked');
+                    return audio.currentTime;
+                };
+                await wait('loadedmetadata');
                 return await skip(50) + ' ' + await skip(10);
                 """
-            )
-        )
+            ))
+        }
     }
 
     @Test
@@ -274,20 +275,6 @@ class WebViewTest {
             val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$height"/>"""
 
             return WebResourceResponse("image/svg+xml", "UTF-8", svg.byteInputStream())
-        }
-    }
-
-    private class AudioPathHandler : WebViewAssetLoader.PathHandler {
-        override fun handle(path: String): WebResourceResponse {
-            val rate = 8000
-            val size = 60 * rate
-            val wav = ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN)
-                .put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray()).putInt(16)
-                .putShort(1).putShort(1).putInt(rate).putInt(rate).putShort(1).putShort(8)
-                .put("data".toByteArray()).putInt(size)
-            wav.array().fill(128.toByte(), fromIndex = 44)
-
-            return WebResourceResponse("audio/wav", null, wav.array().inputStream())
         }
     }
 
