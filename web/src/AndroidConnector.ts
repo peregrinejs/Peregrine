@@ -9,14 +9,16 @@ export interface AndroidConnectorConfig extends BaseConnectorConfig {
 }
 
 export default class AndroidConnector extends BaseConnector {
+  protected readonly rpcURL: URL
   protected readonly userURL: URL
   protected readonly transport: AndroidTransport
 
   constructor(config: Readonly<AndroidConnectorConfig>) {
     super(config)
+    this.rpcURL = config.rpcURL ?? new URL('https://peregrine/__rpc__/')
     this.userURL = config.userURL ?? new URL('https://peregrine/__user__/')
     this.transport = new AndroidTransport({
-      rpcURL: config.rpcURL ?? new URL('https://peregrine/__rpc__/'),
+      rpcURL: this.rpcURL,
       context: this.context,
       onReceive: this.receive,
     })
