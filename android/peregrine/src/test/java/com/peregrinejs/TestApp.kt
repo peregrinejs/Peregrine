@@ -105,12 +105,13 @@ internal class TestRequest(
     private val url: String,
     private val isForMainFrame: Boolean = false,
     private val origin: String? = null,
+    private val method: String = "GET",
 ) : WebResourceRequest {
     override fun getUrl(): Uri = Uri.parse(url)
     override fun isForMainFrame() = isForMainFrame
     override fun isRedirect() = false
     override fun hasGesture() = false
-    override fun getMethod() = "GET"
+    override fun getMethod() = method
     override fun getRequestHeaders() = listOfNotNull(origin?.let { "Origin" to it }).toMap()
 }
 
