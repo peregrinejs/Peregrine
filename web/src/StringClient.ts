@@ -1,13 +1,11 @@
-import type {
-  ClientConfig,
-  RemoteFunction,
-  RemoteFunctions,
-  RemoteInterface,
-  RemoteObservable,
-} from './Client'
 import type Client from './Client'
+import type ClientConfig from './ClientConfig'
 import type Connector from './Connector'
 import type Data from './Data'
+import type RemoteFunction from './RemoteFunction'
+import type RemoteFunctions from './RemoteFunctions'
+import type RemoteInterface from './RemoteInterface'
+import type RemoteObservable from './RemoteObservable'
 
 import { ErrorMessages } from './Client'
 import ClientError from './ClientError'
