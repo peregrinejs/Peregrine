@@ -154,18 +154,19 @@ final class WebFrameTests: XCTestCase {
         waitForPage { show(makeFrame().view) }
     }
 
-    func testPageWorksAfterFrameIsFreed() throws {
-        weak var frame: WebFrame?
+    func testIsFreedAfterViewIsUpdatedWithNewFrame() {
+        assertIsFreed { frame in
+            waitForPage { show(frame.view) }
+            show(makeFrame().view)
+        }
+    }
 
+    func testPageWorksAfterViewIsUpdatedWithNewFrame() throws {
         autoreleasepool {
-            let newFrame = makeFrame()
-            frame = newFrame
-            waitForPage { show(newFrame.view) }
+            waitForPage { show(makeFrame().view) }
         }
         let shown = try XCTUnwrap(webView(in: window))
-        // SwiftUI keeps the web view, but not the frame, when a parent view creates a new one.
         show(makeFrame().view)
-        waitUntilFreed { frame }
 
         XCTAssertTrue(webView(in: window) === shown)
         waitForPage { shown.reload() }

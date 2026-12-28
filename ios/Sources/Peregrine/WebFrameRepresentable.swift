@@ -6,6 +6,11 @@ public struct WebFrameRepresentable: UIViewRepresentable {
 
     public typealias UIViewType = WKWebView
 
+    /// SwiftUI keeps the coordinator, and so the frame, while the page is on screen.
+    public func makeCoordinator() -> WebFrame {
+        frame
+    }
+
     public func makeUIView(context _: Context) -> WKWebView {
         let webView = frame.webView
         frame.loadBaseURL()

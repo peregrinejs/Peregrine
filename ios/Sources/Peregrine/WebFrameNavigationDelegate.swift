@@ -1,14 +1,15 @@
 import WebKit
 
 internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
+    internal weak var frame: WebFrame?
     internal weak var initialNavigation: WKNavigation?
 
-    private let appURL: URL
-    private let rpcServer: RPCServer
+    private var _frame: WebFrame {
+        guard let frame = frame else {
+            fatalError("WebFrameNavigationDelegate lost reference to WebFrame.")
+        }
 
-    internal init(appURL: URL, rpcServer: RPCServer) {
-        self.appURL = appURL
-        self.rpcServer = rpcServer
+        return frame
     }
 
     func webView(
@@ -45,7 +46,7 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
         _: WKWebView,
         didCommit _: WKNavigation! // swiftlint:disable:this implicitly_unwrapped_optional
     ) {
-        rpcServer.endSubscriptions()
+        frame?.rpcServer.endSubscriptions()
     }
 
     func webView(
@@ -62,6 +63,8 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
+        let appURL = _frame.configuration.appURL
+
         // Cancel navigation if the request doesn't have a valid URL
         guard let requestURL = navigationAction.request.url,
               let requestScheme = requestURL.scheme

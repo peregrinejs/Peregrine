@@ -111,11 +111,8 @@ public final class WebFrame: Frame {
             name: "peregrine"
         )
 
-        let webView = WebFrameWebView(frame: .zero, configuration: webViewConfiguration)
-        let webViewNavigationDelegate = WebFrameNavigationDelegate(
-            appURL: configuration.appURL,
-            rpcServer: rpcServer
-        )
+        let webView = WKWebView(frame: .zero, configuration: webViewConfiguration)
+        let webViewNavigationDelegate = WebFrameNavigationDelegate()
         let webViewUIDelegate = WebFrameUIDelegate()
 
         webView.allowsLinkPreview = false
@@ -130,8 +127,8 @@ public final class WebFrame: Frame {
         webView.scrollView.bounces = configuration.webViewOptions.scrollView.bounces
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.uiDelegate = webViewUIDelegate
-        webView.delegates = [webViewNavigationDelegate, webViewUIDelegate]
 
+        webViewNavigationDelegate.frame = self
         webViewUIDelegate.frame = self
 
         _webView = webView
