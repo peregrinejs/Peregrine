@@ -1,0 +1,4 @@
+body: Awaiting a `ProxyClient`, or returning it from an async function, no longer waits forever. `JSON.stringify(client)` no longer calls a native function. If your app has a native function named `then` or `toJSON`, call it with `client.invoke('then')` or `client.invoke('toJSON')`.
+time: 2026-12-28T14:38:59.707408-07:00
+custom:
+    Platforms: web

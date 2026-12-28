@@ -117,6 +117,38 @@ it('should proxy functions named connect and disconnect', async () => {
   expect(await client.disconnect('b')).toBe('disconnect b')
 })
 
+it('should resolve to itself when awaited', async () => {
+  const client = createClient()
+  const { nested } = client
+
+  expect((await Promise.resolve(client)) === client).toBe(true)
+  expect((await Promise.resolve(nested)) === nested).toBe(true)
+})
+
+it('should reach functions named then and toJSON only by name', async () => {
+  const names = ['then', 'toJSON', 'nested.then', 'nested.toJSON'] as const
+  type Interface = Record<
+    (typeof names)[number],
+    (data: string) => Promise<string>
+  >
+  const connector = new LocalConnector({
+    interface: Object.fromEntries(
+      names.map((name) => [name, async (data: string) => `${name} ${data}`]),
+    ),
+  })
+  const client = new ProxyClient<Interface>({ connector })
+
+  expect(client.then).toBeUndefined()
+  expect(client.toJSON).toBeUndefined()
+  expect(client.nested.then).toBeUndefined()
+  expect(client.nested.toJSON).toBeUndefined()
+
+  expect(await client.invoke('then', 'a')).toBe('then a')
+  expect(await client.get('toJSON')('b')).toBe('toJSON b')
+  expect(await client.invoke('nested.then', 'c')).toBe('nested.then c')
+  expect(await client.get('nested.toJSON')('d')).toBe('nested.toJSON d')
+})
+
 it('should proxy function calls to the connector', async () => {
   const spy = vi.fn().mockReturnValue('pong')
   const client = createClient({ fn2: spy })
