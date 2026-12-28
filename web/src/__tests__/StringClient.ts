@@ -90,8 +90,7 @@ const collect = <T>(iterable: AsyncIterable<T>): T[] => {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  read()
+  void read()
 
   return values
 }

@@ -1,4 +1,5 @@
 import type Connector from './Connector'
+import type Data from './Data'
 import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunction from './RemoteFunction'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
@@ -36,14 +37,12 @@ export default class LocalConnector<
     assert(typeof fn === 'function', ErrorMessages.BAD_INVOCATION)
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const data = await fn(request.data)
+      const data = (await fn(request.data)) as Data
 
       return {
         type: 'response',
         id: request.id,
         status: 'success',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data,
       }
     } catch (e) {
@@ -66,8 +65,7 @@ export default class LocalConnector<
   subscribe(name: string, events: AsyncIterableSubject<unknown>): string {
     const id = generateId()
     this.subscriptions.set(id, events)
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.subscribeToObservable(
+    void this.subscribeToObservable(
       id,
       this.interface[name] as () => RemoteObservable<unknown>,
       events,

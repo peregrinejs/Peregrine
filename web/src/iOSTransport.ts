@@ -34,13 +34,11 @@ export default class iOSTransport implements Transport {
       case 'invoke': {
         // Throw here, so that the caller gets this error and not an error response.
         const invokeURL = this.getInvokeURL(message.function)
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        this.sendRemoteFunctionRequest(message, invokeURL)
+        void this.sendRemoteFunctionRequest(message, invokeURL)
         break
       }
       case 'subscribe': {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        this.subscribe(message.id, message.observable)
+        void this.subscribe(message.id, message.observable)
         break
       }
       case 'unsubscribe': {

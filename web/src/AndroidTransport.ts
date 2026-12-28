@@ -4,7 +4,7 @@ import type Transport from './Transport'
 
 import assert from './lib/assert'
 import Deferred from './lib/Deferred'
-import { log } from './lib/log'
+import log from './lib/log'
 import { toRemoteError } from './RemoteError'
 
 export interface AndroidTransportConfig {

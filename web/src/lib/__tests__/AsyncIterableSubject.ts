@@ -37,9 +37,9 @@ it('should emit a single value and continue looping', async () => {
     expect(true).toBe(false) // won't reach because it should continue looping
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  const finished = subscribe()
   subject.next(1)
+  await Promise.race([finished, wait(5)])
 })
 
 it('should queue values until they are consumed', async () => {
@@ -71,13 +71,14 @@ it('should iterate and emit correct values', async () => {
     expect(true).toBe(false) // won't reach because it should continue looping
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  const finished = subscribe()
 
   for (const n of [1, 2, 3]) {
     await wait(5)
     subject.next(n)
   }
+
+  await Promise.race([finished, wait(5)])
 })
 
 it('should iterate and finish when done() is called', async () => {
@@ -93,8 +94,7 @@ it('should iterate and finish when done() is called', async () => {
     expect(true).toBe(true)
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  const finished = subscribe()
 
   for (const n of [1, 2, 3]) {
     await wait(1)
@@ -103,6 +103,7 @@ it('should iterate and finish when done() is called', async () => {
 
   await wait(5)
   subject.done()
+  await finished
 })
 
 it('should emit values fed synchronously to a waiting iterator', async () => {
@@ -304,8 +305,11 @@ it('should not wait for a value that is a promise', async () => {
   subject.next(never)
   subject.next(never)
 
-  expect((await waiting).value).toBe(never) // eslint-disable-line unicorn/no-await-expression-member
-  expect((await reader.next()).value).toBe(never) // eslint-disable-line unicorn/no-await-expression-member
+  const first = await waiting
+  const second = await reader.next()
+
+  expect(first.value).toBe(never)
+  expect(second.value).toBe(never)
 })
 
 it.each([
