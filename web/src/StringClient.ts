@@ -34,7 +34,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     RemoteFunction<unknown, unknown>
   > = new Map()
 
-  private _connectorPromise: Promise<Connector> | null = null
+  private _connector: Connector | Promise<Connector> | null = null
 
   constructor(config: StringClientConfig = {}) {
     this._options = config
@@ -152,16 +152,13 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     }
   }
 
-  private _getConnector(): Promise<Connector> {
-    this._connectorPromise ??= this._loadConnector()
-    return this._connectorPromise
+  private async _getConnector(): Promise<Connector> {
+    this._connector ??= this._options.connector ?? this._loadPlatformConnector()
+
+    return this._connector
   }
 
-  private async _loadConnector(): Promise<Connector> {
-    if (this._options.connector) {
-      return this._options.connector
-    }
-
+  private async _loadPlatformConnector(): Promise<Connector> {
     const context = this._options.context ?? globalThis.window
 
     assert(isNonNull(context), ErrorMessages.MISSING_CONTEXT)
