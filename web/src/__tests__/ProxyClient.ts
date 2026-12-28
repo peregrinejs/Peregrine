@@ -125,8 +125,15 @@ it('should resolve to itself when awaited', async () => {
   expect((await Promise.resolve(nested)) === nested).toBe(true)
 })
 
-it('should reach functions named then and toJSON only by name', async () => {
-  const names = ['then', 'toJSON', 'nested.then', 'nested.toJSON'] as const
+it('should reach functions with names used by JavaScript and frameworks only by name', async () => {
+  const names = [
+    'then',
+    'toJSON',
+    '__v_raw',
+    'nested.then',
+    'nested.toJSON',
+    'nested.__v_raw',
+  ] as const
   type Interface = Record<
     (typeof names)[number],
     (data: string) => Promise<string>
@@ -140,13 +147,16 @@ it('should reach functions named then and toJSON only by name', async () => {
 
   expect(client.then).toBeUndefined()
   expect(client.toJSON).toBeUndefined()
+  expect(client.__v_raw).toBeUndefined()
   expect(client.nested.then).toBeUndefined()
   expect(client.nested.toJSON).toBeUndefined()
+  expect(client.nested.__v_raw).toBeUndefined()
 
   expect(await client.invoke('then', 'a')).toBe('then a')
   expect(await client.get('toJSON')('b')).toBe('toJSON b')
   expect(await client.invoke('nested.then', 'c')).toBe('nested.then c')
   expect(await client.get('nested.toJSON')('d')).toBe('nested.toJSON d')
+  expect(await client.invoke('__v_raw', 'e')).toBe('__v_raw e')
 })
 
 it('should proxy function calls to the connector', async () => {

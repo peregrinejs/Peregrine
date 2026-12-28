@@ -1,4 +1,8 @@
-body: Awaiting a `ProxyClient`, or returning it from an async function, no longer waits forever. `JSON.stringify(client)` no longer calls a native function. If your app has a native function named `then` or `toJSON`, call it with `client.invoke('then')` or `client.invoke('toJSON')`.
+body: |-
+    Awaiting a `ProxyClient`, or returning it from an async function, no longer waits forever.
+      - `JSON.stringify(client)` no longer calls a native function.
+      - Putting a client in a Vue `ref()` no longer fails with "Maximum call stack size exceeded".
+      - If your app has a native function named `then` or `toJSON`, or whose name starts with `__`, call it with `client.invoke()`, such as `client.invoke('then')`.
 time: 2026-12-28T14:38:59.707408-07:00
 custom:
     Platforms: web

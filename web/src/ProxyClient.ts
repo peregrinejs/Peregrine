@@ -29,13 +29,17 @@ const createProxy = (
       return (client as ProxyClient<any>).invoke(basePath, ...args)
     },
     get: (_, property): unknown => {
-      // Otherwise `await` and `JSON.stringify()` call them as native functions.
-      if (property === 'then' || property === 'toJSON') {
-        return undefined
-      }
-
       if (typeof property === 'symbol' || targetProperties.has(property)) {
         return target[property as keyof typeof target]
+      }
+
+      // `await`, `JSON.stringify()` and Vue (`__v_raw`) look for these.
+      if (
+        property === 'then' ||
+        property === 'toJSON' ||
+        property.startsWith('__')
+      ) {
+        return undefined
       }
 
       const endpointPath = basePath ? `${basePath}.${property}` : property
