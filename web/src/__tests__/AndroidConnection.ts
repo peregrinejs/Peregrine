@@ -25,7 +25,10 @@ const request = {
 
 const createConnection = () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
-  const context = Object.assign(new EventTarget(), { fetch })
+  const context = Object.assign(new EventTarget(), {
+    fetch,
+    navigator: { userAgent: 'Android' },
+  })
   const onReceive = vi.fn<(data: ReceivableData) => void>()
   const connection = new AndroidConnection({
     rpcURL: new URL('https://peregrine/__rpc__/'),
@@ -268,13 +271,11 @@ it.each([
   'should reject a call that receives a response with %s',
   async (_, response, message, code) => {
     const { context, postToWindow } = createConnection()
-    const connector = new AndroidConnector({
+    const connecting = AndroidConnector.connect({
       context: context as unknown as Window,
     })
-    const client = new StringClient({ connector })
-    const call = client.invoke('echo')
-    await wait(0)
     const port = postToWindow('peregrine:connect')
+    const client = new StringClient({ connector: await connecting })
 
     port.postMessage.mockImplementation((json) => {
       const { id } = JSON.parse(json) as RemoteFunctionRequest
@@ -283,7 +284,7 @@ it.each([
       })
     })
 
-    await expect(call).rejects.toMatchObject({
+    await expect(client.invoke('echo')).rejects.toMatchObject({
       name: 'ClientError',
       message,
       code,
@@ -302,17 +303,16 @@ it.each([
   'should reject and not keep a call with %s',
   async (_, argument, message) => {
     const { context, postToWindow } = createConnection()
-    const connector = new AndroidConnector({
+    const connecting = AndroidConnector.connect({
       context: context as unknown as Window,
     })
+    const port = postToWindow('peregrine:connect')
+    const connector = await connecting
     const client = new StringClient<{
       echo: (data: object) => Promise<unknown>
     }>({ connector })
-    const call = client.invoke('echo', argument)
-    await wait(0)
-    const port = postToWindow('peregrine:connect')
 
-    await expect(call).rejects.toThrow(message)
+    await expect(client.invoke('echo', argument)).rejects.toThrow(message)
     expect(connector['invocations'].size).toBe(0)
     expect(port.postMessage).not.toHaveBeenCalled()
   },
@@ -328,12 +328,11 @@ it.each([
   'should not keep a call after %s, and ignore a second one',
   async (_, response) => {
     const { context, postToWindow } = createConnection()
-    const connector = new AndroidConnector({
+    const connecting = AndroidConnector.connect({
       context: context as unknown as Window,
     })
-    const connected = connector.connect()
     const port = postToWindow('peregrine:connect')
-    await connected
+    const connector = await connecting
 
     const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
     const unknownCall: unknown = expect.stringContaining(
@@ -376,15 +375,13 @@ it.each([
 
 it('should use the newest port when one from a failed attempt arrives late', async () => {
   const { context, fetch, postToWindow } = createConnection()
-  const connector = new AndroidConnector({
-    context: context as unknown as Window,
-  })
+  const config = { context: context as unknown as Window }
   fetch.mockRejectedValueOnce(new TypeError('Load failed'))
-  await expect(connector.connect()).rejects.toThrow('Load failed')
+  await expect(AndroidConnector.connect(config)).rejects.toThrow('Load failed')
 
-  const connected = connector.connect()
+  const connecting = AndroidConnector.connect(config)
   const latePort = postToWindow('peregrine:connect')
-  await connected
+  const connector = await connecting
   const port = postToWindow('peregrine:connect')
   void connector.invoke(request)
 
@@ -421,12 +418,9 @@ const createClient = () => {
     return new Response()
   })
 
-  const connector = new AndroidConnector({
-    context: context as unknown as Window,
-  })
   const client = new StringClient<{
     echo: (data: string) => Promise<string>
-  }>({ connector })
+  }>({ context: context as unknown as Window })
 
   return { client, ports }
 }
@@ -472,13 +466,10 @@ const connectClient = async (
     return new Response()
   })
 
-  const connector = new AndroidConnector({
-    context: context as unknown as Window,
-  })
   const client = new StringClient<{
     count$: AsyncIterable<number>
     ping: () => Promise<unknown>
-  }>({ connector })
+  }>({ context: context as unknown as Window })
 
   return { client, received }
 }

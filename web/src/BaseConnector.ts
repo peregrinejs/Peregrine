@@ -5,13 +5,10 @@ import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
 
-import { ErrorMessages } from './Client'
 import ClientError from './ClientError'
 import { isDataEmpty } from './Data'
-import assert from './lib/assert'
 import Deferred from './lib/Deferred'
 import generateId from './lib/generateId'
-import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 
 export interface BaseConnectorConfig {
@@ -19,11 +16,10 @@ export interface BaseConnectorConfig {
 }
 
 export default abstract class BaseConnector implements Connector {
-  abstract createConnection(): Connection
   abstract url(path: string): Promise<URL>
 
+  protected abstract readonly connection: Connection
   protected readonly context: Window
-  protected connection: Connection | null = null
 
   protected readonly invocations: Map<
     string,
@@ -37,14 +33,9 @@ export default abstract class BaseConnector implements Connector {
     this.context = config.context
   }
 
-  async connect(): Promise<void> {
-    this.connection = this.createConnection()
-  }
-
   async invoke(
     request: RemoteFunctionRequest,
   ): Promise<RemoteFunctionResponse> {
-    assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
     const response = new Deferred<RemoteFunctionResponse>()
 
     if (isDataEmpty(request.data)) {
@@ -72,7 +63,6 @@ export default abstract class BaseConnector implements Connector {
   }
 
   subscribe(name: string, events: AsyncIterableSubject<unknown>): string {
-    assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
     const id = generateId()
     log.debug('⬆️ [sub: %s] %s', id, name)
     this.subscriptions.set(id, events)
@@ -83,7 +73,7 @@ export default abstract class BaseConnector implements Connector {
   unsubscribe(id: string): void {
     if (this.subscriptions.delete(id)) {
       log.debug('⬆️ [sub: %s] unsubscribe', id)
-      this.connection?.send({ type: 'unsubscribe', id })
+      this.connection.send({ type: 'unsubscribe', id })
     }
   }
 

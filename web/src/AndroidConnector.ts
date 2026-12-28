@@ -11,15 +11,21 @@ export interface AndroidConnectorConfig extends BaseConnectorConfig {
 export default class AndroidConnector extends BaseConnector {
   protected readonly rpcURL: URL
   protected readonly userURL: URL
+  protected readonly connection: AndroidConnection
 
-  constructor(config: Readonly<AndroidConnectorConfig>) {
+  static async connect(
+    config: Readonly<AndroidConnectorConfig>,
+  ): Promise<AndroidConnector> {
+    const connector = new AndroidConnector(config)
+    await connector.connection.connect()
+    return connector
+  }
+
+  private constructor(config: Readonly<AndroidConnectorConfig>) {
     super(config)
     this.rpcURL = config.rpcURL ?? new URL('https://peregrine/__rpc__/')
     this.userURL = config.userURL ?? new URL('https://peregrine/__user__/')
-  }
-
-  createConnection(): AndroidConnection {
-    return new AndroidConnection({
+    this.connection = new AndroidConnection({
       rpcURL: this.rpcURL,
       context: this.context,
       onReceive: (data) => {
@@ -30,12 +36,6 @@ export default class AndroidConnector extends BaseConnector {
         }
       },
     })
-  }
-
-  override async connect(): Promise<void> {
-    const connection = this.createConnection()
-    await connection.connect()
-    this.connection = connection
   }
 
   async url(path: string): Promise<URL> {

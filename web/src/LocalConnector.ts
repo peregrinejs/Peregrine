@@ -28,8 +28,6 @@ export default class LocalConnector<
     this.interface = config.interface
   }
 
-  async connect(): Promise<void> {}
-
   async invoke(
     request: RemoteFunctionRequest,
   ): Promise<RemoteFunctionResponse> {

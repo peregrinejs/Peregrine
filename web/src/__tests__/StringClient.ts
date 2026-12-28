@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type Connection from '../Connection'
 import type { SendableData } from '../Connection'
 
+import AndroidConnection from '../AndroidConnection'
 import AndroidConnector from '../AndroidConnector'
 import BaseConnector from '../BaseConnector'
 import { ErrorMessages } from '../Client'
@@ -15,18 +16,16 @@ import StringClient from '../StringClient'
 class TestConnector extends BaseConnector {
   readonly observers: { id: string; name: string }[] = []
 
-  createConnection(): Connection {
-    return {
-      send: (data: SendableData) => {
-        if (data.type === 'subscribe') {
-          this.observers.push({ id: data.id, name: data.observable })
-        } else if (data.type === 'unsubscribe') {
-          const index = this.observers.findIndex(({ id }) => id === data.id)
-          assert(index !== -1, 'Not subscribed.')
-          this.observers.splice(index, 1)
-        }
-      },
-    }
+  protected readonly connection: Connection = {
+    send: (data: SendableData) => {
+      if (data.type === 'subscribe') {
+        this.observers.push({ id: data.id, name: data.observable })
+      } else if (data.type === 'unsubscribe') {
+        const index = this.observers.findIndex(({ id }) => id === data.id)
+        assert(index !== -1, 'Not subscribed.')
+        this.observers.splice(index, 1)
+      }
+    },
   }
 
   async url(path: string): Promise<URL> {
@@ -76,6 +75,8 @@ const createClient = async () => {
 
   return { client, connector }
 }
+
+const android = { navigator: { userAgent: 'Android' } } as Window
 
 const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
 
@@ -210,8 +211,14 @@ it('should subscribe when an observable is read, not when it is accessed', async
 })
 
 it('should not connect before the first use', async () => {
-  const { client, connector } = await createClient()
-  const connect = vi.spyOn(connector, 'connect')
+  const connector = new TestConnector({ context: android })
+  const connect = vi
+    .spyOn(AndroidConnector, 'connect')
+    .mockResolvedValue(connector as unknown as AndroidConnector)
+  const client = new StringClient<{
+    a$: AsyncIterable<number>
+    echo: (data: string) => Promise<unknown>
+  }>({ context: android })
   client.get('echo')
   client.get('a$')
   await flush()
@@ -327,14 +334,15 @@ it('should ignore events that arrive after a loop stopped', async () => {
 })
 
 it('should subscribe once for a loop that starts while connecting', async () => {
-  const connector = new TestConnector({ context: {} as Window })
+  const connector = new TestConnector({ context: android })
   const connected = new Deferred<void>()
-  const connect = connector.connect.bind(connector)
-  vi.spyOn(connector, 'connect').mockImplementation(async () => {
+  vi.spyOn(AndroidConnector, 'connect').mockImplementation(async () => {
     await connected.promise
-    await connect()
+    return connector as unknown as AndroidConnector
   })
-  const client = new StringClient<{ a$: AsyncIterable<number> }>({ connector })
+  const client = new StringClient<{ a$: AsyncIterable<number> }>({
+    context: android,
+  })
   const values = collect(client.get('a$'))
   await flush()
   expect(connector.observers).toHaveLength(0)
@@ -383,13 +391,14 @@ type EchoInterface = {
  * Create a client whose connection attempts wait to be settled by the test.
  */
 const createPendingClient = () => {
-  const connector = new TestConnector({ context: {} as Window })
+  const connector = new TestConnector({ context: android })
   const attempts: Deferred<void>[] = []
 
-  vi.spyOn(connector, 'connect').mockImplementation(() => {
+  vi.spyOn(AndroidConnector, 'connect').mockImplementation(async () => {
     const attempt = new Deferred<void>()
     attempts.push(attempt)
-    return attempt.promise
+    await attempt.promise
+    return connector as unknown as AndroidConnector
   })
   vi.spyOn(connector, 'url').mockResolvedValue(new URL('test://file'))
   vi.spyOn(connector, 'subscribe').mockReturnValue('1')
@@ -400,9 +409,7 @@ const createPendingClient = () => {
     data,
   }))
 
-  const client = new StringClient<EchoInterface>({
-    connector,
-  })
+  const client = new StringClient<EchoInterface>({ context: android })
 
   return { client, attempts }
 }
@@ -488,7 +495,7 @@ it('should fail when the platform is not recognized', async () => {
 })
 
 it('should look up the global window when it connects', async () => {
-  vi.spyOn(AndroidConnector.prototype, 'connect').mockResolvedValue()
+  vi.spyOn(AndroidConnection.prototype, 'connect').mockResolvedValue()
   const client = new StringClient<EchoInterface>()
   await expect(client.url('file')).rejects.toThrow(
     'Cannot connect without a `window`.',
@@ -501,7 +508,7 @@ it('should look up the global window when it connects', async () => {
 })
 
 it('should prefer the context option over the global window', async () => {
-  vi.spyOn(AndroidConnector.prototype, 'connect').mockResolvedValue()
+  vi.spyOn(AndroidConnection.prototype, 'connect').mockResolvedValue()
   vi.stubGlobal('window', { navigator: { userAgent: '' } })
   const context = { navigator: { userAgent: 'Android' } } as Window
   const client = new StringClient<EchoInterface>({ context })

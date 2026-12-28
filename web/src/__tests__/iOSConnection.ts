@@ -91,7 +91,6 @@ it('should reject a call to a function with an unsupported name', async () => {
   const connector = new iOSConnector({
     context: {} as Window,
   })
-  await connector.connect()
 
   await expect(
     connector.invoke({ ...request, function: 'a/b' }),
@@ -235,7 +234,6 @@ it('should not keep a call after its response', async () => {
   const fetch = async () => new Response('hi')
   const context = { fetch } as unknown as Window
   const connector = new iOSConnector({ context })
-  await connector.connect()
 
   const call = connector.invoke(request)
   expect(connector['invocations'].size).toBe(1)

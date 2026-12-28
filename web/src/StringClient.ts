@@ -168,9 +168,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   private async _createConnector(): Promise<Connector> {
     try {
-      const connector = await this._loadConnector()
-      await connector.connect()
-      return connector
+      return await this._loadConnector()
     } catch (error) {
       this._connectorPromise = null
       throw error
@@ -190,7 +188,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     if (platform === 'android') {
       const { default: AndroidConnector } = await import('./AndroidConnector')
-      return new AndroidConnector({
+      return await AndroidConnector.connect({
         context,
       })
     }

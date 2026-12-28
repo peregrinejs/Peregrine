@@ -3,7 +3,6 @@ import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 
 export default interface Connector {
-  connect(): Promise<void>
   invoke(request: RemoteFunctionRequest): Promise<RemoteFunctionResponse>
 
   /**
