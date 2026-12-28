@@ -1,0 +1,4 @@
+body: The app no longer crashes if the page reloads just as a function responds from a background thread.
+time: 2026-12-28T15:22:25.710017-07:00
+custom:
+    Platforms: Android
