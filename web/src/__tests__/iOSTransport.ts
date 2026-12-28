@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
-import type { ReceivableData } from '../Connection'
+import type { ReceivableData } from '../Transport'
 
 import { ErrorMessages } from '../Client'
-import iOSConnection from '../iOSConnection'
 import iOSConnector from '../iOSConnector'
+import iOSTransport from '../iOSTransport'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -15,25 +15,25 @@ const request = {
   data: 'hi',
 }
 
-const createConnection = () => {
+const createTransport = () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
   const onReceive = vi.fn<(data: ReceivableData) => void>()
-  const connection = new iOSConnection({
+  const transport = new iOSTransport({
     rpcURL: new URL('peregrine:///__rpc__/'),
     context: { fetch } as unknown as Window,
     onReceive,
   })
 
-  return { connection, fetch, onReceive }
+  return { transport, fetch, onReceive }
 }
 
 /**
- * Call a function, and return everything that the connection receives.
+ * Call a function, and return everything that the transport receives.
  */
 const invoke = async (respond: () => Promise<Response>) => {
-  const { connection, fetch, onReceive } = createConnection()
+  const { transport, fetch, onReceive } = createTransport()
   fetch.mockImplementation(respond)
-  connection.send(request)
+  transport.send(request)
   await vi.waitFor(() => {
     expect(onReceive).toHaveBeenCalled()
   })
@@ -49,8 +49,8 @@ it.each([
   ['text', 'héllo', 'héllo'],
   ['JSON', { name: 'héllo' }, '{"name":"héllo"}'],
 ])('should call a function with %s', async (_, data, expectedBody) => {
-  const { connection, fetch } = createConnection()
-  connection.send({ ...request, data })
+  const { transport, fetch } = createTransport()
+  transport.send({ ...request, data })
   expect(fetch).toHaveBeenCalledTimes(1)
 
   const [url, init] = fetch.mock.calls[0]
@@ -69,8 +69,8 @@ it.each([
   ['é😀', '%C3%A9%F0%9F%98%80'],
   ['...', '...'],
 ])('should escape the function name %j', async (name, escapedName) => {
-  const { connection, fetch } = createConnection()
-  connection.send({ ...request, function: name })
+  const { transport, fetch } = createTransport()
+  transport.send({ ...request, function: name })
   expect(fetch.mock.calls[0][0]).toBe(
     `peregrine:///__rpc__/invoke/${escapedName}`,
   )
@@ -79,9 +79,9 @@ it.each([
 it.each(['', '.', '..', '/', 'a/b', '/a', 'a/'])(
   'should not call a function with the unsupported name %j',
   async (name) => {
-    const { connection, fetch } = createConnection()
+    const { transport, fetch } = createTransport()
     expect(() => {
-      connection.send({ ...request, function: name })
+      transport.send({ ...request, function: name })
     }).toThrow(`Name is not supported on iOS: '${name}'`)
     expect(fetch).not.toHaveBeenCalled()
   },
@@ -112,8 +112,8 @@ it.each([
     [254, 255],
   ],
 ])('should call a function with %s', async (_, data, expectedBytes) => {
-  const { connection, fetch } = createConnection()
-  connection.send({ ...request, data })
+  const { transport, fetch } = createTransport()
+  transport.send({ ...request, data })
 
   const body = await new Response(fetch.mock.calls[0][1]?.body).arrayBuffer()
   expect([...new Uint8Array(body)]).toEqual(expectedBytes)
@@ -454,15 +454,15 @@ it('should ignore a request to unsubscribe that fails', async () => {
 })
 
 it('should not keep a subscription that has ended', async () => {
-  const { connection, fetch } = createConnection()
+  const { transport, fetch } = createTransport()
   const ids = ['1', '2']
 
   for (const id of ids) {
     fetch.mockResolvedValue(new Response('[1]'))
-    connection.send({ type: 'subscribe', id, observable: 'count$' })
-    connection.send({ type: 'unsubscribe', id })
+    transport.send({ type: 'subscribe', id, observable: 'count$' })
+    transport.send({ type: 'unsubscribe', id })
   }
 
-  expect(connection['subscriptions'].size).toBe(0)
+  expect(transport['subscriptions'].size).toBe(0)
   await wait(0)
 })

@@ -1,11 +1,11 @@
 import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import type Connection from '../Connection'
-import type { SendableData } from '../Connection'
+import type Transport from '../Transport'
+import type { SendableData } from '../Transport'
 
-import AndroidConnection from '../AndroidConnection'
 import AndroidConnector from '../AndroidConnector'
+import AndroidTransport from '../AndroidTransport'
 import BaseConnector from '../BaseConnector'
 import { ErrorMessages } from '../Client'
 import assert from '../lib/assert'
@@ -16,7 +16,7 @@ import StringClient from '../StringClient'
 class TestConnector extends BaseConnector {
   readonly observers: { id: string; name: string }[] = []
 
-  protected readonly connection: Connection = {
+  protected readonly transport: Transport = {
     send: (data: SendableData) => {
       if (data.type === 'subscribe') {
         this.observers.push({ id: data.id, name: data.observable })
@@ -47,7 +47,7 @@ class TestConnector extends BaseConnector {
   }
 
   /**
-   * Receive an event the way a connection does: synchronously.
+   * Receive an event the way a transport does: synchronously.
    */
   emit(name: string, data: unknown): void {
     for (const entry of this.observers) {
@@ -495,7 +495,7 @@ it('should fail when the platform is not recognized', async () => {
 })
 
 it('should look up the global window when it connects', async () => {
-  vi.spyOn(AndroidConnection.prototype, 'connect').mockResolvedValue()
+  vi.spyOn(AndroidTransport.prototype, 'connect').mockResolvedValue()
   const client = new StringClient<EchoInterface>()
   await expect(client.url('file')).rejects.toThrow(
     'Cannot connect without a `window`.',
@@ -508,7 +508,7 @@ it('should look up the global window when it connects', async () => {
 })
 
 it('should prefer the context option over the global window', async () => {
-  vi.spyOn(AndroidConnection.prototype, 'connect').mockResolvedValue()
+  vi.spyOn(AndroidTransport.prototype, 'connect').mockResolvedValue()
   vi.stubGlobal('window', { navigator: { userAgent: '' } })
   const context = { navigator: { userAgent: 'Android' } } as Window
   const client = new StringClient<EchoInterface>({ context })

@@ -1,9 +1,9 @@
-import type Connection from './Connection'
 import type Connector from './Connector'
 import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
+import type Transport from './Transport'
 
 import ClientError from './ClientError'
 import { isDataEmpty } from './Data'
@@ -18,7 +18,7 @@ export interface BaseConnectorConfig {
 export default abstract class BaseConnector implements Connector {
   abstract url(path: string): Promise<URL>
 
-  protected abstract readonly connection: Connection
+  protected abstract readonly transport: Transport
   protected readonly context: Window
 
   protected readonly invocations: Map<
@@ -53,7 +53,7 @@ export default abstract class BaseConnector implements Connector {
     this.invocations.set(request.id, response)
 
     try {
-      this.connection.send(request)
+      this.transport.send(request)
     } catch (error) {
       this.invocations.delete(request.id)
       throw error
@@ -66,14 +66,14 @@ export default abstract class BaseConnector implements Connector {
     const id = generateId()
     log.debug('⬆️ [sub: %s] %s', id, name)
     this.subscriptions.set(id, events)
-    this.connection.send({ type: 'subscribe', id, observable: name })
+    this.transport.send({ type: 'subscribe', id, observable: name })
     return id
   }
 
   unsubscribe(id: string): void {
     if (this.subscriptions.delete(id)) {
       log.debug('⬆️ [sub: %s] unsubscribe', id)
-      this.connection.send({ type: 'unsubscribe', id })
+      this.transport.send({ type: 'unsubscribe', id })
     }
   }
 

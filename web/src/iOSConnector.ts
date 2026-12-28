@@ -1,7 +1,7 @@
 import type { BaseConnectorConfig } from './BaseConnector'
 
 import BaseConnector from './BaseConnector'
-import iOSConnection from './iOSConnection'
+import iOSTransport from './iOSTransport'
 
 export interface iOSConnectorConfig extends BaseConnectorConfig {
   readonly rpcURL?: URL
@@ -11,13 +11,13 @@ export interface iOSConnectorConfig extends BaseConnectorConfig {
 export default class iOSConnector extends BaseConnector {
   protected readonly rpcURL: URL
   protected readonly userURL: URL
-  protected readonly connection: iOSConnection
+  protected readonly transport: iOSTransport
 
   constructor(config: Readonly<iOSConnectorConfig>) {
     super(config)
     this.rpcURL = config.rpcURL ?? new URL('peregrine:///__rpc__/')
     this.userURL = config.userURL ?? new URL('peregrine:///__user__/')
-    this.connection = new iOSConnection({
+    this.transport = new iOSTransport({
       rpcURL: this.rpcURL,
       context: this.context,
       onReceive: (data) => {

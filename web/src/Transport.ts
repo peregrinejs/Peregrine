@@ -6,7 +6,7 @@ import type RemoteObservableRequest from './RemoteObservableRequest'
 export type SendableData = RemoteFunctionRequest | RemoteObservableRequest
 export type ReceivableData = RemoteFunctionResponse | RemoteObservableEvent
 
-export default interface Connection {
+export default interface Transport {
   /**
    * Send data to the remote interface.
    *

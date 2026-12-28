@@ -1,8 +1,8 @@
-import type { ReceivableData, SendableData } from './Connection'
-import type Connection from './Connection'
 import type Data from './Data'
 import type RemoteError from './RemoteError'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
+import type { ReceivableData, SendableData } from './Transport'
+import type Transport from './Transport'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
@@ -10,20 +10,20 @@ import generateId from './lib/generateId'
 import wait from './lib/wait'
 import { toRemoteError } from './RemoteError'
 
-export interface iOSConnectionOptions {
+export interface iOSTransportOptions {
   readonly rpcURL: URL
   readonly context: Window
   readonly onReceive: (data: ReceivableData) => void
 }
 
-export default class iOSConnection implements Connection {
+export default class iOSTransport implements Transport {
   protected rpcURL: URL
   protected context: Window
   protected onReceive: (data: ReceivableData) => void
 
   protected readonly subscriptions: Map<string, AbortController> = new Map()
 
-  constructor({ rpcURL, context, onReceive }: iOSConnectionOptions) {
+  constructor({ rpcURL, context, onReceive }: iOSTransportOptions) {
     this.rpcURL = rpcURL
     this.context = context
     this.onReceive = onReceive

@@ -1,6 +1,6 @@
-import type { ReceivableData, SendableData } from './Connection'
-import type Connection from './Connection'
 import type Data from './Data'
+import type { ReceivableData, SendableData } from './Transport'
+import type Transport from './Transport'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
@@ -9,7 +9,7 @@ import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 import { toRemoteError } from './RemoteError'
 
-export interface AndroidConnectionOptions {
+export interface AndroidTransportOptions {
   readonly rpcURL: URL
   readonly context: Window
   readonly onReceive: (data: ReceivableData) => void
@@ -61,7 +61,7 @@ const parseMessage = (json: unknown): ReceivableData | null => {
   }
 }
 
-export default class AndroidConnection implements Connection {
+export default class AndroidTransport implements Transport {
   protected rpcURL: URL
   protected context: Window
   protected onReceive: (data: ReceivableData) => void
@@ -69,7 +69,7 @@ export default class AndroidConnection implements Connection {
   protected port: MessagePort | null = null
   protected readonly connecting = new Deferred<void>()
 
-  constructor({ rpcURL, context, onReceive }: AndroidConnectionOptions) {
+  constructor({ rpcURL, context, onReceive }: AndroidTransportOptions) {
     this.rpcURL = rpcURL
     this.context = context
     this.onReceive = onReceive
