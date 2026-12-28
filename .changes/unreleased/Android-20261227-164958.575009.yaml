@@ -1,4 +1,0 @@
-body: A form in your web app that posts to another site no longer replaces your app with that site. As on iOS, the address now opens in the browser, without the form data. If your app posts to a payment or login page that then returns to your app, that will no longer work.
-time: 2026-12-27T16:49:58.575009-07:00
-custom:
-    Platforms: Android

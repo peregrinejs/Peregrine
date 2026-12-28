@@ -1,4 +1,0 @@
-body: Your web app can now read files from path handlers with `fetch()`, as on iOS. Before, only elements such as `<img>` could load them.
-time: 2026-12-27T15:48:59.892501-07:00
-custom:
-    Platforms: Android
