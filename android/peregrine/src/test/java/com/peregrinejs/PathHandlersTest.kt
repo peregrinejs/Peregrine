@@ -202,7 +202,7 @@ class PathHandlersTest {
 
         for ((path, headers) in mapOf("files/a.mp4" to emptyMap(), "headers/a.mp4" to mapOf("ETag" to "1"))) {
             for (start in listOf(0, 4, 9)) {
-                val response = app.request("https://peregrine/__user__/$path", range = "bytes=$start-")
+                val response = app.request("https://peregrine/__user__/$path", headers = mapOf("Range" to "bytes=$start-"))
 
                 assertEquals(206, response?.statusCode)
                 assertEquals(headers + allowed + ("Content-Range" to "bytes $start-9/10"), response?.responseHeaders)
@@ -213,10 +213,10 @@ class PathHandlersTest {
 
     @Test
     fun `other responses stay as the handler made them`() {
-        val headers = mapOf("Access-Control-Allow-Origin" to "*", "Content-Range" to "bytes 4-9/10")
+        val handlerHeaders = mapOf("Access-Control-Allow-Origin" to "*", "Content-Range" to "bytes 4-9/10")
         val respond = { status: Int, reason: String ->
             WebViewAssetLoader.PathHandler {
-                WebResourceResponse("video/mp4", null, status, reason, headers, "0123456789".byteInputStream())
+                WebResourceResponse("video/mp4", null, status, reason, handlerHeaders, "0123456789".byteInputStream())
             }
         }
         val app = TestApp(
@@ -231,8 +231,9 @@ class PathHandlersTest {
             )
         )
         val status = { path: String, range: String? ->
-            val response = app.request("https://peregrine/__user__/$path/", range = range)
-            if (path !in listOf("empty", "blank")) assertEquals(headers, response?.responseHeaders)
+            val headers = range?.let { mapOf("Range" to it) }.orEmpty()
+            val response = app.request("https://peregrine/__user__/$path/", headers = headers)
+            if (path !in listOf("empty", "blank")) assertEquals(handlerHeaders, response?.responseHeaders)
             response?.statusCode
         }
 

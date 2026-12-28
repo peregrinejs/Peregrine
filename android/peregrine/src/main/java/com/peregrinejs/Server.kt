@@ -73,7 +73,8 @@ internal class Server(private val frame: WebFrame) {
         // 0 is a response without a status, which the web view treats as 200.
         if (response.statusCode != 0 && response.statusCode != 200) return
 
-        val range = request.requestHeaders["Range"] ?: return
+        val range = request.requestHeaders.entries
+            .find { it.key.equals("Range", ignoreCase = true) }?.value ?: return
         val start = range.removeSurrounding("bytes=", "-").toIntOrNull() ?: return
         val size = response.data?.available() ?: return
         if (start !in 0 until size) return
