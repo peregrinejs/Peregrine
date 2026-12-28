@@ -74,9 +74,8 @@ for await (const status of client.status$) {
   bundle, and crashes if that folder is missing.
 - `functions`: functions the web content can call. Each receives a `Call` and
   should finish with `respond` or `fail`.
-- `observables`: Combine publishers of `Event?` values. Names must end in `$`. Each
-  reader in the web content subscribes on its own, so use a `CurrentValueSubject`
-  if new readers need the latest value.
+- `observables`: Combine publishers of `Event?` values. Names must end in `$`. Use a
+  `CurrentValueSubject` to start each loop with the latest value.
 - `pathHandlers`: handlers that serve files at a path, such as
   `InternalStoragePathHandler(directory:)`. The web content gets their URLs from
   `client.url(path)`.

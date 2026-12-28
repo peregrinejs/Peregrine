@@ -52,12 +52,7 @@ The package exports two clients:
 
 If a native function fails, its promise rejects with an error that has a `message` and a `code` (a string or `null`).
 
-You can read an observable anywhere, even before `connect()`. Each `for await` loop has its own native subscription, which starts with the loop:
-
-- If the native observable has a current value, the loop gets it first. Events sent before the loop started are missed.
-- The subscription ends when you leave the loop, for example with `break`.
-- The loop ends when the native observable finishes. It throws an error, like a function call, if the observable fails or does not exist.
-- After `disconnect()`, the loop waits. It subscribes again when the client connects.
+Read an observable with `for await`, anywhere in your app, even before `connect()`. Each loop starts with the current value, if there is one, and then gets every new event until you leave the loop. It misses events sent before it started.
 
 ## Development
 
