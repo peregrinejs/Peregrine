@@ -70,15 +70,18 @@ jobs:
       - run: swiftlint --strict .
         working-directory: ios
       - run: |
-          xcodebuild build \
+          xcodebuild build-for-testing \
             -scheme Peregrine \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO
       - run: |
           simulator=$(scripts/ios-simulator.sh)
-          xcodebuild test \
+          # Without `never`, Xcode collects diagnostics for minutes even when every
+          # test passes.
+          xcodebuild test-without-building \
             -scheme Peregrine \
             -destination "id=$simulator" \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
 
   web:
