@@ -1,3 +1,4 @@
+import Combine
 @testable import Peregrine
 import XCTest
 
@@ -34,11 +35,10 @@ final class RPCServerTests: XCTestCase {
             )
         )
         let recorder = ResponseRecorder()
+        var request = URLRequest(url: try XCTUnwrap(URL(string: url), line: line))
+        request.setValue("app://", forHTTPHeaderField: "Origin")
 
-        server.respond(
-            to: URLRequest(url: try XCTUnwrap(URL(string: url), line: line)),
-            usingHandler: recorder
-        )
+        server.respond(to: request, usingHandler: recorder)
 
         return recorder
     }
@@ -65,6 +65,59 @@ final class RPCServerTests: XCTestCase {
         try assertResponse(to: "peregrine:///__rpc__/invoke/greet", is: 200, "Hello!")
     }
 
+    func testAllowsOnlyOriginOfApp() throws {
+        for allowedOrigin in ["app://", "http://localhost:8080"] {
+            let origins = [
+                allowedOrigin, nil, "null", "app://other", "http://localhost", "https://example.com"
+            ]
+
+            for origin in origins {
+                let statusCode = origin == allowedOrigin ? 200 : 400
+                var calls: [String] = []
+                let events = Just<Event?>(Event(1)).handleEvents(
+                    receiveSubscription: { _ in calls.append("subscribe") }
+                )
+                let server = RPCServer(
+                    configuration: RPCServer.Configuration(
+                        scheme: "peregrine",
+                        allowedOrigin: allowedOrigin,
+                        functions: [
+                            "greet": { call in
+                                calls.append("invoke")
+                                call.respond(with: "Hello!")
+                            }
+                        ],
+                        observables: ["event$": events.eraseToAnyPublisher()],
+                        pathHandlers: nil
+                    )
+                )
+
+                for path in ["invoke/greet", "subscribe/event$/1", "unsubscribe/1"] {
+                    let url = try XCTUnwrap(URL(string: "peregrine:///__rpc__/\(path)"))
+                    var request = URLRequest(url: url)
+                    request.setValue(origin, forHTTPHeaderField: "Origin")
+                    let recorder = ResponseRecorder()
+                    let responded = expectation(description: path)
+
+                    // The server waits for the main thread.
+                    DispatchQueue.global().async { [request] in
+                        server.respond(to: request, usingHandler: recorder)
+                        responded.fulfill()
+                    }
+                    wait(for: [responded], timeout: 10)
+
+                    XCTAssertEqual(
+                        recorder.response?.statusCode,
+                        statusCode,
+                        "\(path) from \(origin ?? "nil")"
+                    )
+                }
+
+                XCTAssertEqual(calls, origin == allowedOrigin ? ["invoke", "subscribe"] : [])
+            }
+        }
+    }
+
     func testTextIsNilOnlyWithoutData() throws {
         // The web client sends no body when a function is called without data.
         let bodies: [(Data?, String?)] = [
@@ -88,6 +141,7 @@ final class RPCServerTests: XCTestCase {
             let url = try XCTUnwrap(URL(string: "peregrine:///__rpc__/invoke/save"))
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
+            request.setValue("app://", forHTTPHeaderField: "Origin")
             request.httpBody = body
 
             server.respond(to: request, usingHandler: ResponseRecorder())

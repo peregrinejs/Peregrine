@@ -34,7 +34,13 @@ internal final class RPCServer: Server, ServerProtocol {
         usingHandler handler: ServerResponseHandler
     ) -> Operation? {
         do {
-            return try Operation(request: request)
+            return try Operation(request: request, allowedOrigin: configuration.allowedOrigin)
+        } catch OperationError.originNotAllowed {
+            respondWithBadRequest(
+                to: request,
+                message: "Bad Request",
+                usingHandler: handler
+            )
         } catch let OperationError.unknownNamespace(namespace) {
             respondWithNotFound(
                 to: request,
