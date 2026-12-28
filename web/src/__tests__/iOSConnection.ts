@@ -1,4 +1,3 @@
-import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import type { ReceivableData } from '../Connection'
@@ -362,7 +361,7 @@ const createRequests = () => {
     })
     return new Response(body)
   })
-  const context = Object.assign(new EventTarget(), { fetch })
+  const context = { fetch }
   const connector = new iOSConnector({ context: context as unknown as Window })
   const client = new StringClient<Record<string, AsyncIterable<unknown>>>({
     connector,
@@ -384,7 +383,7 @@ const createRequests = () => {
     return values
   }
 
-  return { client, context, fetch, read, requests, unsubscribed }
+  return { client, fetch, read, requests, unsubscribed }
 }
 
 const getId = ({ url }: { url: string }) => url.split('/').pop()
@@ -485,8 +484,8 @@ it('should abort the request when an event is malformed', async () => {
   expect(requests[0].signal.aborted).toBe(true)
 })
 
-it('should start again when the user comes back to the page', async () => {
-  const { client, context, read, requests, unsubscribed } = createRequests()
+it('should start again when a request breaks', async () => {
+  const { client, read, requests, unsubscribed } = createRequests()
   await client.connect()
   const values = read('count$')
   await wait(0)
@@ -496,10 +495,7 @@ it('should start again when the user comes back to the page', async () => {
   await wait(0)
   expect(requests).toHaveLength(2)
 
-  expect(getEventListeners(context, 'pageshow')).toHaveLength(1)
-  context.dispatchEvent(new Event('pageshow'))
-  expect(getEventListeners(context, 'pageshow')).toHaveLength(0)
-  await wait(0)
+  await wait(150)
   expect(requests).toHaveLength(3)
   expect(unsubscribed).toEqual([getId(requests[1])])
   expect(getId(requests[2])).not.toBe(getId(requests[1]))
@@ -509,7 +505,7 @@ it('should start again when the user comes back to the page', async () => {
 })
 
 it('should not subscribe again after the reader has stopped', async () => {
-  const { client, context, requests } = createRequests()
+  const { client, requests } = createRequests()
   await client.connect()
   const reader = client.get('count$')[Symbol.asyncIterator]()
   await wait(0)
@@ -517,8 +513,7 @@ it('should not subscribe again after the reader has stopped', async () => {
   await wait(0)
   await reader.return?.()
 
-  context.dispatchEvent(new Event('pageshow'))
-  await wait(0)
+  await wait(150)
   expect(requests).toHaveLength(1)
 })
 

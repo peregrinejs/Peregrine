@@ -8,6 +8,7 @@ import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
 import { log } from './lib/log'
+import wait from './lib/wait'
 import { toRemoteError } from './RemoteError'
 
 export interface iOSConnectionOptions {
@@ -98,9 +99,9 @@ export default class iOSConnection implements Connection {
             throw error
           }
 
-          // iOS breaks requests when the user leaves the page, and can restore
-          // the page later. The broken response may have had events, so start again.
-          await this.waitForPage()
+          // iOS breaks requests when the page navigates, even if it then stays or
+          // is restored later. The response may have had events, so start again.
+          await wait(100)
           await this.unsubscribe(nativeId)
           nativeId = generateId()
           continue
@@ -139,12 +140,6 @@ export default class iOSConnection implements Connection {
     } catch {
       // The native side ends the subscription of a page that is gone.
     }
-  }
-
-  private async waitForPage(): Promise<void> {
-    await new Promise((resolve) => {
-      this.context.addEventListener('pageshow', resolve, { once: true })
-    })
   }
 
   private getURL(
