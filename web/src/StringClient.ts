@@ -83,9 +83,11 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     assert(typeof name === 'string', ErrorMessages.BAD_ENDPOINT_NAME)
 
     if (name.endsWith('$')) {
-      return {
+      const observable: RemoteObservable<unknown> = {
         [Symbol.asyncIterator]: () => this._read(name),
-      } as RemoteObservable<unknown> as T[N]
+      }
+
+      return observable as T[N]
     }
 
     let fn = this._functionCache.get(name)
