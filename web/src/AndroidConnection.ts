@@ -67,7 +67,7 @@ export default class AndroidConnection implements Connection {
   protected onReceive: (data: ReceivableData) => void
 
   protected port: MessagePort | null = null
-  protected connected: Deferred<void> | null = null
+  protected connecting: Deferred<void> | null = null
 
   constructor({ rpcURL, context, onReceive }: AndroidConnectionOptions) {
     this.rpcURL = rpcURL
@@ -78,7 +78,7 @@ export default class AndroidConnection implements Connection {
   async connect(): Promise<void> {
     log.debug('Attempting to connect...')
 
-    const connected = new Deferred<void>()
+    const connecting = new Deferred<void>()
 
     this.context.addEventListener('message', this.handleContextMessage)
     this.context.addEventListener(
@@ -86,13 +86,13 @@ export default class AndroidConnection implements Connection {
       this.handleContextMessageError,
     )
 
-    this.connected = connected
+    this.connecting = connecting
 
     const response = await this.context.fetch(this.getConnectURL().href)
 
     log.debug('Waiting for message port...')
     assert(response.ok, 'Error occurred while connecting.')
-    await connected.promise
+    await connecting.promise
     log.debug('Connection established!')
   }
 
@@ -110,7 +110,7 @@ export default class AndroidConnection implements Connection {
       this.port = null
     }
 
-    this.connected = null
+    this.connecting = null
 
     log.debug('Disconnected.')
   }
@@ -157,7 +157,7 @@ export default class AndroidConnection implements Connection {
       return
     }
 
-    if (!this.connected) {
+    if (!this.connecting) {
       log.error(
         `Received 'message' from context before a connection was attempted (event.data = %O)`,
         event.data,
@@ -179,8 +179,8 @@ export default class AndroidConnection implements Connection {
     )
 
     this.port = port
-    this.connected.resolve()
-    this.connected = null
+    this.connecting.resolve()
+    this.connecting = null
   }
 
   private handleContextMessageError = (event: MessageEvent<unknown>): void => {
@@ -196,7 +196,7 @@ export default class AndroidConnection implements Connection {
 
     log.error(`Received 'messageerror' from context (event: %O)`, event)
 
-    this.connected?.reject(new Error('Could not connect to message port.'))
+    this.connecting?.reject(new Error('Could not connect to message port.'))
   }
 
   private handlePortMessage = (event: MessageEvent<unknown>): void => {
