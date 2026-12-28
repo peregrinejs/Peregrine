@@ -70,25 +70,6 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertTrue(ended)
     }
 
-    func testEndsOnlyWithoutNextRequest() {
-        var ended = false
-        let subscription = Subscription(to: events.eraseToAnyPublisher(), timeout: 1) {
-            ended = true
-        }
-        let recorder = ResponseRecorder()
-
-        subscription.request(usingHandler: recorder)
-        events.send(Event(1))
-        assertResponse(recorder, "[1]")
-        subscription.request(usingHandler: ResponseRecorder())
-        RunLoop.main.run(until: Date() + 1.5)
-        XCTAssertFalse(ended)
-
-        events.send(Event(2))
-        RunLoop.main.run(until: Date() + 1.5)
-        XCTAssertTrue(ended)
-    }
-
     private func respond(
         to path: String,
         from server: RPCServer,

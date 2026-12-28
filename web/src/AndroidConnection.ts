@@ -41,7 +41,7 @@ const parseMessage = (json: unknown): ReceivableData | null => {
     return null
   }
 
-  if (type === 'event' && status === 'next') {
+  if (type === 'event' && status === 'next' && data !== undefined) {
     return { type, id, status, data }
   }
 

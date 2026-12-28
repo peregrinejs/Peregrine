@@ -11,18 +11,9 @@ internal final class Subscription {
     private var events: [Data] = []
     private var ended = false
     private var cancellable: AnyCancellable?
-    private var expiration: DispatchWorkItem?
-    private let timeout: TimeInterval
     private let onEnd: () -> Void
 
-    /// - Parameter timeout: How long to wait for the next request. It never comes
-    ///   if the page goes away after a response.
-    internal init(
-        to observable: AnyPublisher<Event?, Never>,
-        timeout: TimeInterval = 60,
-        onEnd: @escaping () -> Void
-    ) {
-        self.timeout = timeout
+    internal init(to observable: AnyPublisher<Event?, Never>, onEnd: @escaping () -> Void) {
         self.onEnd = onEnd
 
         cancellable = observable
@@ -44,7 +35,6 @@ internal final class Subscription {
     }
 
     internal func request(usingHandler handler: ServerResponseHandler) {
-        expiration?.cancel()
         self.handler = handler
         respond()
     }
@@ -65,10 +55,6 @@ internal final class Subscription {
                 bytes: Data("[".utf8) + events.joined(separator: Data(",".utf8)) + Data("]".utf8)
             )
             events = []
-
-            let expiration = DispatchWorkItem(block: onEnd)
-            self.expiration = expiration
-            DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: expiration)
         }
 
         handler.didFinish()

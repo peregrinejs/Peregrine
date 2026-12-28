@@ -31,6 +31,10 @@ private let page = #"""
             received.push(...JSON.parse(text));
         }
     };
+    const requestOnce = async (name) => {
+        await (await fetch(`peregrine:///__rpc__/subscribe/${name}/once`)).text();
+        await invoke('page');
+    };
     const read = (name) => { subscribe(name, controller.signal).catch(() => {}) };
     const until = async (condition) => {
         for (const end = Date.now() + 100_000; !condition();) {
@@ -303,6 +307,11 @@ final class SchemeHandlerTests: XCTestCase {
         waitForSubscribers(1)
         waitForPage { frame.webView.reload() }
         waitForSubscribers(0)
+
+        waitForPage { run("requestOnce('count$')") }
+        XCTAssertEqual(subscribers.value, 1)
+        waitForPage { frame.webView.reload() }
+        XCTAssertEqual(subscribers.value, 0)
     }
 
     func testReaderGetsEventFromFunctionCalledAfterIt() {

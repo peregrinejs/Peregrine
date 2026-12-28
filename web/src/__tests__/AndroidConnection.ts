@@ -657,13 +657,15 @@ it('should throw a ClientError when an observable fails', async () => {
 })
 
 it('should end a loop with an error when an event is malformed', async () => {
-  const { client } = await connectClient(({ type }) =>
-    type === 'subscribe' ? [{ type: 'event', status: 'other' }] : [],
-  )
-  const reader = client.get('count$')[Symbol.asyncIterator]()
+  for (const status of ['other', 'next']) {
+    const { client } = await connectClient(({ type }) =>
+      type === 'subscribe' ? [{ type: 'event', status }] : [],
+    )
+    const reader = client.get('count$')[Symbol.asyncIterator]()
 
-  await expect(reader.next()).rejects.toThrow(ErrorMessages.BAD_RESPONSE)
-  await client.disconnect()
+    await expect(reader.next()).rejects.toThrow(ErrorMessages.BAD_RESPONSE)
+    await client.disconnect()
+  }
 })
 
 it('should ignore events that arrive after unsubscribing', async () => {

@@ -167,6 +167,11 @@ internal final class RPCServer: Server, ServerProtocol {
         subscriptions = subscriptions.filter { !$0.value.isWaiting(with: handler) }
     }
 
+    /// End the subscriptions of a page that is gone, which may be between two requests.
+    internal func endSubscriptions() {
+        subscriptions = [:]
+    }
+
     private func invoke(
         function functionKey: String,
         with body: Data?,
