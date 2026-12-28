@@ -1,6 +1,6 @@
 /* eslint-disable canonical/filename-match-exported */
+import type { RemoteInterface } from './Client'
 import type DottedToNested from './lib/DottedToNested'
-import type { RemoteInterface } from './StringClient'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'

@@ -1,11 +1,20 @@
-import type { RemoteFunctions, RemoteInterface } from './StringClient'
-
 export const ErrorMessages = {
   MISSING_CONTEXT: 'Cannot connect without a `window`.',
   BAD_ENDPOINT_NAME: 'Endpoint name is invalid.',
   BAD_INVOCATION: 'Bad remote function invocation.',
   BAD_RESPONSE: 'Received a malformed response.',
   UNKNOWN_PLATFORM: 'Unknown platform.',
+}
+
+export type RemoteFunction<I, O> = (arg: I) => Promise<O>
+export type RemoteObservable<T> = AsyncIterable<T>
+export type RemoteInterface = Record<
+  string,
+  RemoteFunction<any, any> | RemoteObservable<any>
+>
+
+export type RemoteFunctions<T extends RemoteInterface> = {
+  [K in keyof T]: T[K] extends RemoteFunction<any, any> ? T[K] : never
 }
 
 export interface ClientConfig {

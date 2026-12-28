@@ -7,4 +7,4 @@ export type {
   RemoteFunctions,
   RemoteInterface,
   RemoteObservable,
-} from './StringClient'
+} from './Client'

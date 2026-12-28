@@ -1,8 +1,8 @@
+import type { RemoteFunction, RemoteObservable } from './Client'
 import type Connector from './Connector'
 import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
-import type { RemoteFunction, RemoteObservable } from './StringClient'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'

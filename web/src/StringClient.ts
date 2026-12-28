@@ -1,4 +1,10 @@
-import type { ClientConfig } from './Client'
+import type {
+  ClientConfig,
+  RemoteFunction,
+  RemoteFunctions,
+  RemoteInterface,
+  RemoteObservable,
+} from './Client'
 import type Client from './Client'
 import type Connector from './Connector'
 import type Data from './Data'
@@ -10,17 +16,6 @@ import AsyncIterableSubject from './lib/AsyncIterableSubject'
 import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { detectPlatform } from './lib/Platform'
-
-export type RemoteFunction<I, O> = (arg: I) => Promise<O>
-export type RemoteObservable<T> = AsyncIterable<T>
-export type RemoteInterface = Record<
-  string,
-  RemoteFunction<any, any> | RemoteObservable<any>
->
-
-export type RemoteFunctions<T extends RemoteInterface> = {
-  [K in keyof T]: T[K] extends RemoteFunction<any, any> ? T[K] : never
-}
 
 export interface StringClientConfig extends ClientConfig {
   readonly connector?: Connector
