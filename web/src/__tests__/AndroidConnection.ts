@@ -201,6 +201,7 @@ it.each([
   ['a value that is not an object', '1'],
   ['no fields', '{}'],
   ['an id of the wrong type', '{"id":1,"status":"success","data":1}'],
+  ['an empty id', '{"type":"response","id":"","status":"success"}'],
 ])('should ignore a message with %s', async (_, message) => {
   const logError = vi.spyOn(console, 'error').mockImplementation(() => {})
   const { onReceive, port } = await connect()
@@ -652,6 +653,16 @@ it('should throw a ClientError when an observable fails', async () => {
     name: 'ClientError',
     ...error,
   })
+  await client.disconnect()
+})
+
+it('should end a loop with an error when an event is malformed', async () => {
+  const { client } = await connectClient(({ type }) =>
+    type === 'subscribe' ? [{ type: 'event', status: 'other' }] : [],
+  )
+  const reader = client.get('count$')[Symbol.asyncIterator]()
+
+  await expect(reader.next()).rejects.toThrow(ErrorMessages.BAD_RESPONSE)
   await client.disconnect()
 })
 

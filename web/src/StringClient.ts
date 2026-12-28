@@ -33,10 +33,11 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     RemoteFunction<unknown, unknown>
   > = new Map()
 
-  private readonly _subscriptions: Map<
-    string,
-    { name: string; events: AsyncIterableSubject<unknown> }
-  > = new Map()
+  private readonly _subscriptions: Set<{
+    id: string
+    readonly name: string
+    readonly events: AsyncIterableSubject<unknown>
+  }> = new Set()
 
   private _connectorPromise: Promise<Connector> | null = null
   private _connector: Connector | null = null
@@ -135,18 +136,18 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   private _subscribe(name: string): AsyncIterator<unknown> {
-    const id = generateId()
     const events = new AsyncIterableSubject<unknown>()
     const iterator = events[Symbol.asyncIterator]()
+    const subscription = { id: generateId(), name, events }
 
     const unsubscribe = () => {
-      this._subscriptions.delete(id)
-      this._connector?.unsubscribe(id)
+      this._subscriptions.delete(subscription)
+      this._connector?.unsubscribe(subscription.id)
     }
 
     // Without a connection, it subscribes in `connect()`.
-    this._subscriptions.set(id, { name, events })
-    this._connector?.subscribe(id, name, events)
+    this._subscriptions.add(subscription)
+    this._connector?.subscribe(subscription.id, name, events)
 
     return {
       next: async () => {
@@ -180,8 +181,14 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     await connector.connect()
     this._connector = connector
 
-    for (const [id, { name, events }] of this._subscriptions) {
-      connector.subscribe(id, name, events)
+    for (const subscription of this._subscriptions) {
+      // The previous connection may still be ending the subscription with the old id.
+      subscription.id = generateId()
+      connector.subscribe(
+        subscription.id,
+        subscription.name,
+        subscription.events,
+      )
     }
 
     return connector

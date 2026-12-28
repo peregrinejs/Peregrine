@@ -106,10 +106,6 @@ export default class iOSConnection implements Connection {
           continue
         }
 
-        if (signal.aborted) {
-          return
-        }
-
         if (!response.ok) {
           const error = await this.getErrorFromFetchResponse(response)
           this.receive({ type: 'event', id, status: 'error', error })
@@ -126,14 +122,12 @@ export default class iOSConnection implements Connection {
         }
       }
     } catch (error) {
-      if (!signal.aborted) {
-        this.receive({
-          type: 'event',
-          id,
-          status: 'error',
-          error: { message: String(error), code: null },
-        })
-      }
+      this.receive({
+        type: 'event',
+        id,
+        status: 'error',
+        error: { message: String(error), code: null },
+      })
     } finally {
       await this.unsubscribe(nativeId)
     }

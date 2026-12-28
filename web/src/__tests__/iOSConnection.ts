@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import type { ReceivableData } from '../Connection'
@@ -5,6 +6,7 @@ import type { ReceivableData } from '../Connection'
 import { ErrorMessages } from '../Client'
 import iOSConnection from '../iOSConnection'
 import iOSConnector from '../iOSConnector'
+import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -494,7 +496,9 @@ it('should start again when the user comes back to the page', async () => {
   await wait(0)
   expect(requests).toHaveLength(2)
 
+  expect(getEventListeners(context, 'pageshow')).toHaveLength(1)
   context.dispatchEvent(new Event('pageshow'))
+  expect(getEventListeners(context, 'pageshow')).toHaveLength(0)
   await wait(0)
   expect(requests).toHaveLength(3)
   expect(unsubscribed).toEqual([getId(requests[1])])
@@ -529,4 +533,83 @@ it('should keep one subscription when it connects again', async () => {
   await Promise.all([client.disconnect(), client.connect()])
   await wait(0)
   expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false])
+})
+
+it('should subscribe with a new id for each connection', async () => {
+  const { client, read, requests, unsubscribed } = createRequests()
+  await client.connect()
+  const values = read('count$')
+  await wait(0)
+  await Promise.all([client.disconnect(), client.connect()])
+  await wait(0)
+
+  expect(requests).toHaveLength(2)
+  expect(getId(requests[1])).not.toBe(getId(requests[0]))
+  expect(unsubscribed).toEqual([getId(requests[0])])
+  requests[1].respond('[1]')
+  await wait(0)
+  expect(values).toEqual([1])
+})
+
+it.each([
+  ['a response', async () => new Response('[1]')],
+  ['an empty response', async () => new Response('')],
+  [
+    'an error',
+    async () => {
+      throw new TypeError('Load failed')
+    },
+  ],
+])(
+  'should ignore %s that arrives after connecting again',
+  async (_, respond) => {
+    const { client, fetch, read, requests } = createRequests()
+    const late = new Deferred<void>()
+    fetch.mockImplementationOnce(async () => {
+      await late.promise
+      return respond()
+    })
+    await client.connect()
+    const values = read('count$')
+    await client.disconnect()
+    await client.connect()
+    await wait(0)
+    late.resolve()
+    await wait(0)
+
+    expect(values).toEqual([])
+    expect(requests).toHaveLength(1)
+    requests[0].respond('[2]')
+    await wait(0)
+    expect(values).toEqual([2])
+  },
+)
+
+it('should ignore a request to unsubscribe that fails', async () => {
+  const { client, fetch, read, requests } = createRequests()
+  await client.connect()
+  const reader = client.get('a$')[Symbol.asyncIterator]()
+  const values = read('b$')
+  await wait(0)
+  fetch.mockRejectedValueOnce(new TypeError('Load failed'))
+  await reader.return?.()
+  await wait(0) // an unhandled rejection would fail the test run
+
+  requests[1].respond('[1]')
+  await wait(0)
+  expect(values).toEqual([1])
+})
+
+it('should not keep a subscription that has ended', async () => {
+  const { connection, fetch } = await connect()
+  const ids = ['1', '2']
+
+  for (const id of ids) {
+    fetch.mockResolvedValue(new Response('[1]'))
+    connection.send({ type: 'subscribe', id, observable: 'count$' })
+    connection.send({ type: 'unsubscribe', id })
+  }
+
+  expect(connection['subscriptions'].size).toBe(0)
+  await wait(0)
 })
