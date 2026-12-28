@@ -23,7 +23,7 @@ export default defineConfig([
     ...config,
     format: 'es',
     fixedExtension: true,
-    dts: { sourcemap: true },
+    dts: { sourcemap: true, compilerOptions: { stripInternal: true } },
     outputOptions,
   },
   {

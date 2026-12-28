@@ -1,33 +1,27 @@
-export const ErrorMessages = {
-  NOT_CONNECTED: 'Client is not connected.',
-  MISSING_CONTEXT: '`connect()` requires a context, such as `window`.',
-  BAD_ENDPOINT_NAME: 'Endpoint name is invalid.',
-  BAD_INVOCATION: 'Bad remote function invocation.',
-  BAD_RESPONSE: 'Received a malformed response.',
-  UNKNOWN_PLATFORM: 'Unknown platform.',
-}
+import type RemoteFunctions from './RemoteFunctions'
+import type RemoteInterface from './RemoteInterface'
 
-export default interface Client {
+export default interface Client<T extends RemoteInterface> {
   /**
-   * Connect this client to the global JS context and native context.
+   * Get a remote interface endpoint by name.
    *
-   * Observables that are already being read start to receive events.
+   * This will return a handle to either a remote function or remote
+   * observable.
    *
-   * If the client is already connected or connecting, this keeps that connection.
-   * To replace it, call `disconnect()` first.
-   *
-   * @param context - The window to connect to. Defaults to the global `window`.
-   *
-   * @returns - A promise that resolves when the client has connected.
+   * @param name - The name of the remote function or observable.
    */
-  connect(context?: Window): Promise<void>
+  get<N extends keyof T>(name: N): T[N]
 
   /**
-   * Disconnect this client from the global JS context and native context.
+   * Invoke a remote function by name.
    *
-   * @returns - A promise that resolves when the client has disconnected.
+   * @param name - The name of the remote function.
+   * @param arg - The argument of the remote function, if any.
    */
-  disconnect(): Promise<void>
+  invoke<N extends keyof RemoteFunctions<T>>(
+    name: N,
+    arg?: Parameters<RemoteFunctions<T>[N]>[0],
+  ): ReturnType<RemoteFunctions<T>[N]>
 
   /**
    * Get a URL to a file within the native context by its path.

@@ -58,7 +58,7 @@ pnpm test
 The web client and the native libraries talk to each other over a private
 protocol: URLs, message formats, and error responses. Change it on iOS, Android,
 and web in the same pull request, so that every release works with itself. The
-web side is in `web/src/iOSConnection.ts` and `web/src/AndroidConnection.ts`.
+web side is in `web/src/iOSTransport.ts` and `web/src/AndroidTransport.ts`.
 
 ## Adding a changelog entry
 

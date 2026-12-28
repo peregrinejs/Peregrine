@@ -12,7 +12,7 @@ The package ships ES modules for use with a bundler. `dist/peregrine.bundle.min.
 
 ## Usage
 
-Describe the functions and observables your native app provides, then create a client and connect it. Names ending in `$` are observables; all others are functions, which take at most one argument and return a promise.
+Describe the functions and observables your native app provides, then create a client. Names ending in `$` are observables; all others are functions, which take at most one argument and return a promise.
 
 ```ts
 import { ProxyClient } from '@peregrine/web'
@@ -23,8 +23,6 @@ type Interface = {
 }
 
 const client = new ProxyClient<Interface>()
-
-await client.connect()
 
 const greeting = await client.greet('world')
 
@@ -44,8 +42,6 @@ The package exports two clients:
 
 `ProxyClient` extends `StringClient`, so both have these methods:
 
-- `connect()` detects the platform and connects to the native app. It rejects if the platform is not iOS or Android.
-- `disconnect()` closes the connection.
 - `get(name)` returns a remote function or observable.
 - `invoke(name, arg)` calls a remote function.
 - `url(path)` resolves to the `URL` of a file served by the native app.

@@ -1,12 +1,12 @@
 import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 
-import type { ReceivableData } from '../Connection'
 import type RemoteFunctionRequest from '../RemoteFunctionRequest'
+import type { IncomingMessage } from '../Transport'
 
-import AndroidConnection from '../AndroidConnection'
 import AndroidConnector from '../AndroidConnector'
-import { ErrorMessages } from '../Client'
+import AndroidTransport from '../AndroidTransport'
+import ErrorMessages from '../ErrorMessages'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -23,11 +23,14 @@ const request = {
   data: { name: 'hi' },
 }
 
-const createConnection = () => {
+const createTransport = () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
-  const context = Object.assign(new EventTarget(), { fetch })
-  const onReceive = vi.fn<(data: ReceivableData) => void>()
-  const connection = new AndroidConnection({
+  const context = Object.assign(new EventTarget(), {
+    fetch,
+    navigator: { userAgent: 'Android' },
+  })
+  const onReceive = vi.fn<(message: IncomingMessage) => void>()
+  const transport = new AndroidTransport({
     rpcURL: new URL('https://peregrine/__rpc__/'),
     context: context as unknown as Window,
     onReceive,
@@ -53,12 +56,12 @@ const createConnection = () => {
     return port
   }
 
-  return { connection, context, fetch, onReceive, postToWindow }
+  return { transport, context, fetch, onReceive, postToWindow }
 }
 
 const connect = async () => {
-  const result = createConnection()
-  const connected = result.connection.connect()
+  const result = createTransport()
+  const connected = result.transport['requestPort']()
   const port = result.postToWindow('peregrine:connect')
   await connected
 
@@ -70,8 +73,8 @@ afterEach(() => {
 })
 
 it('should connect once the port arrives and ignore other messages', async () => {
-  const { connection, fetch, postToWindow } = createConnection()
-  const connected = connection.connect()
+  const { transport, fetch, postToWindow } = createTransport()
+  const connected = transport['requestPort']()
   expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/connect']])
 
   const otherPort = postToWindow({ type: 'unrelated' })
@@ -83,7 +86,8 @@ it('should connect once the port arrives and ignore other messages', async () =>
   const port = postToWindow('peregrine:connect')
   await connected
 
-  connection.send(request)
+  transport.send(request)
+  await wait(0)
   expect(port.postMessage).toHaveBeenCalledTimes(1)
   expect(otherPort.postMessage).not.toHaveBeenCalled()
 })
@@ -99,8 +103,8 @@ it.each([
 ])(
   'should ignore a port from %s and wait for the native one',
   async (_, sender) => {
-    const { connection, postToWindow } = createConnection()
-    const connected = connection.connect()
+    const { transport, postToWindow } = createTransport()
+    const connected = transport['requestPort']()
 
     const otherPort = postToWindow('peregrine:connect', sender)
     await wait(0)
@@ -111,7 +115,8 @@ it.each([
     const port = postToWindow('peregrine:connect')
     await connected
 
-    connection.send(request)
+    transport.send(request)
+    await wait(0)
     expect(port.postMessage).toHaveBeenCalledTimes(1)
     expect(otherPort.postMessage).not.toHaveBeenCalled()
   },
@@ -123,8 +128,8 @@ it.each([
 ])(
   'should ignore an unreadable message from %s and wait for the port',
   async (_, origin) => {
-    const { connection, context, postToWindow } = createConnection()
-    const connected = connection.connect()
+    const { transport, context, postToWindow } = createTransport()
+    const connected = transport['requestPort']()
     await wait(0)
 
     context.dispatchEvent(
@@ -133,26 +138,30 @@ it.each([
     const port = postToWindow('peregrine:connect')
     await connected
 
-    connection.send(request)
+    transport.send(request)
+    await wait(0)
     expect(port.postMessage).toHaveBeenCalledTimes(1)
   },
 )
 
 it('should fail to connect if the native message is unreadable', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { connection, context } = createConnection()
-  const connected = connection.connect()
+  const { transport, context } = createTransport()
+  const connected = transport['requestPort']()
   await wait(0)
 
   context.dispatchEvent(
     Object.assign(new Event('messageerror'), { data: null, origin: '' }),
   )
   await expect(connected).rejects.toThrow('Could not connect to message port.')
+  expect(getEventListeners(context, 'message')).toEqual([])
+  expect(getEventListeners(context, 'messageerror')).toEqual([])
 })
 
 it('should send requests as JSON', async () => {
-  const { connection, port } = await connect()
-  connection.send(request)
+  const { transport, port } = await connect()
+  transport.send(request)
+  await wait(0)
   expect(port.postMessage).toHaveBeenCalledTimes(1)
   expect(JSON.parse(port.postMessage.mock.calls[0][0])).toEqual(request)
 })
@@ -163,9 +172,9 @@ it.each([
   ['an empty typed array', new Uint8Array()],
   ['a DataView', new DataView(new ArrayBuffer(1))],
 ])('should reject %s', async (_, data) => {
-  const { connection, port } = await connect()
+  const { transport, port } = await connect()
   expect(() => {
-    connection.send({ ...request, data })
+    transport.send({ ...request, data })
   }).toThrow('Binary data is not supported on Android.')
   expect(port.postMessage).not.toHaveBeenCalled()
 })
@@ -267,15 +276,11 @@ it.each([
 ])(
   'should reject a call that receives a response with %s',
   async (_, response, message, code) => {
-    const { context, postToWindow } = createConnection()
-    const connector = new AndroidConnector({
-      context: context as unknown as Window,
-    })
-    const client = new StringClient({ connector })
-    const connected = client.connect()
+    const { context, postToWindow } = createTransport()
+    const client = new StringClient({ context: context as unknown as Window })
+    const call = client.invoke('echo')
     await wait(0)
     const port = postToWindow('peregrine:connect')
-    await connected
 
     port.postMessage.mockImplementation((json) => {
       const { id } = JSON.parse(json) as RemoteFunctionRequest
@@ -284,7 +289,7 @@ it.each([
       })
     })
 
-    await expect(client.invoke('echo')).rejects.toMatchObject({
+    await expect(call).rejects.toMatchObject({
       name: 'ClientError',
       message,
       code,
@@ -302,21 +307,17 @@ it.each([
 ])(
   'should reject and not keep a call with %s',
   async (_, argument, message) => {
-    const { context, postToWindow } = createConnection()
+    const { context, fetch } = createTransport()
     const connector = new AndroidConnector({
       context: context as unknown as Window,
     })
     const client = new StringClient<{
       echo: (data: object) => Promise<unknown>
     }>({ connector })
-    const connected = client.connect()
-    await wait(0)
-    const port = postToWindow('peregrine:connect')
-    await connected
 
     await expect(client.invoke('echo', argument)).rejects.toThrow(message)
     expect(connector['invocations'].size).toBe(0)
-    expect(port.postMessage).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
   },
 )
 
@@ -329,13 +330,10 @@ it.each([
 ])(
   'should not keep a call after %s, and ignore a second one',
   async (_, response) => {
-    const { context, postToWindow } = createConnection()
+    const { context, postToWindow } = createTransport()
     const connector = new AndroidConnector({
       context: context as unknown as Window,
     })
-    const connected = connector.connect()
-    const port = postToWindow('peregrine:connect')
-    await connected
 
     const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
     const unknownCall: unknown = expect.stringContaining(
@@ -343,6 +341,8 @@ it.each([
     )
     const message = { data: JSON.stringify({ id: '1', ...response }) }
     const call = connector.invoke(request)
+    await wait(0)
+    const port = postToWindow('peregrine:connect')
     expect(connector['invocations'].size).toBe(1)
 
     port.onmessage?.(message)
@@ -359,116 +359,114 @@ it.each([
   },
 )
 
-it('should reject waiting calls when the client disconnects', async () => {
-  const { context, postToWindow } = createConnection()
-  const connector = new AndroidConnector({
-    context: context as unknown as Window,
-  })
-  const client = new StringClient<
-    Record<'a' | 'b' | 'c', () => Promise<unknown>>
-  >({ connector })
+it.each([
+  [
+    'the request fails',
+    async () => {
+      throw new TypeError('Load failed')
+    },
+  ],
+  ['the response is an error', async () => new Response('', { status: 400 })],
+])('should stop waiting for the port if %s', async (_, respond) => {
+  const { transport, context, fetch } = createTransport()
+  fetch.mockImplementation(respond)
+  await expect(transport['requestPort']()).rejects.toThrow()
 
-  const connectClient = async () => {
-    const connected = client.connect()
-    await wait(0)
-    const port = postToWindow('peregrine:connect')
-    await connected
-    return port
-  }
-
-  const port = await connectClient()
-  const calls = Promise.allSettled([client.invoke('a'), client.invoke('b')])
-  await wait(0)
-  expect(port.postMessage).toHaveBeenCalledTimes(2)
-
-  await client.disconnect()
-  expect(connector['invocations'].size).toBe(0)
-  const reason = new Error(ErrorMessages.NOT_CONNECTED)
-  expect(await calls).toEqual([
-    { status: 'rejected', reason },
-    { status: 'rejected', reason },
-  ])
-
-  const newPort = await connectClient()
-  const newCall = client.invoke('c')
-  await wait(0)
-  const [[json]] = newPort.postMessage.mock.calls
-  const { id } = JSON.parse(json) as RemoteFunctionRequest
-  newPort.onmessage?.({
-    data: JSON.stringify({ type: 'response', id, status: 'success', data: 1 }),
-  })
-  expect(await newCall).toBe(1)
-})
-
-it('should stop sending after it disconnects', async () => {
-  const { connection, port } = await connect()
-  await connection.disconnect()
-  expect(() => {
-    connection.send(request)
-  }).toThrow(ErrorMessages.NOT_CONNECTED)
-  expect(port.postMessage).not.toHaveBeenCalled()
-})
-
-it('should stop receiving after it disconnects', async () => {
-  const { port1: port, port2: nativePort } = new MessageChannel()
-  const { connection, context, onReceive } = createConnection()
-  const connected = connection.connect()
-  context.dispatchEvent(
-    Object.assign(new Event('message'), {
-      data: 'peregrine:connect',
-      origin: '',
-      ports: [port],
-    }),
-  )
-  await connected
-
-  const response = { type: 'response', id: '1', status: 'success', data: 1 }
-  nativePort.postMessage(JSON.stringify(response))
-  await vi.waitFor(() => {
-    expect(onReceive.mock.calls).toEqual([[response]])
-  })
-
-  await connection.disconnect()
-  nativePort.postMessage(JSON.stringify({ ...response, data: 2 }))
-  await wait(50)
-  expect(onReceive).toHaveBeenCalledTimes(1)
-})
-
-it('should receive each message once after it connects again', async () => {
-  const { connection, onReceive, port, postToWindow } = await connect()
-  await connection.disconnect()
-  expect(port.close).toHaveBeenCalledTimes(1)
-
-  const connected = connection.connect()
-  const newPort = postToWindow('peregrine:connect')
-  await connected
-
-  const response = { type: 'response', id: '1', status: 'success', data: 1 }
-  port.onmessage?.({ data: JSON.stringify(response) })
-  expect(onReceive).not.toHaveBeenCalled()
-
-  newPort.onmessage?.({ data: JSON.stringify(response) })
-  expect(onReceive.mock.calls).toEqual([[response]])
-})
-
-it('should stop waiting for the port after it disconnects', async () => {
-  const { connection, context, postToWindow } = createConnection()
-  void connection.connect()
-  await connection.disconnect()
   expect(getEventListeners(context, 'message')).toEqual([])
   expect(getEventListeners(context, 'messageerror')).toEqual([])
+})
 
-  postToWindow('peregrine:connect')
-  expect(() => {
-    connection.send(request)
-  }).toThrow(ErrorMessages.NOT_CONNECTED)
+it('should send what waited for the port in order, except loops that were left', async () => {
+  const { fetch, postToWindow, transport } = createTransport()
+  transport.send(request)
+  transport.send({ type: 'subscribe', id: '2', observable: 'a$' })
+  transport.send({ type: 'subscribe', id: '3', observable: 'a$' })
+  transport.send({ type: 'unsubscribe', id: '2' })
+  transport.send({ ...request, id: '4' })
+  await wait(0)
+  const port = postToWindow('peregrine:connect')
+  await wait(0)
+
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(
+    port.postMessage.mock.calls.map(
+      ([json]) => (JSON.parse(json) as { id: string }).id,
+    ),
+  ).toEqual(['1', '3', '4'])
+})
+
+it('should keep the order when the port arrives before the response', async () => {
+  const { fetch, postToWindow, transport } = createTransport()
+  let respond = (_: Response): void => undefined
+  fetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      respond = resolve
+    }),
+  )
+  transport.send(request)
+  const port = postToWindow('peregrine:connect')
+  transport.send({ ...request, id: '2' })
+  expect(port.postMessage).not.toHaveBeenCalled()
+
+  respond(new Response())
+  await wait(0)
+  expect(
+    port.postMessage.mock.calls.map(
+      ([json]) => (JSON.parse(json) as { id: string }).id,
+    ),
+  ).toEqual(['1', '2'])
+})
+
+it('should fail what waited for a connection that fails, and connect again for the next call', async () => {
+  const { fetch, onReceive, postToWindow, transport } = createTransport()
+  fetch.mockRejectedValueOnce(new TypeError('Load failed'))
+  transport.send(request)
+  transport.send({ type: 'subscribe', id: '2', observable: 'a$' })
+  transport.send({ type: 'subscribe', id: '3', observable: 'a$' })
+  transport.send({ type: 'unsubscribe', id: '3' })
+  await wait(0)
+
+  const error = { message: 'TypeError: Load failed', code: null }
+  expect(onReceive.mock.calls).toEqual([
+    [{ type: 'response', id: '1', status: 'error', error }],
+    [{ type: 'event', id: '2', status: 'error', error }],
+  ])
+
+  transport.send({ type: 'unsubscribe', id: '2' })
+  await wait(0)
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  transport.send(request)
+  await wait(0)
+  const port = postToWindow('peregrine:connect')
+  await wait(0)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(port.postMessage).toHaveBeenCalledTimes(1)
+})
+
+it('should use the newest port when one from a failed attempt arrives late', async () => {
+  const { fetch, postToWindow, transport } = createTransport()
+  fetch.mockRejectedValueOnce(new TypeError('Load failed'))
+  await expect(transport['requestPort']()).rejects.toThrow('Load failed')
+
+  const connected = transport['requestPort']()
+  const latePort = postToWindow('peregrine:connect')
+  await connected
+  const port = postToWindow('peregrine:connect')
+  transport.send(request)
+  await wait(0)
+
+  expect(port.postMessage).toHaveBeenCalledTimes(1)
+  expect(latePort.postMessage).not.toHaveBeenCalled()
+  expect(latePort.close).toHaveBeenCalledTimes(1)
+  expect(latePort.onmessage).toBeNull()
 })
 
 /**
  * Create a client for a native side that keeps only its newest connection.
  */
 const createClient = () => {
-  const { context, fetch, postToWindow } = createConnection()
+  const { context, fetch, postToWindow } = createTransport()
   const ports: FakePort[] = []
 
   fetch.mockImplementation(async () => {
@@ -492,61 +490,66 @@ const createClient = () => {
     return new Response()
   })
 
-  const connector = new AndroidConnector({
-    context: context as unknown as Window,
-  })
   const client = new StringClient<{
+    count$: AsyncIterable<number>
     echo: (data: string) => Promise<string>
-  }>({ connector })
+  }>({ context: context as unknown as Window })
 
-  return { client, ports }
+  return { client, fetch, ports }
 }
 
-const openPorts = (ports: FakePort[]) =>
-  ports.filter((port) => port.close.mock.calls.length === 0)
+it('should connect once, for the first call or loop', async () => {
+  const { client, fetch, ports } = createClient()
+  client.get('echo')
+  client.get('count$')
+  await client.url('file')
+  await wait(0)
+  expect(fetch).not.toHaveBeenCalled()
 
-it('should have one connection after connecting while connected', async () => {
-  const { client, ports } = createClient()
-  await client.connect()
-  await client.connect()
-  expect(openPorts(ports)).toHaveLength(1)
-  expect(await client.invoke('echo', 'hi')).toBe('hi')
-
-  await client.disconnect()
-  expect(openPorts(ports)).toEqual([])
-})
-
-it('should have one connection after connecting while connecting', async () => {
-  const { client, ports } = createClient()
-  const first = client.connect()
-  const call = client.invoke('echo', 'first')
-  await Promise.all([first, client.connect()])
+  const calls = [
+    client.invoke('echo', 'first'),
+    client.invoke('echo', 'second'),
+  ]
+  expect(await Promise.all(calls)).toEqual(['first', 'second'])
   await wait(20)
-  expect(openPorts(ports)).toHaveLength(1)
-  expect(await call).toBe('first')
-  expect(await client.invoke('echo', 'second')).toBe('second')
+  expect(ports).toHaveLength(1)
 })
 
-it('should be connected after connecting while disconnecting', async () => {
-  const { client, ports } = createClient()
-  await client.connect()
-  const disconnecting = client.disconnect()
-  const connecting = client.connect()
-  const call = client.invoke('echo', 'first')
-  await Promise.all([disconnecting, connecting])
-  expect(await call).toBe('first')
-  expect(await client.invoke('echo', 'second')).toBe('second')
-  expect(openPorts(ports)).toHaveLength(1)
+it('should fail a call and a loop when it cannot connect, and connect for the next call', async () => {
+  const onUnhandledRejection = vi.fn()
+  process.on('unhandledRejection', onUnhandledRejection)
+
+  try {
+    const { client, fetch } = createClient()
+    fetch.mockRejectedValueOnce(new TypeError('Load failed'))
+    const left = client.get('count$')[Symbol.asyncIterator]()
+    await left.return?.()
+    const reader = client.get('count$')[Symbol.asyncIterator]()
+    const error = {
+      name: 'ClientError',
+      message: 'TypeError: Load failed',
+      code: null,
+    }
+
+    await expect(client.invoke('echo', 'hi')).rejects.toMatchObject(error)
+    await expect(reader.next()).rejects.toMatchObject(error)
+    expect(await client.invoke('echo', 'hi')).toBe('hi')
+    await wait(0)
+  } finally {
+    process.off('unhandledRejection', onUnhandledRejection)
+  }
+
+  expect(onUnhandledRejection).not.toHaveBeenCalled()
 })
 
 /**
- * Connect a client over a real message channel. The native side answers with
- * `respond`.
+ * Create a client whose port is a real message channel. The native side
+ * answers with `respond`.
  */
-const connectClient = async (
+const createChannelClient = async (
   respond: (message: Record<string, unknown>) => object[],
 ) => {
-  const { context, fetch } = createConnection()
+  const { context, fetch } = createTransport()
   const received: Record<string, unknown>[] = []
 
   fetch.mockImplementation(async () => {
@@ -569,20 +572,29 @@ const connectClient = async (
     return new Response()
   })
 
-  const connector = new AndroidConnector({
-    context: context as unknown as Window,
-  })
   const client = new StringClient<{
     count$: AsyncIterable<number>
     ping: () => Promise<unknown>
-  }>({ connector })
-  await client.connect()
+  }>({ context: context as unknown as Window })
 
   return { client, received }
 }
 
+it('should subscribe before a call that follows, as the first uses', async () => {
+  const { client, received } = await createChannelClient(({ type }) =>
+    type === 'invoke' ? [{ type: 'response', status: 'success', data: 1 }] : [],
+  )
+  const left = client.get('count$')[Symbol.asyncIterator]()
+  await left.return?.()
+  const reader = client.get('count$')[Symbol.asyncIterator]()
+
+  expect(await client.invoke('ping')).toBe(1)
+  expect(received.map(({ type }) => type)).toEqual(['subscribe', 'invoke'])
+  await reader.return?.()
+})
+
 it('should get the current value when reading right after connecting', async () => {
-  const { client, received } = await connectClient(({ type }) =>
+  const { client, received } = await createChannelClient(({ type }) =>
     type === 'subscribe'
       ? [
           { type: 'event', status: 'next', data: 5 },
@@ -604,12 +616,11 @@ it('should get the current value when reading right after connecting', async () 
       { type: 'unsubscribe', id },
     ])
   })
-  await client.disconnect()
 })
 
 it('should send events only to their own reader', async () => {
   let count = 0
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'subscribe'
       ? [{ type: 'event', status: 'next', data: ++count }]
       : [],
@@ -620,11 +631,10 @@ it('should send events only to their own reader', async () => {
     { value: 1, done: false },
     { value: 2, done: false },
   ])
-  await client.disconnect()
 })
 
 it('should end a loop when the observable is done', async () => {
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'subscribe'
       ? [
           { type: 'event', status: 'next', data: 1 },
@@ -639,12 +649,11 @@ it('should end a loop when the observable is done', async () => {
   }
 
   expect(values).toEqual([1])
-  await client.disconnect()
 })
 
 it('should throw a ClientError when an observable fails', async () => {
   const error = { message: 'No', code: 'PEREGRINE_UNKNOWN_OBSERVABLE' }
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'subscribe' ? [{ type: 'event', status: 'error', error }] : [],
   )
   const reader = client.get('count$')[Symbol.asyncIterator]()
@@ -653,24 +662,22 @@ it('should throw a ClientError when an observable fails', async () => {
     name: 'ClientError',
     ...error,
   })
-  await client.disconnect()
 })
 
 it('should end a loop with an error when an event is malformed', async () => {
   for (const status of ['other', 'next']) {
-    const { client } = await connectClient(({ type }) =>
+    const { client } = await createChannelClient(({ type }) =>
       type === 'subscribe' ? [{ type: 'event', status }] : [],
     )
     const reader = client.get('count$')[Symbol.asyncIterator]()
 
     await expect(reader.next()).rejects.toThrow(ErrorMessages.BAD_RESPONSE)
-    await client.disconnect()
   }
 })
 
 it('should ignore events that arrive after unsubscribing', async () => {
   const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'unsubscribe'
       ? [
           { type: 'event', status: 'next', data: 1 },
@@ -685,5 +692,4 @@ it('should ignore events that arrive after unsubscribing', async () => {
   expect(logDebug.mock.calls).not.toContainEqual(
     expect.arrayContaining([expect.stringContaining('evt')]),
   )
-  await client.disconnect()
 })

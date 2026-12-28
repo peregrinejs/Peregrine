@@ -1,72 +1,58 @@
-import type { ReceivableData, SendableData } from './Connection'
-import type Connection from './Connection'
 import type Data from './Data'
 import type RemoteError from './RemoteError'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
+import type { IncomingMessage, OutgoingMessage } from './Transport'
+import type Transport from './Transport'
 
-import { ErrorMessages } from './Client'
+import ErrorMessages from './ErrorMessages'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
-import { log } from './lib/log'
 import wait from './lib/wait'
 import { toRemoteError } from './RemoteError'
 
-export interface iOSConnectionOptions {
+export interface iOSTransportConfig {
   readonly rpcURL: URL
   readonly context: Window
-  readonly onReceive: (data: ReceivableData) => void
+  readonly onReceive: (message: IncomingMessage) => void
 }
 
-export default class iOSConnection implements Connection {
+export default class iOSTransport implements Transport {
   protected rpcURL: URL
   protected context: Window
-  protected onReceive: (data: ReceivableData) => void
+  protected onReceive: (message: IncomingMessage) => void
 
   protected readonly subscriptions: Map<string, AbortController> = new Map()
-  protected connected = false
 
-  constructor({ rpcURL, context, onReceive }: iOSConnectionOptions) {
+  constructor({ rpcURL, context, onReceive }: iOSTransportConfig) {
     this.rpcURL = rpcURL
     this.context = context
     this.onReceive = onReceive
   }
 
-  async connect(): Promise<void> {
-    this.connected = true
-  }
-
-  async disconnect(): Promise<void> {
-    this.connected = false
-
-    log.debug('Disconnected.')
-  }
-
-  send(data: SendableData): void {
-    assert(this.connected, ErrorMessages.NOT_CONNECTED)
-
-    switch (data.type) {
+  send(message: OutgoingMessage): void {
+    switch (message.type) {
       case 'invoke': {
         // Throw here, so that the caller gets this error and not an error response.
-        const invokeURL = this.getInvokeURL(data.function)
+        const invokeURL = this.getInvokeURL(message.function)
         // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        this.sendRemoteFunctionRequest(data, invokeURL)
+        this.sendRemoteFunctionRequest(message, invokeURL)
         break
       }
       case 'subscribe': {
         // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        this.subscribe(data.id, data.observable)
+        this.subscribe(message.id, message.observable)
         break
       }
       case 'unsubscribe': {
-        this.subscriptions.get(data.id)?.abort()
-        this.subscriptions.delete(data.id)
+        this.subscriptions.get(message.id)?.abort()
+        this.subscriptions.delete(message.id)
         break
       }
     }
   }
 
-  receive(data: ReceivableData): void {
-    this.onReceive(data)
+  receive(message: IncomingMessage): void {
+    this.onReceive(message)
   }
 
   /**

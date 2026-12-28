@@ -3,6 +3,7 @@ import type RemoteError from './RemoteError'
 export default class ClientError extends Error {
   override readonly name = 'ClientError'
 
+  /** @internal */
   static fromRemoteError(error: RemoteError): ClientError {
     return new ClientError(error.message, error.code)
   }
