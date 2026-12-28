@@ -1,0 +1,4 @@
+body: A `WebFrame` is now freed once your app no longer uses it and its `view` is gone. Before, using `view` kept the frame and its page in memory until the app quit.
+time: 2026-12-28T15:26:04.112009-07:00
+custom:
+    Platforms: iOS

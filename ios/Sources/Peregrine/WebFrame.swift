@@ -64,9 +64,9 @@ public final class WebFrame: Frame {
         rpcServer = RPCServer(configuration: rpcServerConfiguration)
     }
 
-    public lazy var view: WebFrameRepresentable = {
-        return WebFrameRepresentable(frame: self)
-    }()
+    public var view: WebFrameRepresentable {
+        WebFrameRepresentable(frame: self)
+    }
 
     /// Load the WebView and prepare for display.
     ///
@@ -111,8 +111,11 @@ public final class WebFrame: Frame {
             name: "peregrine"
         )
 
-        let webView = WKWebView(frame: .zero, configuration: webViewConfiguration)
-        let webViewNavigationDelegate = WebFrameNavigationDelegate()
+        let webView = WebFrameWebView(frame: .zero, configuration: webViewConfiguration)
+        let webViewNavigationDelegate = WebFrameNavigationDelegate(
+            appURL: configuration.appURL,
+            rpcServer: rpcServer
+        )
         let webViewUIDelegate = WebFrameUIDelegate()
 
         webView.allowsLinkPreview = false
@@ -127,8 +130,8 @@ public final class WebFrame: Frame {
         webView.scrollView.bounces = configuration.webViewOptions.scrollView.bounces
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.uiDelegate = webViewUIDelegate
+        webView.delegates = [webViewNavigationDelegate, webViewUIDelegate]
 
-        webViewNavigationDelegate.frame = self
         webViewUIDelegate.frame = self
 
         _webView = webView
