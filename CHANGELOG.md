@@ -77,6 +77,8 @@ some platforms, because all three are always released together.
   web app and from path handlers. Before, playback went back to the start.
 - **iOS:** The app no longer crashes when it responds to a request that the page
   has cancelled, such as when a function responds after a reload.
+- **Android:** The app no longer crashes if the page reloads just as a function
+  responds from a background thread.
 - **Web:** You can now `await` a `ProxyClient`, return it from an async function,
   and put it in a Vue `ref()`. Before, the first two waited forever and `ref()`
   failed with "Maximum call stack size exceeded". If your app has a native

@@ -6,8 +6,7 @@ const logargs = (message: string): string[] => {
   ]
 }
 
-// eslint-disable-next-line import/prefer-default-export
-export const log = {
+const log = {
   debug: (message: string, ...args: unknown[]): void => {
     console.debug(...logargs(message), ...args)
   },
@@ -18,3 +17,5 @@ export const log = {
     console.error(...logargs(message), ...args)
   },
 }
+
+export default log

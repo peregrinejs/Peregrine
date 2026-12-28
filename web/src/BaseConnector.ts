@@ -9,7 +9,7 @@ import ClientError from './ClientError'
 import { isDataEmpty } from './Data'
 import Deferred from './lib/Deferred'
 import generateId from './lib/generateId'
-import { log } from './lib/log'
+import log from './lib/log'
 
 export interface BaseConnectorConfig {
   readonly context: Window

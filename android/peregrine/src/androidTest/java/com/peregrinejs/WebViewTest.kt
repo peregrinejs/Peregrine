@@ -12,13 +12,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * What the unit tests have to fake: a page in a real web view, with real message channels.
@@ -30,6 +34,7 @@ class WebViewTest {
     private lateinit var scenario: ActivityScenario<FragmentActivity>
     private lateinit var frame: WebFrame
     private val openedUrls = LinkedBlockingQueue<String>()
+    private val calls = LinkedBlockingQueue<Call>()
 
     @Before
     fun launch() {
@@ -38,7 +43,10 @@ class WebViewTest {
             val configuration = WebFrame.Configuration(
                 // Test assets are in the test app, not in the library
                 baseUrl = activity.assets.uri("www"),
-                functions = mapOf("greet" to { call -> call.respond("Hello, ${call.request.text}!") }),
+                functions = mapOf(
+                    "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
+                    "wait" to { call -> calls.add(call) },
+                ),
                 observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }),
                 pathHandlers = mapOf(
                     "/images/" to ImagePathHandler(),
@@ -249,6 +257,69 @@ class WebViewTest {
 
         run("port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'again' }))")
         await("received.some(message => message.data === 'Hello, again!')")
+    }
+
+    @Test
+    fun survivesResponseWhenPageReconnectsMeanwhile() {
+        connect()
+        run("port.postMessage(JSON.stringify({ id: '1', function: 'wait' }))")
+        val call = checkNotNull(calls.poll(10, TimeUnit.SECONDS))
+        val isEncoding = CountDownLatch(1)
+        val isReconnected = CountDownLatch(1)
+        val slowData = object : AbstractMap<String, JsonElement>() {
+            override val entries: Set<Map.Entry<String, JsonElement>>
+                get() {
+                    isEncoding.countDown()
+                    isReconnected.await()
+                    return emptySet()
+                }
+        }
+
+        val response = thread { call.respond(JsonObject(slowData)) }
+        isEncoding.await()
+        connect()
+        isReconnected.countDown()
+        response.join()
+
+        run("port.postMessage(JSON.stringify({ id: '2', function: 'greet', data: 'again' }))")
+        await("received.some(message => message.data === 'Hello, again!')")
+    }
+
+    @Test
+    fun receivesEveryResponseFromBackgroundThreads() {
+        connect()
+        run("for (let i = 0; i < 200; i++) port.postMessage(JSON.stringify({ id: String(i), function: 'wait' }))")
+        val waiting = List(200) { checkNotNull(calls.poll(10, TimeUnit.SECONDS)) }
+
+        waiting.chunked(50)
+            .map { chunk -> thread { chunk.forEach { it.respond(it.request.id) } } }
+            .forEach(Thread::join)
+
+        await("received.length === 200")
+        assertEquals("true", run("return received.every(({ id, data }) => id === data)"))
+        assertEquals("true", run(
+            """
+            const ids = received.map(({ id }) => Number(id));
+            return [0, 1, 2, 3].every(thread => {
+                const own = ids.filter(id => Math.floor(id / 50) === thread);
+                return own.length === 50 && own.every((id, i) => id === thread * 50 + i);
+            });
+            """
+        ))
+    }
+
+    @Test
+    fun survivesResponseAfterFragmentIsRemoved() {
+        connect()
+        run("port.postMessage(JSON.stringify({ id: '1', function: 'wait' }))")
+        val call = checkNotNull(calls.poll(10, TimeUnit.SECONDS))
+        scenario.onActivity { activity ->
+            val manager = activity.supportFragmentManager
+            manager.beginTransaction().remove(manager.fragments.single()).commitNow()
+        }
+
+        thread { call.respond("late") }.join()
+        scenario.onActivity { }
     }
 
     /** Connects like `web/src/AndroidConnection.ts`. */

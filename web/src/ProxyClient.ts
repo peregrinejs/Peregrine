@@ -1,4 +1,3 @@
-/* eslint-disable canonical/filename-match-exported */
 import type DottedToNested from './lib/DottedToNested'
 import type RemoteInterface from './RemoteInterface'
 
@@ -23,10 +22,9 @@ const createProxy = (
   const targetProperties = getPropertyNames(target)
 
   const handler: ProxyHandler<typeof target> = {
-    apply: (_1, _2, args): unknown => {
+    apply: (_1, _2, [arg]: unknown[]): unknown => {
       assert(isNonNull(basePath), ErrorMessages.BAD_INVOCATION)
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      return (client as ProxyClient<any>).invoke(basePath, ...args)
+      return (client as ProxyClient<any>).invoke(basePath, arg)
     },
     get: (_, property): unknown => {
       if (typeof property === 'symbol' || targetProperties.has(property)) {
@@ -62,14 +60,11 @@ const createProxy = (
   return new Proxy(target, handler)
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const _ProxyClient: {
+export default new Proxy(ProxyClient, {
+  construct: (target, args: ConstructorParameters<typeof ProxyClient>) =>
+    createProxy(new target(...args)),
+}) as {
   new <T extends RemoteInterface>(
     ...args: ConstructorParameters<typeof ProxyClient>
   ): DottedToNested<T, Endpoint> & ProxyClient<T>
-} = new Proxy(ProxyClient, {
-  construct: (target, args: ConstructorParameters<typeof ProxyClient>) =>
-    createProxy(new target(...args)),
-}) as any
-
-export default _ProxyClient
+}
