@@ -1,3 +1,4 @@
+import type { ClientConfig } from './Client'
 import type Client from './Client'
 import type Connector from './Connector'
 import type Data from './Data'
@@ -21,13 +22,8 @@ export type RemoteFunctions<T extends RemoteInterface> = {
   [K in keyof T]: T[K] extends RemoteFunction<any, any> ? T[K] : never
 }
 
-export interface StringClientConfig {
+export interface StringClientConfig extends ClientConfig {
   readonly connector?: Connector
-
-  /**
-   * The window to connect to. Defaults to the global `window`.
-   */
-  readonly context?: Window
 }
 
 export default class StringClient<T extends RemoteInterface> implements Client {
