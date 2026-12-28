@@ -225,19 +225,26 @@ class PathHandlersTest {
                 "/partial/" to respond(206, "Partial Content"),
                 "/missing/" to respond(404, "Not Found"),
                 "/empty/" to WebViewAssetLoader.PathHandler { WebResourceResponse(null, null, null) },
+                "/blank/" to WebViewAssetLoader.PathHandler {
+                    WebResourceResponse("video/mp4", null, "".byteInputStream())
+                },
             )
         )
         val status = { path: String, range: String? ->
             val response = app.request("https://peregrine/__user__/$path/", range = range)
-            if (path != "empty") assertEquals(headers, response?.responseHeaders)
+            if (path !in listOf("empty", "blank")) assertEquals(headers, response?.responseHeaders)
             response?.statusCode
         }
 
-        assertEquals(200, status("ok", null))
-        assertEquals(200, status("ok", "bytes=10-"))
-        assertEquals(200, status("ok", "bytes=2-4"))
+        for (range in listOf(
+            null, "", "bytes=", "bytes=-", "bytes=x-", "bytes=10-", "bytes=99999999999-",
+            "bytes=2-4", "bytes=-3", "bytes=0-1,4-", "items=4-",
+        )) {
+            assertEquals(range, 200, status("ok", range))
+        }
         assertEquals(206, status("partial", "bytes=4-"))
         assertEquals(404, status("missing", "bytes=4-"))
         assertEquals(0, status("empty", "bytes=4-"))
+        assertEquals(0, status("blank", "bytes=0-"))
     }
 }
