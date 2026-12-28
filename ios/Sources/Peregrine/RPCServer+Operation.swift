@@ -23,9 +23,11 @@ extension RPCServer {
                     self = .invoke(method, request.httpBody)
                 case "subscribe":
                     let observable = components.next() ?? ""
-                    self = .subscribe(observable, id: components.next() ?? "")
+                    let id = components.next() ?? ""
+                    self = .subscribe(observable, id: id)
                 case "unsubscribe":
-                    self = .unsubscribe(id: components.next() ?? "")
+                    let id = components.next() ?? ""
+                    self = .unsubscribe(id: id)
                 default:
                     throw OperationError.unknownOperation(operation)
                 }
