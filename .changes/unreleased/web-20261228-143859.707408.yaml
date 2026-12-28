@@ -1,0 +1,5 @@
+body: |-
+    You can now `await` a `ProxyClient`, return it from an async function, and put it in a Vue `ref()`. Before, the first two waited forever and `ref()` failed with "Maximum call stack size exceeded". If your app has a native function named `then` or `toJSON`, or one whose name starts with `__`, call it with `client.invoke(name)`.
+time: 2026-12-28T14:38:59.707408-07:00
+custom:
+    Platforms: web
