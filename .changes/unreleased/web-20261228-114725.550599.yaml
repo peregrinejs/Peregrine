@@ -1,0 +1,9 @@
+body: |-
+    **Breaking:** `connect()` and `disconnect()` are gone: remove your calls to them. The client now connects by itself on the first function call or `for await` loop.
+      - If connecting fails, the calls and loops that waited for it fail with an error, and the next one tries again.
+      - The client uses the global `window`. To use another window, pass it when you create the client: `new ProxyClient({ context })`.
+      - On `ProxyClient`, `client.connect()` and `client.disconnect()` now call native functions with those names.
+      - The `connector` option is for tests of Peregrine itself and is no longer in the type declarations.
+time: 2026-12-28T11:47:25.550599-07:00
+custom:
+    Platforms: web

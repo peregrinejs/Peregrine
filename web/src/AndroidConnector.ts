@@ -1,6 +1,6 @@
 import type { BaseConnectorConfig } from './BaseConnector'
 
-import AndroidConnection from './AndroidConnection'
+import AndroidTransport from './AndroidTransport'
 import BaseConnector from './BaseConnector'
 
 export interface AndroidConnectorConfig extends BaseConnectorConfig {
@@ -11,28 +11,26 @@ export interface AndroidConnectorConfig extends BaseConnectorConfig {
 export default class AndroidConnector extends BaseConnector {
   protected readonly rpcURL: URL
   protected readonly userURL: URL
+  protected readonly transport: AndroidTransport
 
   constructor(config: Readonly<AndroidConnectorConfig>) {
     super(config)
     this.rpcURL = config.rpcURL ?? new URL('https://peregrine/__rpc__/')
     this.userURL = config.userURL ?? new URL('https://peregrine/__user__/')
-  }
-
-  createConnection(): AndroidConnection {
-    return new AndroidConnection({
+    this.transport = new AndroidTransport({
       rpcURL: this.rpcURL,
       context: this.context,
-      onReceive: (data) => {
-        if (data.type === 'response') {
-          this.handleRemoteFunctionResponse(data)
+      onReceive: (message) => {
+        if (message.type === 'response') {
+          this.handleRemoteFunctionResponse(message)
         } else {
-          this.handleRemoteObservableEvent(data)
+          this.handleRemoteObservableEvent(message)
         }
       },
     })
   }
 
-  async url(path: string): Promise<URL> {
+  url(path: string): URL {
     return new URL(path, this.userURL)
   }
 }

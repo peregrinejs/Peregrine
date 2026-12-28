@@ -1,4 +1,4 @@
-import { ErrorMessages } from './Client'
+import ErrorMessages from './ErrorMessages'
 
 export default interface RemoteError {
   readonly message: string

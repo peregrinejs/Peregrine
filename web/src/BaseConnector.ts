@@ -1,17 +1,14 @@
-import type Connection from './Connection'
 import type Connector from './Connector'
 import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
+import type Transport from './Transport'
 
-import { ErrorMessages } from './Client'
 import ClientError from './ClientError'
 import { isDataEmpty } from './Data'
-import assert from './lib/assert'
 import Deferred from './lib/Deferred'
 import generateId from './lib/generateId'
-import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 
 export interface BaseConnectorConfig {
@@ -19,11 +16,10 @@ export interface BaseConnectorConfig {
 }
 
 export default abstract class BaseConnector implements Connector {
-  abstract createConnection(): Connection
-  abstract url(path: string): Promise<URL>
+  abstract url(path: string): URL
 
+  protected abstract readonly transport: Transport
   protected readonly context: Window
-  protected connection: Connection | null = null
 
   protected readonly invocations: Map<
     string,
@@ -37,37 +33,9 @@ export default abstract class BaseConnector implements Connector {
     this.context = config.context
   }
 
-  async connect(): Promise<void> {
-    const connection = this.createConnection()
-    await connection.connect()
-    this.connection = connection
-  }
-
-  async disconnect(): Promise<void> {
-    assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
-
-    for (const id of this.subscriptions.keys()) {
-      this.unsubscribe(id)
-    }
-
-    try {
-      await this.connection.disconnect()
-    } finally {
-      // Their responses may never arrive.
-      for (const invocation of this.invocations.values()) {
-        invocation.reject(new Error(ErrorMessages.NOT_CONNECTED))
-      }
-
-      this.invocations.clear()
-    }
-
-    this.connection = null
-  }
-
   async invoke(
     request: RemoteFunctionRequest,
   ): Promise<RemoteFunctionResponse> {
-    assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
     const response = new Deferred<RemoteFunctionResponse>()
 
     if (isDataEmpty(request.data)) {
@@ -85,7 +53,7 @@ export default abstract class BaseConnector implements Connector {
     this.invocations.set(request.id, response)
 
     try {
-      this.connection.send(request)
+      this.transport.send(request)
     } catch (error) {
       this.invocations.delete(request.id)
       throw error
@@ -95,18 +63,17 @@ export default abstract class BaseConnector implements Connector {
   }
 
   subscribe(name: string, events: AsyncIterableSubject<unknown>): string {
-    assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
     const id = generateId()
     log.debug('⬆️ [sub: %s] %s', id, name)
     this.subscriptions.set(id, events)
-    this.connection.send({ type: 'subscribe', id, observable: name })
+    this.transport.send({ type: 'subscribe', id, observable: name })
     return id
   }
 
   unsubscribe(id: string): void {
     if (this.subscriptions.delete(id)) {
       log.debug('⬆️ [sub: %s] unsubscribe', id)
-      this.connection?.send({ type: 'unsubscribe', id })
+      this.transport.send({ type: 'unsubscribe', id })
     }
   }
 

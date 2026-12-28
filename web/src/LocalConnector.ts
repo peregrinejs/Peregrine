@@ -1,10 +1,11 @@
 import type Connector from './Connector'
 import type AsyncIterableSubject from './lib/AsyncIterableSubject'
+import type RemoteFunction from './RemoteFunction'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
-import type { RemoteFunction, RemoteObservable } from './StringClient'
+import type RemoteObservable from './RemoteObservable'
 
-import { ErrorMessages } from './Client'
+import ErrorMessages from './ErrorMessages'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
 
@@ -24,26 +25,13 @@ export default class LocalConnector<
   protected readonly subscriptions: Map<string, AsyncIterableSubject<unknown>> =
     new Map()
 
-  protected connected = false
-
   constructor(config: LocalConnectorConfig<T>) {
     this.interface = config.interface
-  }
-
-  async connect(): Promise<void> {
-    this.connected = true
-  }
-
-  async disconnect(): Promise<void> {
-    // TODO: cancel async iterators
-    this.subscriptions.clear()
-    this.connected = false
   }
 
   async invoke(
     request: RemoteFunctionRequest,
   ): Promise<RemoteFunctionResponse> {
-    assert(this.connected, ErrorMessages.NOT_CONNECTED)
     const fn = this.interface[request.function]
     assert(typeof fn === 'function', ErrorMessages.BAD_INVOCATION)
 
@@ -71,7 +59,7 @@ export default class LocalConnector<
     }
   }
 
-  async url(path: string): Promise<URL> {
+  url(path: string): URL {
     return new URL(path)
   }
 

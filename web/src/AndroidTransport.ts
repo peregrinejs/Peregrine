@@ -1,18 +1,16 @@
-import type { ReceivableData, SendableData } from './Connection'
-import type Connection from './Connection'
 import type Data from './Data'
+import type { IncomingMessage, OutgoingMessage } from './Transport'
+import type Transport from './Transport'
 
-import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 import Deferred from './lib/Deferred'
-import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 import { toRemoteError } from './RemoteError'
 
-export interface AndroidConnectionOptions {
+export interface AndroidTransportConfig {
   readonly rpcURL: URL
   readonly context: Window
-  readonly onReceive: (data: ReceivableData) => void
+  readonly onReceive: (message: IncomingMessage) => void
 }
 
 /**
@@ -23,7 +21,7 @@ export interface AndroidConnectionOptions {
  *
  * @returns null if the message is malformed and has no `id`.
  */
-const parseMessage = (json: unknown): ReceivableData | null => {
+const parseMessage = (json: unknown): IncomingMessage | null => {
   let message: unknown
 
   try {
@@ -61,24 +59,102 @@ const parseMessage = (json: unknown): ReceivableData | null => {
   }
 }
 
-export default class AndroidConnection implements Connection {
+export default class AndroidTransport implements Transport {
   protected rpcURL: URL
   protected context: Window
-  protected onReceive: (data: ReceivableData) => void
+  protected onReceive: (message: IncomingMessage) => void
 
   protected port: MessagePort | null = null
-  protected connecting: Deferred<void> | null = null
+  protected portReceived: Deferred<void> | null = null
+  protected connecting = false
 
-  constructor({ rpcURL, context, onReceive }: AndroidConnectionOptions) {
+  protected readonly waiting: { message: OutgoingMessage; json: string }[] = []
+
+  constructor({ rpcURL, context, onReceive }: AndroidTransportConfig) {
     this.rpcURL = rpcURL
     this.context = context
     this.onReceive = onReceive
   }
 
-  async connect(): Promise<void> {
+  send(message: OutgoingMessage): void {
+    if (message.type === 'invoke') {
+      assert(
+        !(
+          message.data instanceof ArrayBuffer ||
+          ArrayBuffer.isView(message.data)
+        ),
+        'Binary data is not supported on Android.',
+      )
+    }
+
+    const json = JSON.stringify(message)
+
+    // A port can arrive before its attempt is over. Messages then still wait,
+    // so that they keep their order.
+    if (this.port && !this.connecting) {
+      this.port.postMessage(json)
+      return
+    }
+
+    if (message.type === 'unsubscribe') {
+      // Its loop was left before the port arrived, or could not subscribe.
+      const index = this.waiting.findIndex(
+        (waiting) =>
+          waiting.message.type === 'subscribe' &&
+          waiting.message.id === message.id,
+      )
+
+      if (index !== -1) {
+        this.waiting.splice(index, 1)
+      }
+
+      return
+    }
+
+    this.waiting.push({ message, json })
+
+    if (!this.connecting) {
+      void this.connect()
+    }
+  }
+
+  private async connect(): Promise<void> {
+    this.connecting = true
+
+    try {
+      await this.requestPort()
+    } catch (error) {
+      this.connecting = false
+
+      for (const { message } of this.waiting.splice(0)) {
+        this.fail(message, error)
+      }
+
+      return
+    }
+
+    this.connecting = false
+
+    for (const { json } of this.waiting.splice(0)) {
+      this.port?.postMessage(json)
+    }
+  }
+
+  private fail(message: OutgoingMessage, reason: unknown): void {
+    const error = { message: String(reason), code: null }
+
+    if (message.type === 'invoke') {
+      this.receive({ type: 'response', id: message.id, status: 'error', error })
+    } else if (message.type === 'subscribe') {
+      this.receive({ type: 'event', id: message.id, status: 'error', error })
+    }
+  }
+
+  private async requestPort(): Promise<void> {
     log.debug('Attempting to connect...')
 
-    const connecting = new Deferred<void>()
+    const portReceived = new Deferred<void>()
+    this.portReceived = portReceived
 
     this.context.addEventListener('message', this.handleContextMessage)
     this.context.addEventListener(
@@ -86,50 +162,40 @@ export default class AndroidConnection implements Connection {
       this.handleContextMessageError,
     )
 
-    this.connecting = connecting
+    try {
+      const response = await this.context.fetch(this.getConnectURL().href)
 
-    const response = await this.context.fetch(this.getConnectURL().href)
-
-    log.debug('Waiting for message port...')
-    assert(response.ok, 'Error occurred while connecting.')
-    await connecting.promise
-    log.debug('Connection established!')
+      log.debug('Waiting for message port...')
+      assert(response.ok, 'Error occurred while connecting.')
+      await portReceived.promise
+      log.debug('Connection established!')
+    } catch (error) {
+      this.close()
+      throw error
+    }
   }
 
-  async disconnect(): Promise<void> {
+  private close(): void {
     this.context.removeEventListener('message', this.handleContextMessage)
     this.context.removeEventListener(
       'messageerror',
       this.handleContextMessageError,
     )
 
+    this.closePort()
+  }
+
+  private closePort(): void {
     if (this.port) {
       this.port.onmessage = null
       this.port.onmessageerror = null
       this.port.close()
       this.port = null
     }
-
-    this.connecting = null
-
-    log.debug('Disconnected.')
   }
 
-  send(data: SendableData): void {
-    assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
-
-    if (data.type === 'invoke') {
-      assert(
-        !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
-        'Binary data is not supported on Android.',
-      )
-    }
-
-    this.port.postMessage(JSON.stringify(data))
-  }
-
-  receive(data: ReceivableData): void {
-    this.onReceive(data)
+  receive(message: IncomingMessage): void {
+    this.onReceive(message)
   }
 
   private getConnectURL(): URL {
@@ -157,30 +223,18 @@ export default class AndroidConnection implements Connection {
       return
     }
 
-    if (!this.connecting) {
-      log.error(
-        `Received 'message' from context before a connection was attempted (event.data = %O)`,
-        event.data,
-      )
-
-      return
-    }
-
     const [port] = event.ports
+
+    // The native side uses only its newest port, and the port of a failed
+    // attempt can still arrive during the next one. So keep listening.
+    this.closePort()
 
     // Can't use `addEventListener()` for some reason.
     port.onmessage = this.handlePortMessage
     port.onmessageerror = this.handlePortMessageError
 
-    this.context.removeEventListener('message', this.handleContextMessage)
-    this.context.removeEventListener(
-      'messageerror',
-      this.handleContextMessageError,
-    )
-
     this.port = port
-    this.connecting.resolve()
-    this.connecting = null
+    this.portReceived?.resolve()
   }
 
   private handleContextMessageError = (event: MessageEvent<unknown>): void => {
@@ -196,7 +250,7 @@ export default class AndroidConnection implements Connection {
 
     log.error(`Received 'messageerror' from context (event: %O)`, event)
 
-    this.connecting?.reject(new Error('Could not connect to message port.'))
+    this.portReceived?.reject(new Error('Could not connect to message port.'))
   }
 
   private handlePortMessage = (event: MessageEvent<unknown>): void => {

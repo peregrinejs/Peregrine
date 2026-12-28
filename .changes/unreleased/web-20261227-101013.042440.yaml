@@ -1,4 +1,4 @@
-body: On Android, an unreadable message from an iframe no longer makes `connect()` fail.
+body: On Android, an unreadable message from an iframe no longer stops your web app from connecting.
 time: 2026-12-27T10:10:13.04244-07:00
 custom:
     Platforms: web
