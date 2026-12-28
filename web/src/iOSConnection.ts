@@ -148,7 +148,7 @@ export default class iOSConnection implements Connection {
   }
 
   private getURL(
-    operation: 'invoke' | 'subscribe' | 'unsubscribe',
+    operation: SendableData['type'],
     name: string,
     id?: string,
   ): URL {
