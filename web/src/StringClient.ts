@@ -108,7 +108,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
         })
 
         if (response.status === 'error') {
-          throw ClientError.fromRemoteFunctionError(response.error)
+          throw ClientError.fromRemoteError(response.error)
         }
 
         return response.data

@@ -1,14 +1,14 @@
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
+import type RemoteError from './RemoteError'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
-import type { RemoteFunctionError } from './RemoteFunctionResponse'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
 import { log } from './lib/log'
-import { toRemoteFunctionError } from './RemoteFunctionResponse'
+import { toRemoteError } from './RemoteError'
 
 export interface iOSConnectionOptions {
   readonly rpcURL: URL
@@ -251,14 +251,14 @@ export default class iOSConnection implements Connection {
    */
   private async getErrorFromFetchResponse(
     response: Response,
-  ): Promise<RemoteFunctionError> {
+  ): Promise<RemoteError> {
     if (this.getMimeType(response) === 'text/plain') {
       const message = await response.text()
 
       return { message: message || ErrorMessages.BAD_RESPONSE, code: null }
     }
 
-    return toRemoteFunctionError(await response.json())
+    return toRemoteError(await response.json())
   }
 
   private getMimeType(response: Response): string {

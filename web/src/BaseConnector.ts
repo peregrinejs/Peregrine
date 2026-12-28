@@ -152,7 +152,7 @@ export default abstract class BaseConnector implements Connector {
 
     if (event.status === 'error') {
       log.debug('⬇️ [evt: %s] (error: %o) 🔴', event.id, event.error)
-      events.error(ClientError.fromRemoteFunctionError(event.error))
+      events.error(ClientError.fromRemoteError(event.error))
     } else {
       log.debug('⬇️ [evt: %s] done', event.id)
       events.done()

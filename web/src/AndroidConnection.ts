@@ -7,7 +7,7 @@ import assert from './lib/assert'
 import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
-import { toRemoteFunctionError } from './RemoteFunctionResponse'
+import { toRemoteError } from './RemoteError'
 
 export interface AndroidConnectionOptions {
   readonly rpcURL: URL
@@ -57,7 +57,7 @@ const parseMessage = (json: unknown): ReceivableData | null => {
     type: type === 'event' ? 'event' : 'response',
     id,
     status: 'error',
-    error: toRemoteFunctionError(error),
+    error: toRemoteError(error),
   }
 }
 
