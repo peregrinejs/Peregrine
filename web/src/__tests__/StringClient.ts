@@ -1,7 +1,7 @@
 import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import type OutgoingMessage from '../OutgoingMessage'
+import type { OutgoingMessage } from '../Transport'
 import type Transport from '../Transport'
 
 import BaseConnector from '../BaseConnector'

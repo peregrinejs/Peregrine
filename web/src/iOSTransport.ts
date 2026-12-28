@@ -1,8 +1,7 @@
 import type Data from './Data'
-import type IncomingMessage from './IncomingMessage'
-import type OutgoingMessage from './OutgoingMessage'
 import type RemoteError from './RemoteError'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
+import type { IncomingMessage, OutgoingMessage } from './Transport'
 import type Transport from './Transport'
 
 import ErrorMessages from './ErrorMessages'

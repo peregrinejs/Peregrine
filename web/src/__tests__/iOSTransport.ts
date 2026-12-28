@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
-import type IncomingMessage from '../IncomingMessage'
+import type { IncomingMessage } from '../Transport'
 
 import ErrorMessages from '../ErrorMessages'
 import iOSConnector from '../iOSConnector'

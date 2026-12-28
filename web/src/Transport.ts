@@ -1,5 +1,10 @@
-import type IncomingMessage from './IncomingMessage'
-import type OutgoingMessage from './OutgoingMessage'
+import type RemoteFunctionRequest from './RemoteFunctionRequest'
+import type RemoteFunctionResponse from './RemoteFunctionResponse'
+import type RemoteObservableEvent from './RemoteObservableEvent'
+import type RemoteObservableRequest from './RemoteObservableRequest'
+
+export type OutgoingMessage = RemoteFunctionRequest | RemoteObservableRequest
+export type IncomingMessage = RemoteFunctionResponse | RemoteObservableEvent
 
 export default interface Transport {
   /**

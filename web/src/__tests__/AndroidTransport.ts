@@ -1,8 +1,8 @@
 import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 
-import type IncomingMessage from '../IncomingMessage'
 import type RemoteFunctionRequest from '../RemoteFunctionRequest'
+import type { IncomingMessage } from '../Transport'
 
 import AndroidConnector from '../AndroidConnector'
 import AndroidTransport from '../AndroidTransport'

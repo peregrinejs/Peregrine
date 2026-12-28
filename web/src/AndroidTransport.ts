@@ -1,6 +1,5 @@
 import type Data from './Data'
-import type IncomingMessage from './IncomingMessage'
-import type OutgoingMessage from './OutgoingMessage'
+import type { IncomingMessage, OutgoingMessage } from './Transport'
 import type Transport from './Transport'
 
 import assert from './lib/assert'
