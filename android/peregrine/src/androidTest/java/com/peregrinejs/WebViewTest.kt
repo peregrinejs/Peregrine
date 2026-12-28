@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 /**
  * What the unit tests have to fake: a page in a real web view, with real message channels.
  *
- * CI does not run these. Run them with a device or emulator and `./gradlew connectedCheck`.
+ * Run these with a device or emulator and `./gradlew connectedCheck`.
  */
 @RunWith(AndroidJUnit4::class)
 class WebViewTest {
