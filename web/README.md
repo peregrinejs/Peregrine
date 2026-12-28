@@ -52,7 +52,7 @@ The package exports two clients:
 
 If a native function fails, its promise rejects with an error that has a `message` and a `code` (a string or `null`).
 
-Each access to an observable returns a new, independent async iterable that only receives events sent after that access. Events are queued from the moment an observable is accessed, so do not keep one you never read: its events stay in memory.
+Read an observable with `for await`, anywhere in your app. Each loop starts with the current value, if there is one, and then gets every new event until you leave the loop. It misses events sent before it started.
 
 ## Development
 

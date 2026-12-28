@@ -1,4 +1,4 @@
-import { afterEach, expect, expectTypeOf, it, vi } from 'vitest'
+import { expect, expectTypeOf, it, vi } from 'vitest'
 
 import type {
   ClientError,
@@ -26,7 +26,12 @@ const createAndroidWindow = (error: NativeError): Window => {
     onmessage: null as ((event: { data: string }) => void) | null,
     postMessage: (request: string) => {
       const { id } = JSON.parse(request) as { id: string }
-      const data = JSON.stringify({ id, status: 'error', error })
+      const data = JSON.stringify({
+        type: 'response',
+        id,
+        status: 'error',
+        error,
+      })
       queueMicrotask(() => port.onmessage?.({ data }))
     },
   }
@@ -46,26 +51,11 @@ const createAndroidWindow = (error: NativeError): Window => {
   }) as unknown as Window
 }
 
-const createIOSWindow = (error: NativeError): Window => {
-  class FakeEventSource {
-    onopen: (() => void) | null = null
-
-    constructor() {
-      queueMicrotask(() => this.onopen?.())
-    }
-  }
-
-  vi.stubGlobal('EventSource', FakeEventSource)
-
-  return {
+const createIOSWindow = (error: NativeError): Window =>
+  ({
     navigator: { userAgent: 'iPhone' },
     fetch: async () => Response.json(error, { status: 400 }),
-  } as unknown as Window
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
+  }) as unknown as Window
 
 it('should only export the public API at runtime', () => {
   expect(new Set(Object.keys(Peregrine))).toEqual(

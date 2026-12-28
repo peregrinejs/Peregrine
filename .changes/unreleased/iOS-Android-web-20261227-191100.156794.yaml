@@ -1,0 +1,10 @@
+body: |-
+    **Breaking:** Each `for await` loop over a native observable now has its own subscription, which starts and ends with the loop. You can write loops anywhere, and they start with the current value, if there is one.
+      - Events sent before a loop starts are now missed. Start the loop before you call the function that causes the event.
+      - Flows and publishers now run once for each loop, and not at all without one.
+      - A loop now ends when the observable finishes, and throws an error if the observable does not exist or, on Android, fails.
+      - On iOS, observable names can no longer contain `/`.
+      - Calling a function that does not exist now fails with the code `PEREGRINE_UNKNOWN_FUNCTION`, instead of `PEREGRINE_UNKNOWN_METHOD` on iOS and `REMOTE_FUNCTION_NOT_FOUND` on Android.
+time: 2026-12-27T19:11:00.156794-07:00
+custom:
+    Platforms: iOS, Android, web

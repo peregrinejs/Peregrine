@@ -75,7 +75,7 @@ internal class TestApp(
 
     /** Connects like the web client does. */
     fun connect(): TestClient {
-        val response = request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+        val response = request("https://peregrine/__rpc__/connect", origin = "https://app")
         assertEquals(200, response?.statusCode)
         idle()
 
@@ -93,9 +93,9 @@ internal class TestClient(private val app: TestApp, private val port: RoboWebMes
     val isDisconnected: Boolean
         get() = port.connectedPort.isClosed
 
-    /** Sends a message, and lets the library handle it. */
-    fun send(message: String) {
-        port.postMessage(WebMessage(message))
+    /** Sends messages, and lets the library handle them. */
+    fun send(vararg messages: String) {
+        messages.forEach { port.postMessage(WebMessage(it)) }
         app.idle()
     }
 

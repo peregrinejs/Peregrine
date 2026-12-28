@@ -12,7 +12,7 @@ import kotlinx.serialization.json.*
 
 internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.PathHandler {
     private var connection: MessageChannelConnection? = null
-    private var collectors: List<Job> = emptyList()
+    private val subscriptions = mutableMapOf<String, Job>()
 
     private val defaultHeaders = mapOf(
         "Access-Control-Allow-Origin" to frame.configuration.allowedOrigin,
@@ -24,12 +24,12 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         val operation = path.segments.getOrNull(1)
 
         return when (operation) {
-            "subscribe" -> handleSubscribe()
+            "connect" -> handleConnect()
             else -> WebResourceResponses.BadRequest(headers = defaultHeaders)
         }
     }
 
-    private fun handleSubscribe(): WebResourceResponse {
+    private fun handleConnect(): WebResourceResponse {
         for (observableName in frame.configuration.observables.keys) {
             require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
         }
@@ -42,53 +42,78 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
     }
 
     private fun replaceConnection() {
-        collectors.forEach(Job::cancel)
+        subscriptions.values.forEach(Job::cancel)
+        subscriptions.clear()
         connection?.close()
         connection = MessageChannelConnection(
             webView = frame.webView,
             url = frame.configuration.appUrl,
             didReceiveMessage = ::receiveWebMessage
         )
-
-        collectors = frame.configuration.observables.map { (observableName, observable) ->
-            observable
-                .cancellable() // not every flow stops by itself when its collector is cancelled
-                .onEach { event -> handleEvent(observableName, event) }
-                .launchIn(frame.scope)
-        }
     }
 
-    private fun handleEvent(observable: String, event: Event) {
-        val message = buildJsonObject {
-            put("observable", observable)
-            put("data", event.serialize())
+    private fun subscribe(id: String, name: String) {
+        val observable = frame.configuration.observables[name]
+
+        if (observable == null) {
+            val error = CallError("Observable not found: '$name'", "PEREGRINE_UNKNOWN_OBSERVABLE")
+            sendEvent(id, MessageStatus.ERROR, Json.encodeToJsonElement(error))
+            return
         }
 
-        connection?.send(Json.encodeToString(message))
+        subscriptions[id] = observable
+            .cancellable() // not every flow stops by itself when its collector is cancelled
+            .onEach { event -> sendEvent(id, MessageStatus.NEXT, event.serialize()) }
+            .onCompletion { e -> if (e == null) sendEvent(id, MessageStatus.DONE, JsonNull) }
+            .catch { e ->
+                Log.e("Peregrine", "Observable '$name' failed", e)
+                val error = CallError(e.message ?: "Error", code = null)
+                sendEvent(id, MessageStatus.ERROR, Json.encodeToJsonElement(error))
+            }
+            .launchIn(frame.scope)
+    }
+
+    private fun sendEvent(id: String, status: MessageStatus, data: JsonElement) {
+        send(Message(MessageType.EVENT, id, status, data))
+    }
+
+    private fun send(message: Message) {
+        connection?.send(Json.encodeToString(message.serialize()))
     }
 
     private fun receiveWebMessage(message: String?) {
         val json = message?.let(::parseJsonObject)
-        val request = json?.let(Request::deserialize)
+        val id = json?.let(Request::deserializeId)
+
+        if (json == null || id == null) {
+            Log.w("Peregrine", "Ignored a malformed message from the page")
+            return
+        }
+
+        when (json.string("type")) {
+            "subscribe" -> subscribe(id, json.string("observable").orEmpty())
+            "unsubscribe" -> subscriptions.remove(id)?.cancel()
+            else -> invoke(id, json)
+        }
+    }
+
+    private fun invoke(id: String, json: JsonObject) {
+        val request = Request.deserialize(json)
 
         if (request == null) {
-            handleMalformedMessage(id = json?.let(Request::deserializeId))
+            val error = CallError("Received a malformed request.", code = null)
+            send(Message(MessageType.RESPONSE, id, MessageStatus.ERROR, Json.encodeToJsonElement(error)))
             return
         }
 
         val function = frame.configuration.functions[request.function]
 
-        val call = Call(
-            request,
-            didRespond = { response ->
-                connection?.send(Json.encodeToString(response.serialize()))
-            }
-        )
+        val call = Call(request, didRespond = ::send)
 
         if (function == null) {
             call.fail(
                 "Remote function not found: '${request.function}'",
-                "REMOTE_FUNCTION_NOT_FOUND"
+                "PEREGRINE_UNKNOWN_FUNCTION"
             )
         } else {
             frame.scope.launch {
@@ -105,19 +130,4 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         } catch (e: StackOverflowError) {
             null // nested too deeply
         }
-
-    private fun handleMalformedMessage(id: String?) {
-        if (id == null) {
-            Log.w("Peregrine", "Ignored a malformed message from the page")
-            return
-        }
-
-        val response = Response(
-            id = id,
-            status = ResponseStatus.ERROR,
-            data = Json.encodeToJsonElement(CallError("Received a malformed request.", code = null)),
-        )
-
-        connection?.send(Json.encodeToString(response.serialize()))
-    }
 }

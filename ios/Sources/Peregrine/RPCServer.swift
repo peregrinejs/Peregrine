@@ -7,30 +7,16 @@ internal final class RPCServer: Server, ServerProtocol {
 
     internal let configuration: Configuration
 
-    // Use `subscriptionHandler` and `queuedEvents` only on the main thread.
-    private var subscriptionHandler: ServerResponseHandler?
-    private var subscriptions: Set<AnyCancellable> = Set()
-    private var queuedEvents: [(Event, String)] = []
+    // Use only on the main thread.
+    private var subscriptions: [String: Subscription] = [:]
 
     internal init(configuration: Configuration) {
         self.configuration = configuration
         super.init()
 
-        for (observableName, observable) in configuration.observables ?? [:] {
-            if !observableName.hasSuffix("$") {
-                fatalError("Observables must end in a dollar sign ($).")
-            }
-
-            observable
-                .filter { $0 != nil }
-                .receive(on: RunLoop.main)
-                .sink { event in
-                    self.handle(
-                        event: event!, // swiftlint:disable:this force_unwrapping
-                        with: observableName
-                    )
-                }
-                .store(in: &subscriptions)
+        for observableName in (configuration.observables ?? [:]).keys
+            where !observableName.hasSuffix("$") {
+            fatalError("Observables must end in a dollar sign ($).")
         }
     }
 
@@ -88,16 +74,19 @@ internal final class RPCServer: Server, ServerProtocol {
         }
 
         switch operation {
-        case let .invoke(method, body):
-            invoke(method: method, with: body) { response in
+        case let .invoke(function, body):
+            invoke(function: function, with: body) { response in
                 self.respond(
                     to: request,
                     with: response,
                     usingHandler: handler
                 )
             }
-        case .subscribe:
-            subscribe(request: request, usingHandler: handler)
+        case let .subscribe(observable, id):
+            subscribe(to: observable, id: id, request: request, usingHandler: handler)
+        case let .unsubscribe(id):
+            DispatchQueue.main.sync { subscriptions[id] = nil }
+            respond(to: request, with: Response(Data(), status: .success), usingHandler: handler)
         case let .user(url):
             guard let matchers = configuration.pathMatchers else {
                 respondWithNotFound(
@@ -175,13 +164,16 @@ internal final class RPCServer: Server, ServerProtocol {
     }
 
     internal func stopResponding(to handler: ServerResponseHandler) {
-        if handler.id == subscriptionHandler?.id {
-            subscriptionHandler = nil
-        }
+        subscriptions = subscriptions.filter { !$0.value.isWaiting(with: handler) }
+    }
+
+    /// End the subscriptions of a page that is gone, which may be between two requests.
+    internal func endSubscriptions() {
+        subscriptions = [:]
     }
 
     private func invoke(
-        method methodKey: String,
+        function functionKey: String,
         with body: Data?,
         didReceive: @escaping (Response) -> Void
     ) {
@@ -189,25 +181,38 @@ internal final class RPCServer: Server, ServerProtocol {
             didReceive(response)
         }
 
-        guard let functions = configuration.functions, let method = functions[methodKey] else {
+        guard let functions = configuration.functions, let function = functions[functionKey] else {
             call.fail(
-                "Unknown function: \(methodKey)",
-                code: RPCError.unknownMethod.description
+                "Unknown function: \(functionKey)",
+                code: RPCError.unknownFunction.description
             )
 
             return
         }
 
-        method(call)
+        function(call)
     }
 
     private func subscribe(
+        to observableKey: String,
+        id: String,
         request: URLRequest,
         usingHandler handler: ServerResponseHandler
     ) {
+        guard let observable = configuration.observables?[observableKey] else {
+            let error = CallError(
+                "Observable not found: '\(observableKey)'",
+                code: RPCError.unknownObservable.description
+            )
+
+            respond(to: request, with: Response(error), usingHandler: handler)
+
+            return
+        }
+
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let httpHeaders = headers()
-            .merging(["Content-Type": "text/event-stream"]) { $1 }
+            .merging(["Content-Type": "application/json"]) { $1 }
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: 200,
@@ -217,55 +222,29 @@ internal final class RPCServer: Server, ServerProtocol {
 
         handler.didReceive(response: httpResponse)
 
-        DispatchQueue.main.async {
+        // Wait for the main thread, so that the web app gets events from functions
+        // that it calls after this.
+        DispatchQueue.main.sync {
             guard handler.isActive else { return }
 
-            self.subscriptionHandler = handler
-
-            for (event, key) in self.queuedEvents {
-                self.handle(event: event, with: key)
-            }
-
-            self.queuedEvents.removeAll()
+            subscription(withID: id, to: observable).request(usingHandler: handler)
         }
     }
 
-    private func handle(event: Event, with key: String) {
-        let value = event.data
-
-        guard let handler = subscriptionHandler else {
-            queuedEvents.append((event, key))
-
-            // Invalid UTF-8 must be replaced, not rejected as `String(data:encoding:)` does.
-            // swiftlint:disable:next optional_data_string_conversion
-            let decodedValue = String(decoding: value, as: UTF8.self)
-
-            log(
-                """
-                Observable '\(key)' sent value '\(decodedValue)' while the \
-                subscription connection was not active (likely because it was \
-                not yet established). It has been queued for delivery upon \
-                the next subscription.
-                """,
-                level: .warn
-            )
-
-            return
+    private func subscription(
+        withID id: String,
+        to observable: AnyPublisher<Event?, Never>
+    ) -> Subscription {
+        if let subscription = subscriptions[id] {
+            return subscription
         }
 
-        let bytes = (
-            Data("data: \(key)".utf8) +
-                value +
-                Data("\n\n".utf8)
-        )
+        let subscription = Subscription(to: observable) { [weak self] in
+            self?.subscriptions[id] = nil
+        }
 
-        handler.didReceive(bytes: bytes)
+        subscriptions[id] = subscription
 
-        log(
-            """
-            Observable '\(key)' sent \(value.count) bytes.
-            """,
-            level: .debug
-        )
+        return subscription
     }
 }

@@ -1,11 +1,14 @@
 extension RPCServer {
     internal enum RPCError: CustomStringConvertible {
-        case unknownMethod
+        case unknownFunction
+        case unknownObservable
 
         var description: String {
             switch self {
-            case .unknownMethod:
-                return "PEREGRINE_UNKNOWN_METHOD"
+            case .unknownFunction:
+                return "PEREGRINE_UNKNOWN_FUNCTION"
+            case .unknownObservable:
+                return "PEREGRINE_UNKNOWN_OBSERVABLE"
             }
         }
     }

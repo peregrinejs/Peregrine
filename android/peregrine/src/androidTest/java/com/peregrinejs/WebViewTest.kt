@@ -66,17 +66,18 @@ class WebViewTest {
     @Test
     fun connectsAndExchangesMessages() {
         connect()
-        run("port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'wörld 🤌' }))")
+        run("port.postMessage(JSON.stringify({ type: 'subscribe', id: '1', observable: 'count$' }))")
+        run("port.postMessage(JSON.stringify({ id: '2', function: 'greet', data: 'wörld 🤌' }))")
         await("received.length === 2")
 
         assertEquals(
-            """[{"observable":"count$","data":5},{"id":"1","status":"success","data":"Hello, wörld 🤌!"}]""",
+            """[{"type":"event","id":"1","status":"next","data":5},{"type":"response","id":"2","status":"success","data":"Hello, wörld 🤌!"}]""",
             run("return JSON.stringify(received)")
         )
     }
 
     @Test
-    fun keepsConnectionWhenIframeSubscribes() {
+    fun keepsConnectionWhenIframeConnects() {
         connect()
 
         val message = run(
@@ -85,8 +86,8 @@ class WebViewTest {
             const iframe = document.createElement('iframe');
             iframe.sandbox = 'allow-scripts';
             iframe.srcdoc = `<script>
-                const subscribe = mode => fetch('https://peregrine/__rpc__/subscribe', { mode }).catch(() => {});
-                Promise.all([subscribe('cors'), subscribe('no-cors')])
+                const connect = mode => fetch('https://peregrine/__rpc__/connect', { mode }).catch(() => {});
+                Promise.all([connect('cors'), connect('no-cors')])
                     .then(() => parent.postMessage('done', '*'));
             </script>`;
             document.body.append(iframe);
@@ -262,7 +263,7 @@ class WebViewTest {
                     resolve(event.data);
                 }, { once: true });
             });
-            const response = await fetch('https://peregrine/__rpc__/subscribe');
+            const response = await fetch('https://peregrine/__rpc__/connect');
             if (!response.ok || await connected !== 'peregrine:connect') throw 'Not connected';
             """
         )

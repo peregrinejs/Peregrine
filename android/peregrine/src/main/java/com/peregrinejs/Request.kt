@@ -1,5 +1,6 @@
 package com.peregrinejs
 
+import com.peregrinejs.ext.string
 import kotlinx.serialization.json.*
 
 class Request internal constructor(
@@ -20,9 +21,6 @@ class Request internal constructor(
         /** Returns null if there is no ID that a response could refer to. */
         internal fun deserializeId(element: JsonObject): String? =
             element.string("id")?.ifEmpty { null }
-
-        private fun JsonObject.string(key: String): String? =
-            (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 
     val data: JsonElement

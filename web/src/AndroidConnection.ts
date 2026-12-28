@@ -7,7 +7,7 @@ import assert from './lib/assert'
 import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
-import { toRemoteFunctionError } from './RemoteFunctionResponse'
+import { toRemoteError } from './RemoteError'
 
 export interface AndroidConnectionOptions {
   readonly rpcURL: URL
@@ -18,8 +18,8 @@ export interface AndroidConnectionOptions {
 /**
  * Read a message sent by the native side.
  *
- * A malformed message with an `id` becomes an error response, so that its call
- * is rejected.
+ * A malformed message with an `id` becomes an error, so that its call or loop
+ * fails.
  *
  * @returns null if the message is malformed and has no `id`.
  */
@@ -32,22 +32,33 @@ const parseMessage = (json: unknown): ReceivableData | null => {
     return null
   }
 
-  const { id, status, data, error, observable } = (message ?? {}) as Record<
+  const { type, id, status, data, error } = (message ?? {}) as Record<
     string,
     unknown
   >
 
-  if (typeof id === 'string' && id) {
-    return status === 'success' && data !== undefined
-      ? { id, status, data: data as Data } // may be any JSON value
-      : { id, status: 'error', error: toRemoteFunctionError(error) }
+  if (typeof id !== 'string' || !id) {
+    return null
   }
 
-  if (typeof observable === 'string' && data !== undefined) {
-    return { observable, data }
+  if (type === 'event' && status === 'next' && data !== undefined) {
+    return { type, id, status, data }
   }
 
-  return null
+  if (type === 'event' && status === 'done') {
+    return { type, id, status }
+  }
+
+  if (type === 'response' && status === 'success' && data !== undefined) {
+    return { type, id, status, data: data as Data } // may be any JSON value
+  }
+
+  return {
+    type: type === 'event' ? 'event' : 'response',
+    id,
+    status: 'error',
+    error: toRemoteError(error),
+  }
 }
 
 export default class AndroidConnection implements Connection {
@@ -56,7 +67,7 @@ export default class AndroidConnection implements Connection {
   protected onReceive: (data: ReceivableData) => void
 
   protected port: MessagePort | null = null
-  protected connected: Deferred<void> | null = null
+  protected connecting: Deferred<void> | null = null
 
   constructor({ rpcURL, context, onReceive }: AndroidConnectionOptions) {
     this.rpcURL = rpcURL
@@ -67,7 +78,7 @@ export default class AndroidConnection implements Connection {
   async connect(): Promise<void> {
     log.debug('Attempting to connect...')
 
-    const connected = new Deferred<void>()
+    const connecting = new Deferred<void>()
 
     this.context.addEventListener('message', this.handleContextMessage)
     this.context.addEventListener(
@@ -75,14 +86,13 @@ export default class AndroidConnection implements Connection {
       this.handleContextMessageError,
     )
 
-    this.connected = connected
+    this.connecting = connecting
 
-    const subscribeURL = new URL('subscribe', this.rpcURL)
-    const response = await this.context.fetch(subscribeURL.href)
+    const response = await this.context.fetch(this.getConnectURL().href)
 
-    log.debug('Initiating subscription...')
-    assert(response.ok, 'Error occurred while subscribing.')
-    await connected.promise
+    log.debug('Waiting for message port...')
+    assert(response.ok, 'Error occurred while connecting.')
+    await connecting.promise
     log.debug('Connection established!')
   }
 
@@ -100,23 +110,30 @@ export default class AndroidConnection implements Connection {
       this.port = null
     }
 
-    this.connected = null
+    this.connecting = null
 
     log.debug('Disconnected.')
   }
 
   send(data: SendableData): void {
     assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
-    assert(
-      !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
-      'Binary data is not supported on Android.',
-    )
+
+    if (data.type === 'invoke') {
+      assert(
+        !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
+        'Binary data is not supported on Android.',
+      )
+    }
 
     this.port.postMessage(JSON.stringify(data))
   }
 
   receive(data: ReceivableData): void {
     this.onReceive(data)
+  }
+
+  private getConnectURL(): URL {
+    return new URL('connect', this.rpcURL)
   }
 
   private handleContextMessage = (event: MessageEvent<unknown>): void => {
@@ -140,7 +157,7 @@ export default class AndroidConnection implements Connection {
       return
     }
 
-    if (!this.connected) {
+    if (!this.connecting) {
       log.error(
         `Received 'message' from context before a connection was attempted (event.data = %O)`,
         event.data,
@@ -162,8 +179,8 @@ export default class AndroidConnection implements Connection {
     )
 
     this.port = port
-    this.connected.resolve()
-    this.connected = null
+    this.connecting.resolve()
+    this.connecting = null
   }
 
   private handleContextMessageError = (event: MessageEvent<unknown>): void => {
@@ -179,7 +196,7 @@ export default class AndroidConnection implements Connection {
 
     log.error(`Received 'messageerror' from context (event: %O)`, event)
 
-    this.connected?.reject(new Error('Could not connect to message port.'))
+    this.connecting?.reject(new Error('Could not connect to message port.'))
   }
 
   private handlePortMessage = (event: MessageEvent<unknown>): void => {

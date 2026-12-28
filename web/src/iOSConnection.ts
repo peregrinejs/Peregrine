@@ -1,16 +1,15 @@
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
+import type RemoteError from './RemoteError'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
-import type { RemoteFunctionError } from './RemoteFunctionResponse'
-import type RemoteObservableEvent from './RemoteObservableEvent'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
-import Deferred from './lib/Deferred'
-import isNonNull from './lib/isNonNull'
+import generateId from './lib/generateId'
 import { log } from './lib/log'
-import { toRemoteFunctionError } from './RemoteFunctionResponse'
+import wait from './lib/wait'
+import { toRemoteError } from './RemoteError'
 
 export interface iOSConnectionOptions {
   readonly rpcURL: URL
@@ -23,8 +22,8 @@ export default class iOSConnection implements Connection {
   protected context: Window
   protected onReceive: (data: ReceivableData) => void
 
-  protected source: EventSource | null = null
-  protected connected: Deferred<void> | null = null
+  protected readonly subscriptions: Map<string, AbortController> = new Map()
+  protected connected = false
 
   constructor({ rpcURL, context, onReceive }: iOSConnectionOptions) {
     this.rpcURL = rpcURL
@@ -33,60 +32,37 @@ export default class iOSConnection implements Connection {
   }
 
   async connect(): Promise<void> {
-    log.debug('Attempting to connect...')
-
-    const connection = new Deferred<void>()
-    const subscribeURL = new URL('subscribe', this.rpcURL)
-    const source = new EventSource(subscribeURL)
-
-    this.source = source
-    this.connected = connection
-
-    source.onopen = () => {
-      connection.resolve()
-    }
-
-    source.onmessage = (event: MessageEvent<string>) => {
-      let received: RemoteObservableEvent
-
-      try {
-        received = this.parseEvent(event.data)
-      } catch (error) {
-        log.error(
-          `Ignored malformed event (event.data = %O, error: %O)`,
-          event.data,
-          error,
-        )
-
-        return
-      }
-
-      this.receive(received)
-    }
-
-    source.onerror = (event) => {
-      log.error(`Received 'error' from event source (event: %O)`, event)
-    }
-
-    await connection.promise
-
-    log.debug('Connection established!')
+    this.connected = true
   }
 
   async disconnect(): Promise<void> {
-    this.source?.close()
-    this.source = null
-    this.connected = null
+    this.connected = false
 
     log.debug('Disconnected.')
   }
 
   send(data: SendableData): void {
-    assert(isNonNull(this.source), ErrorMessages.NOT_CONNECTED)
-    // Throw here, so that the caller gets this error and not an error response.
-    const invokeURL = this.getInvokeURL(data.function)
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.sendRemoteFunctionRequest(data, invokeURL)
+    assert(this.connected, ErrorMessages.NOT_CONNECTED)
+
+    switch (data.type) {
+      case 'invoke': {
+        // Throw here, so that the caller gets this error and not an error response.
+        const invokeURL = this.getInvokeURL(data.function)
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises
+        this.sendRemoteFunctionRequest(data, invokeURL)
+        break
+      }
+      case 'subscribe': {
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises
+        this.subscribe(data.id, data.observable)
+        break
+      }
+      case 'unsubscribe': {
+        this.subscriptions.get(data.id)?.abort()
+        this.subscriptions.delete(data.id)
+        break
+      }
+    }
   }
 
   receive(data: ReceivableData): void {
@@ -94,41 +70,100 @@ export default class iOSConnection implements Connection {
   }
 
   /**
-   * Split an event into the observable name, which ends in `$`, and its data,
-   * which is JSON or empty.
-   *
-   * The name can contain other `$`s, so it ends at the first one that is
-   * followed by valid data. An earlier `$` cannot match: JSON allows `$` only
-   * in strings, and the data cannot close a string that the name opened.
+   * Request events until the observable ends. Each response has all events that
+   * wait on the native side, and is empty after the last one.
    */
-  private parseEvent(event: string): RemoteObservableEvent {
-    let error: unknown = new Error('Observable name is missing.')
+  private async subscribe(id: string, name: string): Promise<void> {
+    const controller = new AbortController()
+    const { signal } = controller
+    let nativeId = id
+    let subscribed = false
 
-    for (let i = event.indexOf('$'); i !== -1; i = event.indexOf('$', i + 1)) {
-      const message = event.slice(i + 1)
+    this.subscriptions.set(id, controller)
 
-      try {
-        const data: unknown = message ? JSON.parse(message) : null
+    try {
+      while (!signal.aborted) {
+        const url = this.getSubscribeURL(name, nativeId)
+        let response: Response
+        let events = ''
 
-        return { observable: event.slice(0, i + 1), data }
-      } catch (parseError) {
-        error = parseError
+        try {
+          response = await this.context.fetch(url.href, { signal })
+
+          if (response.ok) {
+            subscribed = true
+            events = await response.text()
+          }
+        } catch (error) {
+          if (!subscribed || signal.aborted) {
+            throw error
+          }
+
+          // iOS breaks requests when the page navigates, even if it then stays or
+          // is restored later. The response may have had events, so start again.
+          await wait(100)
+          await this.unsubscribe(nativeId)
+          nativeId = generateId()
+          continue
+        }
+
+        if (!response.ok) {
+          const error = await this.getErrorFromFetchResponse(response)
+          this.receive({ type: 'event', id, status: 'error', error })
+          return
+        }
+
+        if (!events) {
+          this.receive({ type: 'event', id, status: 'done' })
+          return
+        }
+
+        for (const data of JSON.parse(events) as unknown[]) {
+          this.receive({ type: 'event', id, status: 'next', data })
+        }
       }
+    } catch (error) {
+      this.receive({
+        type: 'event',
+        id,
+        status: 'error',
+        error: { message: String(error), code: null },
+      })
+    } finally {
+      await this.unsubscribe(nativeId)
     }
+  }
 
-    throw error
+  private async unsubscribe(nativeId: string): Promise<void> {
+    try {
+      await this.context.fetch(this.getUnsubscribeURL(nativeId).href)
+    } catch {
+      // The native side ends the subscription of a page that is gone.
+    }
   }
 
   private getInvokeURL(name: string): URL {
+    return new URL(`invoke/${this.encodeName(name)}`, this.rpcURL)
+  }
+
+  private getSubscribeURL(name: string, id: string): URL {
+    return new URL(`subscribe/${this.encodeName(name)}/${id}`, this.rpcURL)
+  }
+
+  private getUnsubscribeURL(id: string): URL {
+    return new URL(`unsubscribe/${id}`, this.rpcURL)
+  }
+
+  private encodeName(name: string): string {
     // The native side reads the name from one path component. URL parsing
     // removes `.` and `..` even when they are escaped, and iOS splits the path
-    // at an escaped slash too, which would call another function.
+    // at an escaped slash too, which would use another name.
     assert(
       !['', '.', '..'].includes(name) && !name.includes('/'),
-      `Function name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
+      `Name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
     )
 
-    return new URL(`invoke/${encodeURIComponent(name)}`, this.rpcURL)
+    return encodeURIComponent(name)
   }
 
   private async sendRemoteFunctionRequest(
@@ -148,6 +183,7 @@ export default class iOSConnection implements Connection {
         const data = await this.getDataFromFetchResponse(response)
 
         this.receive({
+          type: 'response',
           id: request.id,
           status: 'success',
           data,
@@ -156,6 +192,7 @@ export default class iOSConnection implements Connection {
         const error = await this.getErrorFromFetchResponse(response)
 
         this.receive({
+          type: 'response',
           id: request.id,
           status: 'error',
           error,
@@ -163,6 +200,7 @@ export default class iOSConnection implements Connection {
       }
     } catch (error) {
       this.receive({
+        type: 'response',
         id: request.id,
         status: 'error',
         error: { message: String(error), code: null },
@@ -215,14 +253,14 @@ export default class iOSConnection implements Connection {
    */
   private async getErrorFromFetchResponse(
     response: Response,
-  ): Promise<RemoteFunctionError> {
+  ): Promise<RemoteError> {
     if (this.getMimeType(response) === 'text/plain') {
       const message = await response.text()
 
       return { message: message || ErrorMessages.BAD_RESPONSE, code: null }
     }
 
-    return toRemoteFunctionError(await response.json())
+    return toRemoteError(await response.json())
   }
 
   private getMimeType(response: Response): string {

@@ -2,11 +2,11 @@ import type Connector from './Connector'
 import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
-import type RemoteObservableEvent from './RemoteObservableEvent'
 import type { RemoteFunction, RemoteObservable } from './StringClient'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
+import generateId from './lib/generateId'
 
 export type LocalConnectorInterface = Record<
   string,
@@ -15,37 +15,28 @@ export type LocalConnectorInterface = Record<
 
 export interface LocalConnectorConfig<T extends LocalConnectorInterface> {
   readonly interface: T
-  readonly events: AsyncIterableSubject<RemoteObservableEvent>
 }
 
 export default class LocalConnector<
   T extends LocalConnectorInterface,
 > implements Connector {
   protected readonly interface: T
-  protected readonly events: AsyncIterableSubject<RemoteObservableEvent>
+  protected readonly subscriptions: Map<string, AsyncIterableSubject<unknown>> =
+    new Map()
+
   protected connected = false
 
   constructor(config: LocalConnectorConfig<T>) {
     this.interface = config.interface
-    this.events = config.events
   }
 
   async connect(): Promise<void> {
-    for (const [name, endpoint] of Object.entries(this.interface)) {
-      if (name.endsWith('$')) {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises -- errors from the observable are not handled
-        this.subscribeToObservable(
-          name,
-          endpoint as () => RemoteObservable<unknown>,
-        )
-      }
-    }
-
     this.connected = true
   }
 
   async disconnect(): Promise<void> {
     // TODO: cancel async iterators
+    this.subscriptions.clear()
     this.connected = false
   }
 
@@ -61,6 +52,7 @@ export default class LocalConnector<
       const data = await fn(request.data)
 
       return {
+        type: 'response',
         id: request.id,
         status: 'success',
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
@@ -68,6 +60,7 @@ export default class LocalConnector<
       }
     } catch (e) {
       return {
+        type: 'response',
         id: request.id,
         status: 'error',
         error: {
@@ -82,17 +75,43 @@ export default class LocalConnector<
     return new URL(path)
   }
 
+  subscribe(name: string, events: AsyncIterableSubject<unknown>): string {
+    const id = generateId()
+    this.subscriptions.set(id, events)
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    this.subscribeToObservable(
+      id,
+      this.interface[name] as () => RemoteObservable<unknown>,
+      events,
+    )
+    return id
+  }
+
+  unsubscribe(id: string): void {
+    this.subscriptions.delete(id)
+  }
+
   private async subscribeToObservable(
-    name: string,
+    id: string,
     observable: () => RemoteObservable<unknown>,
+    events: AsyncIterableSubject<unknown>,
   ): Promise<void> {
-    for await (const data of observable()) {
-      const event: RemoteObservableEvent = {
-        observable: name,
-        data,
+    try {
+      for await (const data of observable()) {
+        if (!this.subscriptions.has(id)) {
+          return
+        }
+
+        events.next(data)
       }
 
-      this.events.next(event)
+      if (this.subscriptions.delete(id)) {
+        events.done()
+      }
+    } catch (error) {
+      if (this.subscriptions.delete(id)) {
+        events.error(error)
+      }
     }
   }
 }

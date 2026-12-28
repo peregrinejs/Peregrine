@@ -15,9 +15,66 @@ private final class BlockingPathHandler: PathHandler {
     }
 }
 
+private let page = #"""
+<script>
+    const invoke = (name, signal) =>
+        fetch(`peregrine:///__rpc__/invoke/${name}`, { method: 'POST', signal });
+    const controller = new AbortController();
+    const events = [];
+    const subscribe = async (name, signal) => {
+        const received = [];
+        const id = events.push(received);
+        const url = `peregrine:///__rpc__/subscribe/${encodeURIComponent(name)}/${id}`;
+        for (;;) {
+            const text = await (await fetch(url, { signal })).text();
+            if (!text) return received.push('done');
+            received.push(...JSON.parse(text));
+        }
+    };
+    const requestOnce = async (name) => {
+        await (await fetch(`peregrine:///__rpc__/subscribe/${name}/once`)).text();
+        await invoke('page');
+    };
+    const read = (name) => { subscribe(name, controller.signal).catch(() => {}) };
+    const until = async (condition) => {
+        for (const end = Date.now() + 100_000; !condition();) {
+            if (Date.now() > end) {
+                const received = events.map((list) => ({
+                    count: list.length,
+                    firstOutOfOrder: list.findIndex((data, i) => data !== i),
+                    last: list.slice(-3)
+                }));
+                throw new Error(`${condition}: ${JSON.stringify(received)}`);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+    };
+    onload = () => invoke('page');
+</script>
+"""#
+
+private final class Counter {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    func add(_ number: Int) {
+        lock.lock()
+        count += number
+        lock.unlock()
+    }
+}
+
 final class SchemeHandlerTests: XCTestCase {
     private let timeout: TimeInterval = 120
     private let events = PassthroughSubject<Event?, Never>()
+    private let count = CurrentValueSubject<Event?, Never>(Event(0))
+    private let subscribers = Counter()
     private let blocker = BlockingPathHandler()
     private var folder: TemporaryFolder! // swiftlint:disable:this implicitly_unwrapped_optional
     private var frame: WebFrame! // swiftlint:disable:this implicitly_unwrapped_optional
@@ -30,20 +87,12 @@ final class SchemeHandlerTests: XCTestCase {
         try super.setUpWithError()
         continueAfterFailure = false
         folder = try TemporaryFolder()
-        try folder.write(
-            """
-            <script>
-                const invoke = (name, signal) =>
-                    fetch(`peregrine:///__rpc__/invoke/${name}`, { method: 'POST', signal });
-                const controller = new AbortController();
-                onload = () => invoke('page');
-            </script>
-            """,
-            to: "www/index.html"
-        )
-
+        try folder.write(page, to: "www/index.html")
         try folder.write("0123456789", to: "www/part.txt")
+        showFrame()
+    }
 
+    private func showFrame() {
         frame = WebFrame(
             configuration: WebFrame.Configuration(
                 baseURL: folder.served,
@@ -58,6 +107,10 @@ final class SchemeHandlerTests: XCTestCase {
                             self?.slowCalled?.fulfill()
                         }
                     },
+                    "send": { [events] call in
+                        events.send(Event("Sent"))
+                        call.respond()
+                    },
                     "concurrent": { call in
                         let delay = DispatchTimeInterval.microseconds(.random(in: 0...20_000))
                         DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
@@ -65,7 +118,17 @@ final class SchemeHandlerTests: XCTestCase {
                         }
                     }
                 ],
-                observables: ["event$": events.eraseToAnyPublisher()],
+                observables: [
+                    "event$": events.eraseToAnyPublisher(),
+                    "count$": count.handleEvents(
+                        receiveSubscription: { [subscribers] _ in
+                            XCTAssertTrue(Thread.isMainThread)
+                            subscribers.add(1)
+                        },
+                        receiveCancel: { [subscribers] in subscribers.add(-1) }
+                    ).eraseToAnyPublisher(),
+                    "end$": [Event("é\n"), nil, Event(), Event(2)].publisher.eraseToAnyPublisher()
+                ],
                 pathHandlers: [
                     "block": blocker,
                     "files": InternalStoragePathHandler(directory: folder.served)
@@ -117,30 +180,26 @@ final class SchemeHandlerTests: XCTestCase {
         wait(for: [blocker.started], timeout: timeout)
     }
 
-    private func subscribe(as source: String) {
-        waitForPage {
-            run("""
-            const \(source) = new EventSource('peregrine:///__rpc__/subscribe');
-            const \(source)Events = [];
-            \(source).onmessage = ({ data }) => {
-                const event = JSON.parse(data.replace('event$', ''));
-                \(source)Events.push(event);
-                if (event === 'Last') invoke('page');
-            };
-            \(source).onopen = () => invoke('page')
-            """)
+    private func waitUntil(_ condition: String) {
+        let met = expectation(description: condition)
+        frame.webView.callAsyncJavaScript(
+            "await until(() => \(condition))",
+            arguments: [:],
+            in: nil,
+            in: .page
+        ) { result in
+            if case let .failure(error) = result { XCTFail("\(error)") }
+            met.fulfill()
         }
+        wait(for: [met], timeout: timeout)
     }
 
-    private func assertEvents(_ expected: [String], receivedBy source: String) {
-        waitForPage { events.send(Event("Last")) }
-
-        let read = expectation(description: "Events read")
-        frame.webView.evaluateJavaScript("\(source)Events") { result, _ in
-            XCTAssertEqual(result as? [String], expected + ["Last"])
-            read.fulfill()
-        }
-        wait(for: [read], timeout: timeout)
+    private func waitForSubscribers(_ number: Int) {
+        let changed = expectation(
+            for: NSPredicate { [subscribers] _, _ in subscribers.value == number },
+            evaluatedWith: nil
+        )
+        wait(for: [changed], timeout: timeout)
     }
 
     private func assertPageStillWorks() {
@@ -219,66 +278,77 @@ final class SchemeHandlerTests: XCTestCase {
         wait(for: [read], timeout: timeout)
     }
 
-    func testEventSentAfterUnsubscribeIsQueued() {
-        subscribe(as: "first")
-        blockRequests()
-
-        run("first.close()")
-        events.send(Event("Late"))
-        run("")
-        blocker.unblock.signal()
-
-        subscribe(as: "second")
-        assertEvents(["Late"], receivedBy: "second")
+    func testEachReaderGetsCurrentValue() {
+        run("read('count$')")
+        waitUntil("events[0]?.length === 1")
+        count.send(Event(1))
+        waitUntil("events[0].length === 2")
+        run("read('count$')")
+        waitUntil("events[1]?.length === 1")
+        count.send(Event(2))
+        waitUntil("JSON.stringify(events) === '[[0,1,2],[1,2]]'")
     }
 
-    func testEventStaysQueuedWhenSubscriptionClosesEarly() {
-        blockRequests()
-        events.send(Event("Early"))
-
-        run("const closed = new EventSource('peregrine:///__rpc__/subscribe')")
-        run("closed.close()")
-        run("")
-        blocker.unblock.signal()
-
-        subscribe(as: "source")
-        assertEvents(["Early"], receivedBy: "source")
+    func testReaderEndsWithObservable() {
+        run("read('end$')")
+        waitUntil(#"JSON.stringify(events) === '[["é\\n",null,2,"done"]]'"#)
     }
 
-    func testEventIsSentAfterOlderSubscriptionCloses() {
-        subscribe(as: "older")
-        subscribe(as: "newer")
+    func testObservableIsCollectedOnlyWhileItIsRead() {
+        XCTAssertEqual(subscribers.value, 0)
 
-        run("older.close()")
-        assertPageStillWorks()
+        run("read('count$'); read('count$')")
+        waitForSubscribers(2)
+        run("controller.abort()")
+        waitForSubscribers(0)
 
-        assertEvents([], receivedBy: "newer")
+        waitForPage { frame.webView.reload() }
+        run("read('count$')")
+        waitForSubscribers(1)
+        waitForPage { frame.webView.reload() }
+        waitForSubscribers(0)
+
+        waitForPage { run("requestOnce('count$')") }
+        XCTAssertEqual(subscribers.value, 1)
+        waitForPage { frame.webView.reload() }
+        XCTAssertEqual(subscribers.value, 0)
     }
 
-    func testEventsKeepOrderDuringSubscribe() {
-        var sent: [String] = []
-        var isSubscribing = true
+    func testReaderGetsEventFromFunctionCalledAfterIt() {
+        for index in 0..<50 {
+            run("read('event$'); invoke('send')")
+            waitUntil("events[\(index)]?.length > 0")
+        }
+    }
 
-        func send() {
-            sent.append("\(sent.count)")
-            events.send(Event(sent.last))
+    func testEventsArriveInOrderWithoutLaterEvent() {
+        waitForPage { run("read('event$'); invoke('page')") }
+
+        var sent = 0
+        for size in Array(repeating: 1, count: 5) + Array(repeating: 2, count: 20) + [1_000] {
+            let numbers = sent..<(sent + size)
+            sent += size
+            DispatchQueue.global().async { [events] in
+                for number in numbers { events.send(Event(number)) }
+            }
+            waitUntil("events[0].length === \(sent) && events[0].every((data, i) => data === i)")
+        }
+    }
+
+    func testServerIsFreedWhileObservableIsRead() {
+        weak var server: RPCServer?
+
+        autoreleasepool {
+            showFrame()
+            run("read('count$')")
+            waitForSubscribers(1)
+            server = frame.rpcServer
+            frame.webView.removeFromSuperview()
+            frame = nil
         }
 
-        func sendWhileSubscribing() {
-            guard isSubscribing else { return }
-            send()
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + .milliseconds(1),
-                execute: sendWhileSubscribing
-            )
-        }
-
-        for _ in 0..<1_000 { send() }
-        sendWhileSubscribing()
-        subscribe(as: "source")
-        isSubscribing = false
-
-        assertEvents(sent, receivedBy: "source")
+        waitForSubscribers(0)
+        XCTAssertNil(server)
     }
 
     func testFunctionsRespondDuringAborts() {
