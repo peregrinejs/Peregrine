@@ -31,6 +31,16 @@ private struct NamedPathHandler: PathHandler {
     }
 }
 
+private struct Trip: Codable, Equatable {
+    struct Stop: Codable, Equatable {
+        let city: String
+        let arrival: Date
+    }
+
+    let name: String
+    let stops: [Stop]
+}
+
 final class RPCServerTests: XCTestCase {
     private let folders = ["a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/e", "a/b/c/d/e/f"]
 
@@ -166,6 +176,53 @@ final class RPCServerTests: XCTestCase {
             XCTAssertEqual(call.text, expected)
             XCTAssertEqual(call.data, body ?? Data())
         }
+    }
+
+    func testFunctionReceivesAndRespondsWithNestedObject() throws {
+        let trip = Trip(
+            name: "Alps",
+            stops: [Trip.Stop(city: "Bern", arrival: Date(timeIntervalSince1970: 1_798_453_230))]
+        )
+        var received: Trip?
+        let server = RPCServer(
+            configuration: RPCServer.Configuration(
+                scheme: "peregrine",
+                allowedOrigin: "app://",
+                functions: [
+                    "echo": { call in
+                        do {
+                            let trip = try call.request.json(Trip.self)
+                            received = trip
+                            try call.respond(with: trip)
+                        } catch {
+                            call.fail("\(error)")
+                        }
+                    }
+                ],
+                observables: nil,
+                pathHandlers: nil
+            )
+        )
+        let url = try XCTUnwrap(URL(string: "peregrine:///__rpc__/invoke/echo"))
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("app://", forHTTPHeaderField: "Origin")
+        request.httpBody = Data(
+            """
+            {"name":"Alps","stops":[{"city":"Bern","arrival":"2026-12-28T10:20:30.000Z"}]}
+            """.utf8
+        )
+        let recorder = ResponseRecorder()
+
+        server.respond(to: request, usingHandler: recorder)
+
+        XCTAssertEqual(received, trip)
+        XCTAssertEqual(recorder.response?.statusCode, 200)
+        XCTAssertEqual(
+            recorder.response?.value(forHTTPHeaderField: "Content-Type"),
+            "application/json; charset=utf-8"
+        )
+        XCTAssertEqual(try Request(data: recorder.body).json(Trip.self), trip)
     }
 
     func testInvokesFunctionWithEscapedName() throws {

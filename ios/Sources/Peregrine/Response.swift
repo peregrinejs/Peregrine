@@ -24,7 +24,7 @@ internal struct Response: Transferable {
 
     internal init<T: Encodable>(_ json: T, status: ResponseStatus) throws {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .iso8601WithMilliseconds
 
         type = .json
         data = try encoder.encode(json)

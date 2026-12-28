@@ -10,7 +10,7 @@ public struct Event: Transferable {
 
     public init?<T: Encodable>(_ json: T) {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .iso8601WithMilliseconds
 
         do {
             data = try encoder.encode(json)
