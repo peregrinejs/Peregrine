@@ -21,11 +21,15 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
     )
 
     override fun handle(path: Path): WebResourceResponse {
-        val operation = path.segments.getOrNull(1)
+        val operation = path.segments.getOrNull(1).orEmpty()
 
         return when (operation) {
             "connect" -> handleConnect()
-            else -> WebResourceResponses.BadRequest(headers = defaultHeaders)
+            else -> WebResourceResponses.NotFound(
+                "text/plain",
+                defaultHeaders,
+                "Unknown RPC operation: $operation".byteInputStream()
+            )
         }
     }
 

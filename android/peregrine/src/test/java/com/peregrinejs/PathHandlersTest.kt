@@ -52,14 +52,15 @@ class PathHandlersTest {
             )
         )
         val text = { path: String -> app.request("https://peregrine/__user__/$path")?.text }
+        val status = { path: String -> app.request("https://peregrine/__user__/$path")?.statusCode }
 
         assertEquals("photos: ", text("photos/"))
         assertEquals("photos: ", text("photos"))
         assertEquals("photos: ", text("photos/?query#hash"))
         assertEquals("files: ", text("my%20files/new/"))
-        assertNull(text("photosextra/"))
-        assertNull(text("photosextra"))
-        assertNull(text("my%20files/"))
+        assertEquals(404, status("photosextra/"))
+        assertEquals(404, status("photosextra"))
+        assertEquals(404, status("my%20files/"))
     }
 
     @Test
@@ -67,6 +68,15 @@ class PathHandlersTest {
         val app = TestApp(pathHandlers = mapOf("/photos/" to EchoPathHandler("photos")))
 
         assertEquals("photos: a", app.request("https://peregrine/__user__/photos/a/")?.text)
+    }
+
+    private fun assertNotFound(app: TestApp, url: String, message: String) {
+        val response = app.request(url)
+
+        assertEquals(url, 404, response?.statusCode)
+        assertEquals(url, message, response?.text)
+        assertEquals(url, "text/plain", response?.mimeType)
+        assertEquals(url, "https://app", response?.responseHeaders?.get("Access-Control-Allow-Origin"))
     }
 
     @Test
@@ -77,27 +87,28 @@ class PathHandlersTest {
             "https://peregrine/__user__/other/a.txt",
             "https://peregrine/__user__/other/photos/a.txt",
             "https://peregrine/__user__/photosextra/a.txt",
-            "https://peregrine/photos/a.txt",
-            "https://example.com/__user__/photos/a.txt",
+            "https://peregrine/__user__",
+            "https://peregrine/__user__/",
         )) {
-            assertNull(url, app.request(url))
+            assertNotFound(app, url, "No path handler found for URL: $url.")
         }
 
+        assertNull(app.request("https://example.com/__user__/photos/a.txt"))
         assertEquals(404, app.request("https://app/__user__/photos/a.txt")?.statusCode)
     }
 
     @Test
-    fun `an incomplete URL has no handler`() {
+    fun `an app without handlers has no files`() {
+        assertNotFound(TestApp(), "https://peregrine/__user__/a.txt", "No path handlers registered.")
+    }
+
+    @Test
+    fun `an unknown namespace is not found`() {
         val app = TestApp(pathHandlers = mapOf("/photos/" to EchoPathHandler("photos")))
 
-        for (url in listOf(
-            "https://peregrine",
-            "https://peregrine/",
-            "https://peregrine/__user__",
-            "https://peregrine/__user__/",
-        )) {
-            assertNull(url, app.request(url))
-        }
+        assertNotFound(app, "https://peregrine", "Unknown namespace: ")
+        assertNotFound(app, "https://peregrine/", "Unknown namespace: ")
+        assertNotFound(app, "https://peregrine/photos/a.txt", "Unknown namespace: photos")
     }
 
     @Test
@@ -178,7 +189,7 @@ class PathHandlersTest {
     fun `a handler can return nothing`() {
         val app = TestApp(pathHandlers = mapOf("/photos/" to WebViewAssetLoader.PathHandler { null }))
 
-        assertNull(app.request("https://peregrine/__user__/photos/a.txt"))
+        assertEquals(404, app.request("https://peregrine/__user__/photos/a.txt")?.statusCode)
     }
 
     @Test
