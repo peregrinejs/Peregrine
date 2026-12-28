@@ -27,7 +27,7 @@ export interface StringClientConfig extends ClientConfig {
 }
 
 export default class StringClient<T extends RemoteInterface> implements Client {
-  private readonly _options: StringClientConfig
+  private readonly _config: StringClientConfig
 
   private readonly _functionCache: Map<
     string,
@@ -37,7 +37,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   private _connector: Connector | Promise<Connector> | null = null
 
   constructor(config: StringClientConfig = {}) {
-    this._options = config
+    this._config = config
   }
 
   async url(path: string): Promise<URL> {
@@ -153,13 +153,13 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   private async _getConnector(): Promise<Connector> {
-    this._connector ??= this._options.connector ?? this._loadPlatformConnector()
+    this._connector ??= this._config.connector ?? this._loadPlatformConnector()
 
     return this._connector
   }
 
   private async _loadPlatformConnector(): Promise<Connector> {
-    const context = this._options.context ?? globalThis.window
+    const context = this._config.context ?? globalThis.window
 
     assert(isNonNull(context), ErrorMessages.MISSING_CONTEXT)
 

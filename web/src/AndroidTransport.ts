@@ -2,14 +2,12 @@ import type Data from './Data'
 import type { ReceivableData, SendableData } from './Transport'
 import type Transport from './Transport'
 
-import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 import Deferred from './lib/Deferred'
-import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 import { toRemoteError } from './RemoteError'
 
-export interface AndroidTransportOptions {
+export interface AndroidTransportConfig {
   readonly rpcURL: URL
   readonly context: Window
   readonly onReceive: (data: ReceivableData) => void
@@ -73,7 +71,7 @@ export default class AndroidTransport implements Transport {
   /** The IDs of the loops that wait for the port. */
   protected readonly waitingLoops: Set<string> = new Set()
 
-  constructor({ rpcURL, context, onReceive }: AndroidTransportOptions) {
+  constructor({ rpcURL, context, onReceive }: AndroidTransportConfig) {
     this.rpcURL = rpcURL
     this.context = context
     this.onReceive = onReceive
@@ -117,8 +115,7 @@ export default class AndroidTransport implements Transport {
     }
 
     if (this.isWanted(data)) {
-      assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
-      this.port.postMessage(message)
+      this.port?.postMessage(message)
     }
   }
 

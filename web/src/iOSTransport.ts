@@ -10,7 +10,7 @@ import generateId from './lib/generateId'
 import wait from './lib/wait'
 import { toRemoteError } from './RemoteError'
 
-export interface iOSTransportOptions {
+export interface iOSTransportConfig {
   readonly rpcURL: URL
   readonly context: Window
   readonly onReceive: (data: ReceivableData) => void
@@ -23,7 +23,7 @@ export default class iOSTransport implements Transport {
 
   protected readonly subscriptions: Map<string, AbortController> = new Map()
 
-  constructor({ rpcURL, context, onReceive }: iOSTransportOptions) {
+  constructor({ rpcURL, context, onReceive }: iOSTransportConfig) {
     this.rpcURL = rpcURL
     this.context = context
     this.onReceive = onReceive
