@@ -3,12 +3,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import type { ReceivableData } from '../Connection'
 import type RemoteFunctionRequest from '../RemoteFunctionRequest'
-import type RemoteObservableEvent from '../RemoteObservableEvent'
 
 import AndroidConnection from '../AndroidConnection'
 import AndroidConnector from '../AndroidConnector'
 import { ErrorMessages } from '../Client'
-import AsyncIterableSubject from '../lib/AsyncIterableSubject'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -18,7 +16,12 @@ class FakePort extends EventTarget {
   close = vi.fn<() => void>()
 }
 
-const request = { id: '1', function: 'echo', data: { name: 'hi' } }
+const request = {
+  type: 'invoke' as const,
+  id: '1',
+  function: 'echo',
+  data: { name: 'hi' },
+}
 
 const createConnection = () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
@@ -69,7 +72,7 @@ afterEach(() => {
 it('should connect once the port arrives and ignore other messages', async () => {
   const { connection, fetch, postToWindow } = createConnection()
   const connected = connection.connect()
-  expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/subscribe']])
+  expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/connect']])
 
   const otherPort = postToWindow({ type: 'unrelated' })
   await wait(0)
@@ -168,14 +171,23 @@ it.each([
 })
 
 it.each([
-  ['a response', { id: '1', status: 'success', data: { name: 'hi' } }],
+  [
+    'a response',
+    { type: 'response', id: '1', status: 'success', data: { name: 'hi' } },
+  ],
   [
     'an error response',
-    { id: '1', status: 'error', error: { message: 'No', code: null } },
+    {
+      type: 'response',
+      id: '1',
+      status: 'error',
+      error: { message: 'No', code: null },
+    },
   ],
-  ['a response with null', { id: '1', status: 'success', data: null }],
-  ['an event', { observable: 'count$', data: 1 }],
-  ['an event with null', { observable: 'ping$', data: null }],
+  [
+    'a response with null',
+    { type: 'response', id: '1', status: 'success', data: null },
+  ],
 ])('should receive %s', async (_, data) => {
   const { onReceive, port } = await connect()
   port.onmessage?.({ data: JSON.stringify(data) })
@@ -189,8 +201,7 @@ it.each([
   ['a value that is not an object', '1'],
   ['no fields', '{}'],
   ['an id of the wrong type', '{"id":1,"status":"success","data":1}'],
-  ['an observable name of the wrong type', '{"observable":1,"data":1}'],
-  ['an observable name but no data', '{"observable":"count$"}'],
+  ['an empty id', '{"type":"response","id":"","status":"success"}'],
 ])('should ignore a message with %s', async (_, message) => {
   const logError = vi.spyOn(console, 'error').mockImplementation(() => {})
   const { onReceive, port } = await connect()
@@ -200,36 +211,56 @@ it.each([
   expect(onReceive).not.toHaveBeenCalled()
   expect(logError).toHaveBeenCalledTimes(1)
 
-  const event = { observable: 'count$', data: 1 }
-  port.onmessage?.({ data: JSON.stringify(event) })
-  expect(onReceive.mock.calls).toEqual([[event]])
+  const response = { type: 'response', id: '1', status: 'success', data: 1 }
+  port.onmessage?.({ data: JSON.stringify(response) })
+  expect(onReceive.mock.calls).toEqual([[response]])
 })
 
 it.each([
-  ['no status', { data: 1 }, ErrorMessages.BAD_RESPONSE, null],
+  ['no type', { status: 'success', data: 1 }, ErrorMessages.BAD_RESPONSE, null],
   [
-    'an unknown status',
-    { status: 'done', data: 1 },
+    'no status',
+    { type: 'response', data: 1 },
     ErrorMessages.BAD_RESPONSE,
     null,
   ],
-  ['no data', { status: 'success' }, ErrorMessages.BAD_RESPONSE, null],
-  ['no error', { status: 'error' }, ErrorMessages.BAD_RESPONSE, null],
+  [
+    'an unknown status',
+    { type: 'response', status: 'other', data: 1 },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  [
+    'no data',
+    { type: 'response', status: 'success' },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  [
+    'no error',
+    { type: 'response', status: 'error' },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
   [
     'an error that is null',
-    { status: 'error', error: null },
+    { type: 'response', status: 'error', error: null },
     ErrorMessages.BAD_RESPONSE,
     null,
   ],
   [
     'an error with a message of the wrong type',
-    { status: 'error', error: { message: 1, code: 'DENIED' } },
+    {
+      type: 'response',
+      status: 'error',
+      error: { message: 1, code: 'DENIED' },
+    },
     ErrorMessages.BAD_RESPONSE,
     'DENIED',
   ],
   [
     'an error with a code of the wrong type',
-    { status: 'error', error: { message: 'No', code: 1 } },
+    { type: 'response', status: 'error', error: { message: 'No', code: 1 } },
     'No',
     null,
   ],
@@ -237,12 +268,10 @@ it.each([
   'should reject a call that receives a response with %s',
   async (_, response, message, code) => {
     const { context, postToWindow } = createConnection()
-    const events = new AsyncIterableSubject<RemoteObservableEvent>()
     const connector = new AndroidConnector({
       context: context as unknown as Window,
-      events,
     })
-    const client = new StringClient({ connector, events })
+    const client = new StringClient({ connector })
     const connected = client.connect()
     await wait(0)
     const port = postToWindow('peregrine:connect')
@@ -274,14 +303,12 @@ it.each([
   'should reject and not keep a call with %s',
   async (_, argument, message) => {
     const { context, postToWindow } = createConnection()
-    const events = new AsyncIterableSubject<RemoteObservableEvent>()
     const connector = new AndroidConnector({
       context: context as unknown as Window,
-      events,
     })
     const client = new StringClient<{
       echo: (data: object) => Promise<unknown>
-    }>({ connector, events })
+    }>({ connector })
     const connected = client.connect()
     await wait(0)
     const port = postToWindow('peregrine:connect')
@@ -294,16 +321,17 @@ it.each([
 )
 
 it.each([
-  ['a response', { status: 'success', data: 1 }],
-  ['an error response', { status: 'error', error: { message: 'No' } }],
+  ['a response', { type: 'response', status: 'success', data: 1 }],
+  [
+    'an error response',
+    { type: 'response', status: 'error', error: { message: 'No' } },
+  ],
 ])(
   'should not keep a call after %s, and ignore a second one',
   async (_, response) => {
     const { context, postToWindow } = createConnection()
-    const events = new AsyncIterableSubject<RemoteObservableEvent>()
     const connector = new AndroidConnector({
       context: context as unknown as Window,
-      events,
     })
     const connected = connector.connect()
     const port = postToWindow('peregrine:connect')
@@ -333,14 +361,12 @@ it.each([
 
 it('should reject waiting calls when the client disconnects', async () => {
   const { context, postToWindow } = createConnection()
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const connector = new AndroidConnector({
     context: context as unknown as Window,
-    events,
   })
   const client = new StringClient<
     Record<'a' | 'b' | 'c', () => Promise<unknown>>
-  >({ connector, events })
+  >({ connector })
 
   const connectClient = async () => {
     const connected = client.connect()
@@ -369,7 +395,7 @@ it('should reject waiting calls when the client disconnects', async () => {
   const [[json]] = newPort.postMessage.mock.calls
   const { id } = JSON.parse(json) as RemoteFunctionRequest
   newPort.onmessage?.({
-    data: JSON.stringify({ id, status: 'success', data: 1 }),
+    data: JSON.stringify({ type: 'response', id, status: 'success', data: 1 }),
   })
   expect(await newCall).toBe(1)
 })
@@ -396,14 +422,14 @@ it('should stop receiving after it disconnects', async () => {
   )
   await connected
 
-  const event = { observable: 'count$', data: 1 }
-  nativePort.postMessage(JSON.stringify(event))
+  const response = { type: 'response', id: '1', status: 'success', data: 1 }
+  nativePort.postMessage(JSON.stringify(response))
   await vi.waitFor(() => {
-    expect(onReceive.mock.calls).toEqual([[event]])
+    expect(onReceive.mock.calls).toEqual([[response]])
   })
 
   await connection.disconnect()
-  nativePort.postMessage(JSON.stringify({ ...event, data: 2 }))
+  nativePort.postMessage(JSON.stringify({ ...response, data: 2 }))
   await wait(50)
   expect(onReceive).toHaveBeenCalledTimes(1)
 })
@@ -417,12 +443,12 @@ it('should receive each message once after it connects again', async () => {
   const newPort = postToWindow('peregrine:connect')
   await connected
 
-  const event = { observable: 'count$', data: 1 }
-  port.onmessage?.({ data: JSON.stringify(event) })
+  const response = { type: 'response', id: '1', status: 'success', data: 1 }
+  port.onmessage?.({ data: JSON.stringify(response) })
   expect(onReceive).not.toHaveBeenCalled()
 
-  newPort.onmessage?.({ data: JSON.stringify(event) })
-  expect(onReceive.mock.calls).toEqual([[event]])
+  newPort.onmessage?.({ data: JSON.stringify(response) })
+  expect(onReceive.mock.calls).toEqual([[response]])
 })
 
 it('should stop waiting for the port after it disconnects', async () => {
@@ -452,7 +478,12 @@ const createClient = () => {
         const { id, data } = JSON.parse(json) as RemoteFunctionRequest
         if (port === ports.at(-1)) {
           port.onmessage?.({
-            data: JSON.stringify({ id, status: 'success', data }),
+            data: JSON.stringify({
+              type: 'response',
+              id,
+              status: 'success',
+              data,
+            }),
           })
         }
       })
@@ -461,14 +492,12 @@ const createClient = () => {
     return new Response()
   })
 
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const connector = new AndroidConnector({
     context: context as unknown as Window,
-    events,
   })
   const client = new StringClient<{
     echo: (data: string) => Promise<string>
-  }>({ connector, events })
+  }>({ connector })
 
   return { client, ports }
 }
@@ -508,4 +537,153 @@ it('should be connected after connecting while disconnecting', async () => {
   expect(await call).toBe('first')
   expect(await client.invoke('echo', 'second')).toBe('second')
   expect(openPorts(ports)).toHaveLength(1)
+})
+
+/**
+ * Connect a client over a real message channel. The native side answers with
+ * `respond`.
+ */
+const connectClient = async (
+  respond: (message: Record<string, unknown>) => object[],
+) => {
+  const { context, fetch } = createConnection()
+  const received: Record<string, unknown>[] = []
+
+  fetch.mockImplementation(async () => {
+    const { port1, port2 } = new MessageChannel()
+    port2.onmessage = ({ data }: MessageEvent<string>) => {
+      const message = JSON.parse(data) as Record<string, unknown>
+      received.push(message)
+
+      for (const response of respond(message)) {
+        port2.postMessage(JSON.stringify({ id: message.id, ...response }))
+      }
+    }
+    context.dispatchEvent(
+      Object.assign(new Event('message'), {
+        data: 'peregrine:connect',
+        origin: '',
+        ports: [port1],
+      }),
+    )
+    return new Response()
+  })
+
+  const connector = new AndroidConnector({
+    context: context as unknown as Window,
+  })
+  const client = new StringClient<{
+    count$: AsyncIterable<number>
+    ping: () => Promise<unknown>
+  }>({ connector })
+  await client.connect()
+
+  return { client, received }
+}
+
+it('should get the current value when reading right after connecting', async () => {
+  const { client, received } = await connectClient(({ type }) =>
+    type === 'subscribe'
+      ? [
+          { type: 'event', status: 'next', data: 5 },
+          { type: 'event', status: 'next', data: null },
+        ]
+      : [],
+  )
+  const reader = client.get('count$')[Symbol.asyncIterator]()
+
+  expect(await reader.next()).toEqual({ value: 5, done: false })
+  expect(await reader.next()).toEqual({ value: null, done: false })
+  const [{ id }] = received
+  expect(received).toEqual([{ type: 'subscribe', id, observable: 'count$' }])
+
+  await reader.return?.()
+  await vi.waitFor(() => {
+    expect(received).toEqual([
+      { type: 'subscribe', id, observable: 'count$' },
+      { type: 'unsubscribe', id },
+    ])
+  })
+  await client.disconnect()
+})
+
+it('should send events only to their own reader', async () => {
+  let count = 0
+  const { client } = await connectClient(({ type }) =>
+    type === 'subscribe'
+      ? [{ type: 'event', status: 'next', data: ++count }]
+      : [],
+  )
+  const readers = [1, 2].map(() => client.get('count$')[Symbol.asyncIterator]())
+
+  expect(await Promise.all(readers.map((reader) => reader.next()))).toEqual([
+    { value: 1, done: false },
+    { value: 2, done: false },
+  ])
+  await client.disconnect()
+})
+
+it('should end a loop when the observable is done', async () => {
+  const { client } = await connectClient(({ type }) =>
+    type === 'subscribe'
+      ? [
+          { type: 'event', status: 'next', data: 1 },
+          { type: 'event', status: 'done' },
+        ]
+      : [],
+  )
+  const values: number[] = []
+
+  for await (const value of client.get('count$')) {
+    values.push(value)
+  }
+
+  expect(values).toEqual([1])
+  await client.disconnect()
+})
+
+it('should throw a ClientError when an observable fails', async () => {
+  const error = { message: 'No', code: 'PEREGRINE_UNKNOWN_OBSERVABLE' }
+  const { client } = await connectClient(({ type }) =>
+    type === 'subscribe' ? [{ type: 'event', status: 'error', error }] : [],
+  )
+  const reader = client.get('count$')[Symbol.asyncIterator]()
+
+  await expect(reader.next()).rejects.toMatchObject({
+    name: 'ClientError',
+    ...error,
+  })
+  await client.disconnect()
+})
+
+it('should end a loop with an error when an event is malformed', async () => {
+  for (const status of ['other', 'next']) {
+    const { client } = await connectClient(({ type }) =>
+      type === 'subscribe' ? [{ type: 'event', status }] : [],
+    )
+    const reader = client.get('count$')[Symbol.asyncIterator]()
+
+    await expect(reader.next()).rejects.toThrow(ErrorMessages.BAD_RESPONSE)
+    await client.disconnect()
+  }
+})
+
+it('should ignore events that arrive after unsubscribing', async () => {
+  const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+  const { client } = await connectClient(({ type }) =>
+    type === 'unsubscribe'
+      ? [
+          { type: 'event', status: 'next', data: 1 },
+          { type: 'event', status: 'done' },
+        ]
+      : [{ type: 'response', status: 'success', data: 'pong' }],
+  )
+  const reader = client.get('count$')[Symbol.asyncIterator]()
+  await reader.return?.()
+
+  expect(await client.invoke('ping')).toBe('pong')
+  expect(logDebug.mock.calls).not.toContainEqual(
+    expect.arrayContaining([expect.stringContaining('evt')]),
+  )
+  await client.disconnect()
 })

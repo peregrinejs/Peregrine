@@ -130,7 +130,27 @@ final class RPCServerTests: XCTestCase {
             )
             XCTAssertEqual(
                 error,
-                ["message": "Unknown function: ", "code": "PEREGRINE_UNKNOWN_METHOD"],
+                ["message": "Unknown function: ", "code": "PEREGRINE_UNKNOWN_FUNCTION"],
+                url
+            )
+        }
+    }
+
+    func testRespondsWithErrorForUnknownObservable() throws {
+        for (url, name) in [
+            ("peregrine:///__rpc__/subscribe/a%3Fb%24", "a?b$"),
+            ("peregrine:///__rpc__/subscribe", "")
+        ] {
+            let recorder = try response(to: url)
+            let error = try JSONDecoder().decode([String: String].self, from: recorder.body)
+
+            XCTAssertEqual(recorder.response?.statusCode, 400, url)
+            XCTAssertEqual(
+                error,
+                [
+                    "message": "Observable not found: '\(name)'",
+                    "code": "PEREGRINE_UNKNOWN_OBSERVABLE"
+                ],
                 url
             )
         }

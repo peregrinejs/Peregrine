@@ -1,9 +1,7 @@
 import { from } from 'rxjs'
 import { expect, it, vi } from 'vitest'
 
-import type RemoteObservableEvent from '../RemoteObservableEvent'
-
-import AsyncIterableSubject from '../lib/AsyncIterableSubject'
+import { ErrorMessages } from '../Client'
 import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import LocalConnector from '../LocalConnector'
@@ -18,7 +16,6 @@ type ConnectorInterface = {
 }
 
 const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
-  const events = new AsyncIterableSubject<RemoteObservableEvent>()
   const connector = new LocalConnector<ConnectorInterface>({
     interface: {
       'fn1': async () => {
@@ -34,7 +31,6 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
       },
       ...interfaceOverrides,
     },
-    events,
   })
 
   return new ProxyClient<{
@@ -47,7 +43,7 @@ const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
     >
       ? AsyncGenerator<T, TReturn, TNext>
       : ConnectorInterface[K]
-  }>({ connector, events })
+  }>({ connector })
 }
 
 it('should allow instantiation with new', async () => {
@@ -395,4 +391,88 @@ it('should allow unsubscribing from an rxjs observable', async () => {
   })
 
   await finished.promise
+})
+
+it('should end a loop when an observable ends or fails', async () => {
+  const error = new Error('No')
+  const client = createClient({
+    'evt1$': async function* () {
+      yield 1
+    },
+    'nested.evt$': async function* () {
+      yield 1
+      throw error
+    },
+  })
+  await client.connect()
+  const values: number[] = []
+
+  for await (const value of client.evt1$) {
+    values.push(value)
+  }
+
+  const reader = client.nested.evt$[Symbol.asyncIterator]()
+  expect(values).toEqual([1])
+  expect(await reader.next()).toEqual({ value: 1, done: false })
+  await expect(reader.next()).rejects.toBe(error)
+})
+
+it('should stop reading an observable after its loop stops', async () => {
+  let sent = 0
+  const client = createClient({
+    evt1$: async function* () {
+      for (;;) {
+        yield ++sent
+        await wait(0)
+      }
+    },
+  })
+  await client.connect()
+
+  for await (const value of client.evt1$) {
+    expect(value).toBe(1)
+    break
+  }
+
+  await wait(5)
+  const sentBefore = sent
+  await wait(20)
+  expect(sent).toBe(sentBefore)
+})
+
+it('should read an observable again after connecting again', async () => {
+  let reads = 0
+  const client = createClient({
+    evt1$: async function* () {
+      const read = ++reads
+      yield read * 10
+      await wait(5)
+      yield read * 10 + 1
+    },
+  })
+  await client.connect()
+  const values: number[] = []
+  const read = async () => {
+    for await (const value of client.evt1$) {
+      values.push(value)
+    }
+  }
+  const reading = read()
+  await wait(0)
+  await client.disconnect()
+  await expect(client.fn2('hi')).rejects.toThrow(ErrorMessages.NOT_CONNECTED)
+  await client.connect()
+  await reading
+
+  expect(values).toEqual([10, 20, 21])
+})
+
+it('should throw the message of an error from a function', async () => {
+  const client = createClient({
+    fn2: async () => {
+      throw new Error('No')
+    },
+  })
+  await client.connect()
+  await expect(client.fn2('hi')).rejects.toThrow('No')
 })

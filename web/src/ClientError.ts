@@ -1,9 +1,9 @@
-import type { RemoteFunctionError } from './RemoteFunctionResponse'
+import type RemoteError from './RemoteError'
 
 export default class ClientError extends Error {
   override readonly name = 'ClientError'
 
-  static fromRemoteFunctionError(error: RemoteFunctionError): ClientError {
+  static fromRemoteError(error: RemoteError): ClientError {
     return new ClientError(error.message, error.code)
   }
 

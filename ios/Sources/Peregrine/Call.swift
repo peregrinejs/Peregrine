@@ -34,11 +34,6 @@ public struct Call {
     }
 
     internal func fail(with error: CallError) {
-        let response = try! Response( // swiftlint:disable:this force_try
-            error,
-            status: .error
-        )
-
-        respond(response)
+        respond(Response(error))
     }
 }

@@ -4,7 +4,7 @@ import kotlinx.serialization.json.*
 
 class Call internal constructor(
     val request: Request,
-    internal val didRespond: (response: Response) -> Unit
+    internal val didRespond: (message: Message) -> Unit
 ) {
     fun respond() {
         respond(JsonNull)
@@ -19,30 +19,32 @@ class Call internal constructor(
     }
 
     fun respond(data: JsonElement) {
-        val response = Response(
+        val message = Message(
+            type = MessageType.RESPONSE,
             id = request.id,
-            status = ResponseStatus.SUCCESS,
+            status = MessageStatus.SUCCESS,
             data = data,
         )
 
-        respond(response)
+        respond(message)
     }
 
     fun fail(message: String = "Error", code: String? = null) {
         fail(CallError(message, code))
     }
 
-    private fun respond(response: Response) {
-        didRespond(response)
+    private fun respond(message: Message) {
+        didRespond(message)
     }
 
     private fun fail(error: CallError) {
-        val response = Response(
+        val message = Message(
+            type = MessageType.RESPONSE,
             id = request.id,
-            status = ResponseStatus.ERROR,
+            status = MessageStatus.ERROR,
             data = Json.encodeToJsonElement(error),
         )
 
-        respond(response)
+        respond(message)
     }
 }

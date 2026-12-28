@@ -6,15 +6,16 @@ import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
 
 import { ErrorMessages } from './Client'
+import ClientError from './ClientError'
 import { isDataEmpty } from './Data'
 import assert from './lib/assert'
 import Deferred from './lib/Deferred'
+import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 
 export interface BaseConnectorConfig {
   readonly context: Window
-  readonly events: AsyncIterableSubject<RemoteObservableEvent>
 }
 
 export default abstract class BaseConnector implements Connector {
@@ -22,7 +23,6 @@ export default abstract class BaseConnector implements Connector {
   abstract url(path: string): Promise<URL>
 
   protected readonly context: Window
-  protected readonly events: AsyncIterableSubject<RemoteObservableEvent>
   protected connection: Connection | null = null
 
   protected readonly invocations: Map<
@@ -30,9 +30,11 @@ export default abstract class BaseConnector implements Connector {
     Deferred<RemoteFunctionResponse>
   > = new Map()
 
+  protected readonly subscriptions: Map<string, AsyncIterableSubject<unknown>> =
+    new Map()
+
   constructor(config: BaseConnectorConfig) {
     this.context = config.context
-    this.events = config.events
   }
 
   async connect(): Promise<void> {
@@ -43,6 +45,10 @@ export default abstract class BaseConnector implements Connector {
 
   async disconnect(): Promise<void> {
     assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
+
+    for (const id of this.subscriptions.keys()) {
+      this.unsubscribe(id)
+    }
 
     try {
       await this.connection.disconnect()
@@ -88,6 +94,22 @@ export default abstract class BaseConnector implements Connector {
     return response.promise
   }
 
+  subscribe(name: string, events: AsyncIterableSubject<unknown>): string {
+    assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
+    const id = generateId()
+    log.debug('⬆️ [sub: %s] %s', id, name)
+    this.subscriptions.set(id, events)
+    this.connection.send({ type: 'subscribe', id, observable: name })
+    return id
+  }
+
+  unsubscribe(id: string): void {
+    if (this.subscriptions.delete(id)) {
+      log.debug('⬆️ [sub: %s] unsubscribe', id)
+      this.connection?.send({ type: 'unsubscribe', id })
+    }
+  }
+
   protected handleRemoteFunctionResponse(
     response: RemoteFunctionResponse,
   ): void {
@@ -116,7 +138,26 @@ export default abstract class BaseConnector implements Connector {
   }
 
   protected handleRemoteObservableEvent(event: RemoteObservableEvent): void {
-    log.debug('⬇️ [evt: %s] (data: %o) 🟢', event.observable, event.data)
-    this.events.next(event)
+    const events = this.subscriptions.get(event.id)
+
+    if (!events) {
+      return // the loop has ended
+    }
+
+    if (event.status === 'next') {
+      log.debug('⬇️ [evt: %s] (data: %o) 🟢', event.id, event.data)
+      events.next(event.data)
+      return
+    }
+
+    if (event.status === 'error') {
+      log.debug('⬇️ [evt: %s] (error: %o) 🔴', event.id, event.error)
+      events.error(ClientError.fromRemoteError(event.error))
+    } else {
+      log.debug('⬇️ [evt: %s] done', event.id)
+      events.done()
+    }
+
+    this.unsubscribe(event.id)
   }
 }

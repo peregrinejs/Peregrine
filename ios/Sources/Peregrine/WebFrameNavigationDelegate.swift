@@ -44,6 +44,13 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
 
     func webView(
         _: WKWebView,
+        didCommit _: WKNavigation! // swiftlint:disable:this implicitly_unwrapped_optional
+    ) {
+        frame?.rpcServer.endSubscriptions()
+    }
+
+    func webView(
+        _: WKWebView,
         didFinish navigation: WKNavigation! // swiftlint:disable:this implicitly_unwrapped_optional
     ) {
         if navigation == initialNavigation {
