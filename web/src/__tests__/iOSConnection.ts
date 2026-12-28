@@ -89,7 +89,7 @@ it.each(['', '.', '..', '/', 'a/b', '/a', 'a/'])(
     const { connection, fetch } = await connect()
     expect(() => {
       connection.send({ ...request, function: name })
-    }).toThrow(`Function name is not supported on iOS: '${name}'`)
+    }).toThrow(`Name is not supported on iOS: '${name}'`)
     expect(fetch).not.toHaveBeenCalled()
   },
 )
@@ -102,7 +102,7 @@ it('should reject a call to a function with an unsupported name', async () => {
 
   await expect(
     connector.invoke({ ...request, function: 'a/b' }),
-  ).rejects.toThrow("Function name is not supported on iOS: 'a/b'")
+  ).rejects.toThrow("Name is not supported on iOS: 'a/b'")
 })
 
 it.each([
@@ -236,7 +236,7 @@ it('should not keep a call to a function with an unsupported name', async () => 
   await client.connect()
 
   await expect(client.invoke('a/b')).rejects.toThrow(
-    "Function name is not supported on iOS: 'a/b'",
+    "Name is not supported on iOS: 'a/b'",
   )
   expect(connector['invocations'].size).toBe(0)
 })
@@ -460,7 +460,7 @@ it('should throw the error for an observable that cannot be read', async () => {
   expect(unsupported).toEqual([
     expect.objectContaining({
       message: expect.stringContaining(
-        "Observable name is not supported on iOS: 'a/b$'",
+        "Name is not supported on iOS: 'a/b$'",
       ) as string,
     }),
   ])

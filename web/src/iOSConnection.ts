@@ -143,27 +143,24 @@ export default class iOSConnection implements Connection {
   }
 
   private getInvokeURL(name: string): URL {
-    return new URL(`invoke/${this.encodeName('Function', name)}`, this.rpcURL)
+    return new URL(`invoke/${this.encodeName(name)}`, this.rpcURL)
   }
 
   private getSubscribeURL(name: string, id: string): URL {
-    return new URL(
-      `subscribe/${this.encodeName('Observable', name)}/${id}`,
-      this.rpcURL,
-    )
+    return new URL(`subscribe/${this.encodeName(name)}/${id}`, this.rpcURL)
   }
 
   private getUnsubscribeURL(id: string): URL {
     return new URL(`unsubscribe/${id}`, this.rpcURL)
   }
 
-  private encodeName(kind: 'Function' | 'Observable', name: string): string {
+  private encodeName(name: string): string {
     // The native side reads the name from one path component. URL parsing
     // removes `.` and `..` even when they are escaped, and iOS splits the path
     // at an escaped slash too, which would use another name.
     assert(
       !['', '.', '..'].includes(name) && !name.includes('/'),
-      `${kind} name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
+      `Name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
     )
 
     return encodeURIComponent(name)
