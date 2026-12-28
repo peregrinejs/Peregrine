@@ -209,6 +209,27 @@ class WebViewTest {
     }
 
     @Test
+    fun opensNewWindowsOfAppInSameWebView() {
+        evaluate("setTimeout(() => window.open('/nested/index.html'))")
+        await("location.pathname === '/nested/index.html' && document.readyState === 'complete'")
+
+        evaluate(
+            """
+            const link = document.createElement('a');
+            link.href = '/';
+            link.target = '_blank';
+            document.body.append(link);
+            link.click();
+            """
+        )
+        await("location.pathname === '/' && document.readyState === 'complete'")
+
+        evaluate("window.open(); window.open('https://example.com/')")
+        assertEquals("https://example.com/", openedUrls.poll(10, TimeUnit.SECONDS))
+        assertEquals("https://app/", run("return location.href"))
+    }
+
+    @Test
     fun staysOnPageWhenNoAppCanOpenLink() {
         run("window.isSamePage = true; location.href = 'unknown:link'")
         // The link is handled after the script has finished.

@@ -13,6 +13,20 @@ internal class WebFrameUIDelegate: NSObject, WKUIDelegate, ObservableObject {
 
     func webView(
         _ webView: WKWebView,
+        createWebViewWith _: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures _: WKWindowFeatures
+    ) -> WKWebView? {
+        // `window.open()` without a URL would replace the app with an empty page.
+        if navigationAction.request.url?.absoluteString.isEmpty == false {
+            webView.load(navigationAction.request)
+        }
+
+        return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
         runJavaScriptAlertPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping () -> Void
