@@ -20,13 +20,17 @@ class TestConnector extends BaseConnector {
       disconnect: async () => undefined,
       send: () => undefined,
       receive: () => undefined,
-      observe: (name, observer) => {
-        const entry = { name, observer }
-        this.observers.push(entry)
-        return () => {
-          this.observers.splice(this.observers.indexOf(entry), 1)
-        }
-      },
+      observable: (name) => ({
+        subscribe: (observer) => {
+          const entry = { name, observer }
+          this.observers.push(entry)
+          return {
+            unsubscribe: () => {
+              this.observers.splice(this.observers.indexOf(entry), 1)
+            },
+          }
+        },
+      }),
     }
   }
 
@@ -223,10 +227,10 @@ it('should not subscribe for a reader that stopped before connecting', async () 
 it('should subscribe before a function call that follows', async () => {
   const { client, connector } = await createClient()
   const order: string[] = []
-  const observe = connector.observe.bind(connector)
-  vi.spyOn(connector, 'observe').mockImplementation((...args) => {
+  const observable = connector.observable.bind(connector)
+  vi.spyOn(connector, 'observable').mockImplementation((...args) => {
     order.push('subscribe')
-    return observe(...args)
+    return observable(...args)
   })
   vi.spyOn(connector, 'invoke').mockImplementation(async ({ id }) => {
     order.push('call')

@@ -1,11 +1,11 @@
 import type Connector from './Connector'
-import type Observer from './Observer'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type { RemoteFunction, RemoteObservable } from './StringClient'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
+import LocalObservable from './LocalObservable'
 
 export type LocalConnectorInterface = Record<
   string,
@@ -67,35 +67,9 @@ export default class LocalConnector<
     return new URL(path)
   }
 
-  observe(name: string, observer: Observer): () => void {
-    const observable = this.interface[name] as () => RemoteObservable<unknown>
-    let subscribed = true
-
-    const read = async () => {
-      try {
-        for await (const data of observable()) {
-          if (!subscribed) {
-            return
-          }
-
-          observer.next(data)
-        }
-
-        if (subscribed) {
-          observer.done()
-        }
-      } catch (error) {
-        if (subscribed) {
-          observer.error(error)
-        }
-      }
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    read()
-
-    return () => {
-      subscribed = false
-    }
+  observable(name: string): LocalObservable {
+    return new LocalObservable(
+      this.interface[name] as () => RemoteObservable<unknown>,
+    )
   }
 }

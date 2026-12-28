@@ -1,5 +1,6 @@
 import type iOSConnection from './iOSConnection'
 import type Observer from './Observer'
+import type Subscription from './Subscription'
 
 import ClientError from './ClientError'
 import generateId from './lib/generateId'
@@ -7,7 +8,7 @@ import generateId from './lib/generateId'
 /**
  * One native subscription. It requests events until the observable ends.
  */
-export default class iOSSubscription {
+export default class iOSSubscription implements Subscription {
   private readonly connection: iOSConnection
   private readonly name: string
   private readonly observer: Observer
@@ -46,11 +47,11 @@ export default class iOSSubscription {
         this.observer.error(error)
       }
     } finally {
-      await this.unsubscribe()
+      await this.endNativeSubscription()
     }
   }
 
-  stop(): void {
+  unsubscribe(): void {
     this.controller.abort()
   }
 
@@ -101,11 +102,11 @@ export default class iOSSubscription {
       })
     })
     // The broken response may have had events, so do not continue with this id.
-    await this.unsubscribe()
+    await this.endNativeSubscription()
     this.id = generateId()
   }
 
-  private async unsubscribe(): Promise<void> {
+  private async endNativeSubscription(): Promise<void> {
     try {
       const { href } = this.connection.getURL('unsubscribe', this.id)
       await this.connection.context.fetch(href)

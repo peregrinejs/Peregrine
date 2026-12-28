@@ -1,6 +1,8 @@
 import type Connector from './Connector'
+import type Subscription from './Subscription'
 
 import Deferred from './lib/Deferred'
+import { log } from './lib/log'
 
 type Result = Promise<IteratorResult<unknown>>
 
@@ -15,7 +17,7 @@ export default class ObservableReader implements AsyncIterator<unknown> {
   private _results: (() => Result)[] = []
   private _requests: Deferred<IteratorResult<unknown>>[] = []
   private _ended = false
-  private _unsubscribe: (() => void) | null = null
+  private _subscription: Subscription | null = null
 
   constructor(name: string, onEnd: () => void) {
     this._name = name
@@ -23,8 +25,9 @@ export default class ObservableReader implements AsyncIterator<unknown> {
   }
 
   subscribe(connector: Connector): void {
-    this._unsubscribe = connector.observe(this._name, {
+    this._subscription = connector.observable(this._name).subscribe({
       next: (value) => {
+        log.debug('⬇️ [evt: %s] (data: %o) 🟢', this._name, value)
         this._add(async () => ({ value, done: false }))
       },
       done: () => {
@@ -40,8 +43,8 @@ export default class ObservableReader implements AsyncIterator<unknown> {
   }
 
   unsubscribe(): void {
-    this._unsubscribe?.()
-    this._unsubscribe = null
+    this._subscription?.unsubscribe()
+    this._subscription = null
   }
 
   async next(): Result {

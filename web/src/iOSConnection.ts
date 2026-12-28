@@ -1,12 +1,11 @@
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
-import type Observer from './Observer'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type { RemoteFunctionError } from './RemoteFunctionResponse'
 
 import { ErrorMessages } from './Client'
-import iOSSubscription from './iOSSubscription'
+import iOSObservable from './iOSObservable'
 import assert from './lib/assert'
 import { toRemoteFunctionError } from './RemoteFunctionResponse'
 
@@ -49,14 +48,8 @@ export default class iOSConnection implements Connection {
     this.onReceive(data)
   }
 
-  observe(name: string, observer: Observer): () => void {
-    const subscription = new iOSSubscription(this, name, observer)
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscription.start()
-
-    return () => {
-      subscription.stop()
-    }
+  observable(name: string): iOSObservable {
+    return new iOSObservable(this, name)
   }
 
   getURL(

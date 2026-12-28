@@ -1,4 +1,0 @@
-body: Events now arrive in order, and are no longer lost, when your web app connects or reconnects.
-time: 2026-12-27T12:59:41.674995-07:00
-custom:
-    Platforms: iOS

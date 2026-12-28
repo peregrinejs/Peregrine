@@ -1,6 +1,6 @@
 import type Connection from './Connection'
 import type Connector from './Connector'
-import type Observer from './Observer'
+import type Observable from './Observable'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 
@@ -84,16 +84,9 @@ export default abstract class BaseConnector implements Connector {
     return response.promise
   }
 
-  observe(name: string, observer: Observer): () => void {
+  observable(name: string): Observable {
     assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
-
-    return this.connection.observe(name, {
-      ...observer,
-      next: (data) => {
-        log.debug('⬇️ [evt: %s] (data: %o) 🟢', name, data)
-        observer.next(data)
-      },
-    })
+    return this.connection.observable(name)
   }
 
   protected handleRemoteFunctionResponse(

@@ -1,4 +1,4 @@
-import type Observer from './Observer'
+import type Observable from './Observable'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 
@@ -7,12 +7,7 @@ export default interface Connector {
   disconnect(): Promise<void>
   invoke(request: RemoteFunctionRequest): Promise<RemoteFunctionResponse>
 
-  /**
-   * Subscribe to a remote observable.
-   *
-   * @returns A function that unsubscribes. The observer gets nothing after that.
-   */
-  observe(name: string, observer: Observer): () => void
+  observable(name: string): Observable
 
   url(path: string): Promise<URL>
 }

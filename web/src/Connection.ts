@@ -1,4 +1,4 @@
-import type Observer from './Observer'
+import type Observable from './Observable'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 
@@ -31,9 +31,7 @@ export default interface Connection {
   receive(data: ReceivableData): void
 
   /**
-   * Subscribe to a remote observable.
-   *
-   * @returns A function that unsubscribes.
+   * Get an observable of the remote interface by name.
    */
-  observe(name: string, observer: Observer): () => void
+  observable(name: string): Observable
 }
