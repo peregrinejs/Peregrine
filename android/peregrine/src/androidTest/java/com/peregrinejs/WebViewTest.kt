@@ -1,5 +1,7 @@
 package com.peregrinejs
 
+import android.content.ContextWrapper
+import android.content.Intent
 import android.webkit.WebResourceResponse
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
@@ -27,6 +29,7 @@ import java.util.concurrent.TimeUnit
 class WebViewTest {
     private lateinit var scenario: ActivityScenario<FragmentActivity>
     private lateinit var frame: WebFrame
+    private val openedUrls = LinkedBlockingQueue<String>()
 
     @Before
     fun launch() {
@@ -39,7 +42,12 @@ class WebViewTest {
                 observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }),
                 pathHandlers = mapOf("/images/" to ImagePathHandler()),
             )
-            frame = WebFrame(activity, configuration)
+            val context = object : ContextWrapper(activity) {
+                override fun startActivity(intent: Intent) {
+                    if (intent.scheme == "https") openedUrls.add(intent.dataString) else super.startActivity(intent)
+                }
+            }
+            frame = WebFrame(context, configuration)
 
             activity.supportFragmentManager.beginTransaction()
                 .add(android.R.id.content, WebFrameFragment(frame))
@@ -150,6 +158,25 @@ class WebViewTest {
         // The link is handled after the script has finished.
         Thread.sleep(500)
 
+        assertEquals("https://app/ true", run("return location.href + ' ' + window.isSamePage"))
+    }
+
+    @Test
+    fun staysOnPageWhenFormPostsToOtherSite() {
+        run(
+            """
+            window.isSamePage = true;
+            const form = document.createElement('form');
+            form.method = 'post';
+            form.action = 'https://example.com/';
+            document.body.append(form);
+            form.submit();
+            """
+        )
+
+        assertEquals("https://example.com/", openedUrls.poll(10, TimeUnit.SECONDS))
+        // The web view gets its response after the link is opened.
+        Thread.sleep(500)
         assertEquals("https://app/ true", run("return location.href + ' ' + window.isSamePage"))
     }
 
