@@ -1,5 +1,5 @@
 body: |-
-    **Breaking:** Each `for await` loop over a native observable now has its own subscription, which starts and ends with the loop. You can write loops anywhere, even before `connect()`, and they get the current value of a `StateFlow` or `CurrentValueSubject` first.
+    **Breaking:** Each `for await` loop over a native observable now has its own subscription, which starts and ends with the loop. You can write loops anywhere, and they start with the current value, if there is one.
       - Events sent before a loop starts are now missed. Start the loop before you call the function that causes the event.
       - Flows and publishers now run once for each loop, and not at all without one.
       - A loop now ends when the observable finishes, and throws an error if the observable does not exist or, on Android, fails.
