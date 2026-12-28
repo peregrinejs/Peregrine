@@ -20,7 +20,9 @@ export default class iOSConnector extends BaseConnector {
     this.transport = new iOSTransport({
       rpcURL: this.rpcURL,
       context: this.context,
-      onReceive: this.receive,
+      onReceive: (data) => {
+        this.receive(data)
+      },
     })
   }
 

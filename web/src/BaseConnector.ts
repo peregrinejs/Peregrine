@@ -78,7 +78,7 @@ export default abstract class BaseConnector implements Connector {
     }
   }
 
-  protected receive = (data: ReceivableData): void => {
+  protected receive(data: ReceivableData): void {
     if (data.type === 'response') {
       this.handleRemoteFunctionResponse(data)
     } else {

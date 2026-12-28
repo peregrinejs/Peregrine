@@ -20,7 +20,9 @@ export default class AndroidConnector extends BaseConnector {
     this.transport = new AndroidTransport({
       rpcURL: this.rpcURL,
       context: this.context,
-      onReceive: this.receive,
+      onReceive: (data) => {
+        this.receive(data)
+      },
     })
   }
 
