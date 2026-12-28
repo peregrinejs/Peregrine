@@ -61,7 +61,7 @@ const createTransport = () => {
 
 const connect = async () => {
   const result = createTransport()
-  const connected = result.transport['connect']()
+  const connected = result.transport['requestPort']()
   const port = result.postToWindow('peregrine:connect')
   await connected
 
@@ -74,7 +74,7 @@ afterEach(() => {
 
 it('should connect once the port arrives and ignore other messages', async () => {
   const { transport, fetch, postToWindow } = createTransport()
-  const connected = transport['connect']()
+  const connected = transport['requestPort']()
   expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/connect']])
 
   const otherPort = postToWindow({ type: 'unrelated' })
@@ -104,7 +104,7 @@ it.each([
   'should ignore a port from %s and wait for the native one',
   async (_, sender) => {
     const { transport, postToWindow } = createTransport()
-    const connected = transport['connect']()
+    const connected = transport['requestPort']()
 
     const otherPort = postToWindow('peregrine:connect', sender)
     await wait(0)
@@ -129,7 +129,7 @@ it.each([
   'should ignore an unreadable message from %s and wait for the port',
   async (_, origin) => {
     const { transport, context, postToWindow } = createTransport()
-    const connected = transport['connect']()
+    const connected = transport['requestPort']()
     await wait(0)
 
     context.dispatchEvent(
@@ -147,7 +147,7 @@ it.each([
 it('should fail to connect if the native message is unreadable', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const { transport, context } = createTransport()
-  const connected = transport['connect']()
+  const connected = transport['requestPort']()
   await wait(0)
 
   context.dispatchEvent(
@@ -370,7 +370,7 @@ it.each([
 ])('should stop waiting for the port if %s', async (_, respond) => {
   const { transport, context, fetch } = createTransport()
   fetch.mockImplementation(respond)
-  await expect(transport['connect']()).rejects.toThrow()
+  await expect(transport['requestPort']()).rejects.toThrow()
 
   expect(getEventListeners(context, 'message')).toEqual([])
   expect(getEventListeners(context, 'messageerror')).toEqual([])
@@ -393,6 +393,28 @@ it('should send what waited for the port in order, except loops that were left',
       ([json]) => (JSON.parse(json) as { id: string }).id,
     ),
   ).toEqual(['1', '3', '4'])
+})
+
+it('should keep the order when the port arrives before the response', async () => {
+  const { fetch, postToWindow, transport } = createTransport()
+  let respond = (_: Response): void => undefined
+  fetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      respond = resolve
+    }),
+  )
+  transport.send(request)
+  const port = postToWindow('peregrine:connect')
+  transport.send({ ...request, id: '2' })
+  expect(port.postMessage).not.toHaveBeenCalled()
+
+  respond(new Response())
+  await wait(0)
+  expect(
+    port.postMessage.mock.calls.map(
+      ([json]) => (JSON.parse(json) as { id: string }).id,
+    ),
+  ).toEqual(['1', '2'])
 })
 
 it('should fail what waited for a connection that fails, and connect again for the next call', async () => {
@@ -425,9 +447,9 @@ it('should fail what waited for a connection that fails, and connect again for t
 it('should use the newest port when one from a failed attempt arrives late', async () => {
   const { fetch, postToWindow, transport } = createTransport()
   fetch.mockRejectedValueOnce(new TypeError('Load failed'))
-  await expect(transport['connect']()).rejects.toThrow('Load failed')
+  await expect(transport['requestPort']()).rejects.toThrow('Load failed')
 
-  const connected = transport['connect']()
+  const connected = transport['requestPort']()
   const latePort = postToWindow('peregrine:connect')
   await connected
   const port = postToWindow('peregrine:connect')

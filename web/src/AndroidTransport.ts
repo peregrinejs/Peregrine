@@ -66,10 +66,10 @@ export default class AndroidTransport implements Transport {
 
   protected port: MessagePort | null = null
   protected portReceived = new Deferred<void>()
-  protected connected: Promise<void> | null = null
+  protected connecting = false
 
-  /** The IDs of the loops that wait for the port. */
-  protected readonly waitingLoops: Set<string> = new Set()
+  /** The messages that wait for the port, in order. */
+  protected readonly waiting: { data: SendableData; message: string }[] = []
 
   constructor({ rpcURL, context, onReceive }: AndroidTransportConfig) {
     this.rpcURL = rpcURL
@@ -83,44 +83,62 @@ export default class AndroidTransport implements Transport {
         !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
         'Binary data is not supported on Android.',
       )
-    } else if (
-      data.type === 'unsubscribe' &&
-      (this.waitingLoops.delete(data.id) || !this.port)
-    ) {
-      // Its loop was left before the port arrived, or could not subscribe.
-      return
     }
 
     const message = JSON.stringify(data)
 
-    if (data.type === 'subscribe') {
-      this.waitingLoops.add(data.id)
+    // A port can arrive before its attempt is over. Messages then still wait,
+    // so that they keep their order.
+    if (this.port && !this.connecting) {
+      this.port.postMessage(message)
+      return
     }
 
-    void this.post(data, message)
+    if (data.type === 'unsubscribe') {
+      // Its loop was left before the port arrived, or could not subscribe.
+      const index = this.waiting.findIndex(
+        (waiting) =>
+          waiting.data.type === 'subscribe' && waiting.data.id === data.id,
+      )
+
+      if (index !== -1) {
+        this.waiting.splice(index, 1)
+      }
+
+      return
+    }
+
+    this.waiting.push({ data, message })
+
+    if (!this.connecting) {
+      void this.connect()
+    }
   }
 
   /**
-   * Send a message once the port is there. Messages keep their order.
+   * Request the port, then send what waited for it. If that fails, what
+   * waited fails, and the next message tries again.
    */
-  private async post(data: SendableData, message: string): Promise<void> {
+  private async connect(): Promise<void> {
+    this.connecting = true
+
     try {
-      await this.connect()
+      await this.requestPort()
     } catch (error) {
-      if (this.isWanted(data)) {
+      this.connecting = false
+
+      for (const { data } of this.waiting.splice(0)) {
         this.fail(data, error)
       }
 
       return
     }
 
-    if (this.isWanted(data)) {
+    this.connecting = false
+
+    for (const { message } of this.waiting.splice(0)) {
       this.port?.postMessage(message)
     }
-  }
-
-  private isWanted(data: SendableData): boolean {
-    return data.type !== 'subscribe' || this.waitingLoops.delete(data.id)
   }
 
   private fail(data: SendableData, reason: unknown): void {
@@ -131,15 +149,6 @@ export default class AndroidTransport implements Transport {
     } else if (data.type === 'subscribe') {
       this.onReceive({ type: 'event', id: data.id, status: 'error', error })
     }
-  }
-
-  /**
-   * Connect for the first message. Messages that overlap share one attempt,
-   * and the next message after a failed attempt tries again.
-   */
-  private connect(): Promise<void> {
-    this.connected ??= this.requestPort()
-    return this.connected
   }
 
   private async requestPort(): Promise<void> {
@@ -163,7 +172,6 @@ export default class AndroidTransport implements Transport {
       log.debug('Connection established!')
     } catch (error) {
       this.close()
-      this.connected = null
       throw error
     }
   }
