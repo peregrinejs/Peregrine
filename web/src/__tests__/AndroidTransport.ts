@@ -154,6 +154,8 @@ it('should fail to connect if the native message is unreadable', async () => {
     Object.assign(new Event('messageerror'), { data: null, origin: '' }),
   )
   await expect(connected).rejects.toThrow('Could not connect to message port.')
+  expect(getEventListeners(context, 'message')).toEqual([])
+  expect(getEventListeners(context, 'messageerror')).toEqual([])
 })
 
 it('should send requests as JSON', async () => {
@@ -435,6 +437,7 @@ it('should use the newest port when one from a failed attempt arrives late', asy
   expect(port.postMessage).toHaveBeenCalledTimes(1)
   expect(latePort.postMessage).not.toHaveBeenCalled()
   expect(latePort.close).toHaveBeenCalledTimes(1)
+  expect(latePort.onmessage).toBeNull()
 })
 
 /**
@@ -554,6 +557,19 @@ const createChannelClient = async (
 
   return { client, received }
 }
+
+it('should subscribe before a call that follows, as the first uses', async () => {
+  const { client, received } = await createChannelClient(({ type }) =>
+    type === 'invoke' ? [{ type: 'response', status: 'success', data: 1 }] : [],
+  )
+  const left = client.get('count$')[Symbol.asyncIterator]()
+  await left.return?.()
+  const reader = client.get('count$')[Symbol.asyncIterator]()
+
+  expect(await client.invoke('ping')).toBe(1)
+  expect(received.map(({ type }) => type)).toEqual(['subscribe', 'invoke'])
+  await reader.return?.()
+})
 
 it('should get the current value when reading right after connecting', async () => {
   const { client, received } = await createChannelClient(({ type }) =>

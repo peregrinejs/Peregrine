@@ -384,15 +384,19 @@ it('should look up the global window on the first use', async () => {
   )
 })
 
-it('should prefer the context option over the global window', async () => {
-  vi.stubGlobal('window', { navigator: { userAgent: '' } })
-  const context = { navigator: { userAgent: 'Android' } } as Window
-  const client = new StringClient<EchoInterface>({ context })
+it.each([
+  ['Android', 'https://peregrine/__user__/file'],
+  ['iPhone', 'peregrine:///__user__/file'],
+])(
+  'should prefer the context option over the global window on %s',
+  async (userAgent, url) => {
+    vi.stubGlobal('window', { navigator: { userAgent: '' } })
+    const context = { navigator: { userAgent } } as Window
+    const client = new StringClient<EchoInterface>({ context })
 
-  expect(await client.url('file')).toEqual(
-    new URL('https://peregrine/__user__/file'),
-  )
-})
+    expect(await client.url('file')).toEqual(new URL(url))
+  },
+)
 
 it('should pass the argument to a function and throw its error', async () => {
   const { client, connector } = await createClient()
