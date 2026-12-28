@@ -88,8 +88,7 @@ export default class AndroidConnection implements Connection {
 
     this.connected = connected
 
-    const connectURL = new URL('connect', this.rpcURL)
-    const response = await this.context.fetch(connectURL.href)
+    const response = await this.context.fetch(this.getConnectURL().href)
 
     log.debug('Waiting for message port...')
     assert(response.ok, 'Error occurred while connecting.')
@@ -131,6 +130,10 @@ export default class AndroidConnection implements Connection {
 
   receive(data: ReceivableData): void {
     this.onReceive(data)
+  }
+
+  private getConnectURL(): URL {
+    return new URL('connect', this.rpcURL)
   }
 
   private handleContextMessage = (event: MessageEvent<unknown>): void => {
