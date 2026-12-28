@@ -16,6 +16,7 @@ import isNonNull from './lib/isNonNull'
 import { detectPlatform } from './lib/Platform'
 
 export interface StringClientConfig extends ClientConfig {
+  /** @internal */
   readonly connector?: Connector
 }
 
