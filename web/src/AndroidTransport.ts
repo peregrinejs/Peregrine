@@ -68,10 +68,10 @@ export default class AndroidTransport implements Transport {
 
   protected port: MessagePort | null = null
   protected portReceived = new Deferred<void>()
-  protected connection: Promise<void> | null = null
+  protected connected: Promise<void> | null = null
 
   /** The IDs of the loops that wait for the port. */
-  protected readonly waiting: Set<string> = new Set()
+  protected readonly waitingLoops: Set<string> = new Set()
 
   constructor({ rpcURL, context, onReceive }: AndroidTransportOptions) {
     this.rpcURL = rpcURL
@@ -87,7 +87,7 @@ export default class AndroidTransport implements Transport {
       )
     } else if (
       data.type === 'unsubscribe' &&
-      (this.waiting.delete(data.id) || !this.port)
+      (this.waitingLoops.delete(data.id) || !this.port)
     ) {
       // Its loop was left before the port arrived, or could not subscribe.
       return
@@ -96,7 +96,7 @@ export default class AndroidTransport implements Transport {
     const message = JSON.stringify(data)
 
     if (data.type === 'subscribe') {
-      this.waiting.add(data.id)
+      this.waitingLoops.add(data.id)
     }
 
     void this.post(data, message)
@@ -123,7 +123,7 @@ export default class AndroidTransport implements Transport {
   }
 
   private isWanted(data: SendableData): boolean {
-    return data.type !== 'subscribe' || this.waiting.delete(data.id)
+    return data.type !== 'subscribe' || this.waitingLoops.delete(data.id)
   }
 
   private fail(data: SendableData, reason: unknown): void {
@@ -141,8 +141,8 @@ export default class AndroidTransport implements Transport {
    * and the next message after a failed attempt tries again.
    */
   private connect(): Promise<void> {
-    this.connection ??= this.requestPort()
-    return this.connection
+    this.connected ??= this.requestPort()
+    return this.connected
   }
 
   private async requestPort(): Promise<void> {
@@ -166,7 +166,7 @@ export default class AndroidTransport implements Transport {
       log.debug('Connection established!')
     } catch (error) {
       this.close()
-      this.connection = null
+      this.connected = null
       throw error
     }
   }

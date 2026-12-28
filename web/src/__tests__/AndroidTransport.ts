@@ -518,10 +518,10 @@ it('should fail a call and a loop when it cannot connect, and connect for the ne
 })
 
 /**
- * Connect a client over a real message channel. The native side answers with
- * `respond`.
+ * Create a client whose port is a real message channel. The native side
+ * answers with `respond`.
  */
-const connectClient = async (
+const createChannelClient = async (
   respond: (message: Record<string, unknown>) => object[],
 ) => {
   const { context, fetch } = createTransport()
@@ -556,7 +556,7 @@ const connectClient = async (
 }
 
 it('should get the current value when reading right after connecting', async () => {
-  const { client, received } = await connectClient(({ type }) =>
+  const { client, received } = await createChannelClient(({ type }) =>
     type === 'subscribe'
       ? [
           { type: 'event', status: 'next', data: 5 },
@@ -582,7 +582,7 @@ it('should get the current value when reading right after connecting', async () 
 
 it('should send events only to their own reader', async () => {
   let count = 0
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'subscribe'
       ? [{ type: 'event', status: 'next', data: ++count }]
       : [],
@@ -596,7 +596,7 @@ it('should send events only to their own reader', async () => {
 })
 
 it('should end a loop when the observable is done', async () => {
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'subscribe'
       ? [
           { type: 'event', status: 'next', data: 1 },
@@ -615,7 +615,7 @@ it('should end a loop when the observable is done', async () => {
 
 it('should throw a ClientError when an observable fails', async () => {
   const error = { message: 'No', code: 'PEREGRINE_UNKNOWN_OBSERVABLE' }
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'subscribe' ? [{ type: 'event', status: 'error', error }] : [],
   )
   const reader = client.get('count$')[Symbol.asyncIterator]()
@@ -628,7 +628,7 @@ it('should throw a ClientError when an observable fails', async () => {
 
 it('should end a loop with an error when an event is malformed', async () => {
   for (const status of ['other', 'next']) {
-    const { client } = await connectClient(({ type }) =>
+    const { client } = await createChannelClient(({ type }) =>
       type === 'subscribe' ? [{ type: 'event', status }] : [],
     )
     const reader = client.get('count$')[Symbol.asyncIterator]()
@@ -639,7 +639,7 @@ it('should end a loop with an error when an event is malformed', async () => {
 
 it('should ignore events that arrive after unsubscribing', async () => {
   const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
-  const { client } = await connectClient(({ type }) =>
+  const { client } = await createChannelClient(({ type }) =>
     type === 'unsubscribe'
       ? [
           { type: 'event', status: 'next', data: 1 },
