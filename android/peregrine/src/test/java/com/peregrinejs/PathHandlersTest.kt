@@ -98,6 +98,16 @@ class PathHandlersTest {
     }
 
     @Test
+    fun `the handler with the longest path is used`() {
+        val folders = listOf("/a/", "/a/b/", "/a/b/c/")
+        val app = TestApp(pathHandlers = folders.associateWith { EchoPathHandler(it) })
+
+        for (folder in folders) {
+            assertEquals("$folder: x.txt", app.request("https://peregrine/__user__${folder}x.txt")?.text)
+        }
+    }
+
+    @Test
     fun `an app without handlers has no files`() {
         assertNotFound(TestApp(), "https://peregrine/__user__/a.txt", "No path handlers registered.")
     }
