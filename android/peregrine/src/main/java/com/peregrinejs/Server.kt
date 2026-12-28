@@ -57,6 +57,15 @@ internal class Server(private val frame: WebFrame) {
             .path(directivePath)
             .build()
 
-        return frame.assetLoader.shouldInterceptRequest(directiveUrl)
+        return frame.assetLoader.shouldInterceptRequest(directiveUrl)?.also(::allowAppOrigin)
+    }
+
+    private fun allowAppOrigin(response: WebResourceResponse) {
+        val name = "Access-Control-Allow-Origin"
+        val headers = response.responseHeaders.orEmpty()
+
+        if (headers.keys.none { it.equals(name, ignoreCase = true) }) {
+            response.responseHeaders = headers + (name to frame.configuration.allowedOrigin)
+        }
     }
 }

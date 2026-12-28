@@ -132,6 +132,28 @@ class WebViewTest {
     }
 
     @Test
+    fun onlyAppCanFetchFromPathHandlers() {
+        val url = "https://peregrine/__user__/images/3x2.svg"
+
+        assertEquals("200 image/svg+xml", run(
+            "const response = await fetch('$url'); return response.status + ' ' + (await response.blob()).type"
+        ))
+        assertEquals("TypeError", run(
+            """
+            const message = new Promise(resolve => addEventListener('message', resolve, { once: true }));
+            const iframe = document.createElement('iframe');
+            iframe.sandbox = 'allow-scripts';
+            iframe.srcdoc = `<script>
+                fetch('$url').then(() => 'loaded', error => error.name)
+                    .then(result => parent.postMessage(result, '*'));
+            </script>`;
+            document.body.append(iframe);
+            return (await message).data;
+            """
+        ))
+    }
+
+    @Test
     fun loadsIframes() {
         run(
             """
