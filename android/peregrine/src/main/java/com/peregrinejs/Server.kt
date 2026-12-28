@@ -32,7 +32,7 @@ internal class Server(private val frame: WebFrame) {
 
         return when (segments.firstOrNull()) {
             PEREGRINE_RPC_DIRECTIVE -> handleRpcDirective(request)
-            PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
+            PEREGRINE_USER_DIRECTIVE -> handleUserDirective(request)
             else -> null
         }
     }
@@ -48,7 +48,8 @@ internal class Server(private val frame: WebFrame) {
             WebResourceResponses.BadRequest()
     }
 
-    private fun handleUserDirective(url: Uri): WebResourceResponse? {
+    private fun handleUserDirective(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
         val segments = url.pathSegments
         val path = "/${segments.drop(1).joinToString("/")}"
         val handlerPath = "$path/"
@@ -57,7 +58,9 @@ internal class Server(private val frame: WebFrame) {
             .path(directivePath)
             .build()
 
-        return frame.assetLoader.shouldInterceptRequest(directiveUrl)?.also(::allowAppOrigin)
+        return frame.assetLoader.shouldInterceptRequest(directiveUrl)
+            ?.also(::allowAppOrigin)
+            ?.also { allowSkipping(it, request) }
     }
 
     private fun allowAppOrigin(response: WebResourceResponse) {
@@ -67,5 +70,21 @@ internal class Server(private val frame: WebFrame) {
         if (headers.keys.none { it.equals(name, ignoreCase = true) }) {
             response.responseHeaders = headers + (name to frame.configuration.allowedOrigin)
         }
+    }
+
+    private fun allowSkipping(response: WebResourceResponse, request: WebResourceRequest) {
+        // 0 is a response without a status, which the web view treats as 200.
+        if (response.statusCode != 0 && response.statusCode != 200) return
+
+        val range = request.requestHeaders.entries
+            .find { it.key.equals("Range", ignoreCase = true) }?.value ?: return
+        val start = Regex("bytes=(\\d+)-").matchEntire(range)?.groupValues?.get(1)?.toLongOrNull() ?: return
+        val size = response.data?.available() ?: return
+        if (start >= size) return
+
+        // The web view skips to the start itself, so the data must stay the whole file.
+        response.setStatusCodeAndReasonPhrase(206, "Partial Content")
+        response.responseHeaders = response.responseHeaders.orEmpty() +
+            ("Content-Range" to "bytes $start-${size - 1}/$size")
     }
 }
