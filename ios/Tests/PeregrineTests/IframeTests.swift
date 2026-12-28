@@ -60,7 +60,8 @@ final class IframeTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.addSubview(frame.webView)
         frame.loadBaseURL()
-        wait(for: [finished], timeout: 120)
+        // The first page in a new simulator can take over two minutes on a CI runner.
+        wait(for: [finished], timeout: 300)
 
         XCTAssertEqual(calls, ["ownOrigin", "page"])
         XCTAssertEqual(subscribers, 1)
