@@ -6,10 +6,6 @@ export default class AsyncIterableSubject<T> implements AsyncIterable<T> {
   private _done = false
   private _error: { readonly value: unknown } | null = null
 
-  get isDone(): boolean {
-    return this._done
-  }
-
   /**
    * Feed a value to the subject.
    *

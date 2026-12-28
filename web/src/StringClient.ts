@@ -181,9 +181,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     this._connector = connector
 
     for (const [id, { name, events }] of this._subscriptions) {
-      if (!events.isDone) {
-        connector.subscribe(id, name, events)
-      }
+      connector.subscribe(id, name, events)
     }
 
     return connector
@@ -192,11 +190,6 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   private async _disconnect(connecting: Promise<Connector>): Promise<void> {
     const connector = await connecting
     this._connector = null
-
-    for (const id of this._subscriptions.keys()) {
-      connector.unsubscribe(id)
-    }
-
     await connector.disconnect()
   }
 

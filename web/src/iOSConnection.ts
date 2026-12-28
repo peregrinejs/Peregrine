@@ -35,11 +35,6 @@ export default class iOSConnection implements Connection {
   }
 
   async disconnect(): Promise<void> {
-    for (const subscription of this.subscriptions.values()) {
-      subscription.abort()
-    }
-
-    this.subscriptions.clear()
     this.connected = false
 
     log.debug('Disconnected.')

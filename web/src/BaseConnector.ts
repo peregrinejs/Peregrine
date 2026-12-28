@@ -45,6 +45,10 @@ export default abstract class BaseConnector implements Connector {
   async disconnect(): Promise<void> {
     assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
 
+    for (const id of this.subscriptions.keys()) {
+      this.unsubscribe(id)
+    }
+
     try {
       await this.connection.disconnect()
     } finally {
@@ -54,7 +58,6 @@ export default abstract class BaseConnector implements Connector {
       }
 
       this.invocations.clear()
-      this.subscriptions.clear()
     }
 
     this.connection = null

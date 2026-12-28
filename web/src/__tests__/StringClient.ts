@@ -293,19 +293,6 @@ it('should end a loop after the last event', async () => {
   expect(connector.observers).toHaveLength(0)
 })
 
-it('should not subscribe again to an observable that is done', async () => {
-  const { client, connector } = await createClient()
-  const reader = client.get('a$')[Symbol.asyncIterator]()
-  connector.answer(0, { status: 'next', data: 1 })
-  connector.answer(0, { status: 'done' })
-  await client.disconnect()
-  await client.connect()
-
-  expect(connector.observers).toHaveLength(0)
-  expect(await reader.next()).toEqual({ value: 1, done: false })
-  expect(await reader.next()).toEqual({ value: undefined, done: true })
-})
-
 it('should throw an error once, after the last event', async () => {
   const { client, connector } = await createClient()
   const reader = client.get('a$')[Symbol.asyncIterator]()
