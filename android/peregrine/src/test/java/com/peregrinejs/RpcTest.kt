@@ -533,6 +533,29 @@ class RpcTest {
     }
 
     @Test
+    fun `subscribing without a valid name fails`() {
+        for (message in listOf(
+            """{"type":"subscribe","id":"1"}""",
+            """{"type":"subscribe","id":"1","observable":null}""",
+            """{"type":"subscribe","id":"1","observable":2}""",
+        )) {
+            val client = TestApp().connect()
+
+            client.send(message)
+
+            assertMessages(
+                listOf(
+                    """
+                    {"type":"event","id":"1","status":"error",
+                     "error":{"message":"Observable not found: ''","code":"OBSERVABLE_NOT_FOUND"}}
+                    """
+                ),
+                client.received
+            )
+        }
+    }
+
+    @Test
     fun `connecting again ends the subscriptions of the old page`() {
         val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
         val app = TestApp(observables = mapOf("events$" to events))
