@@ -29,8 +29,6 @@ export default class iOSConnection implements Connection {
     this.onReceive = onReceive
   }
 
-  async connect(): Promise<void> {}
-
   send(data: SendableData): void {
     switch (data.type) {
       case 'invoke': {
@@ -51,10 +49,6 @@ export default class iOSConnection implements Connection {
         break
       }
     }
-  }
-
-  receive(data: ReceivableData): void {
-    this.onReceive(data)
   }
 
   /**
@@ -97,21 +91,21 @@ export default class iOSConnection implements Connection {
 
         if (!response.ok) {
           const error = await this.getErrorFromFetchResponse(response)
-          this.receive({ type: 'event', id, status: 'error', error })
+          this.onReceive({ type: 'event', id, status: 'error', error })
           return
         }
 
         if (!events) {
-          this.receive({ type: 'event', id, status: 'done' })
+          this.onReceive({ type: 'event', id, status: 'done' })
           return
         }
 
         for (const data of JSON.parse(events) as unknown[]) {
-          this.receive({ type: 'event', id, status: 'next', data })
+          this.onReceive({ type: 'event', id, status: 'next', data })
         }
       }
     } catch (error) {
-      this.receive({
+      this.onReceive({
         type: 'event',
         id,
         status: 'error',
@@ -170,7 +164,7 @@ export default class iOSConnection implements Connection {
       if (response.ok) {
         const data = await this.getDataFromFetchResponse(response)
 
-        this.receive({
+        this.onReceive({
           type: 'response',
           id: request.id,
           status: 'success',
@@ -179,7 +173,7 @@ export default class iOSConnection implements Connection {
       } else {
         const error = await this.getErrorFromFetchResponse(response)
 
-        this.receive({
+        this.onReceive({
           type: 'response',
           id: request.id,
           status: 'error',
@@ -187,7 +181,7 @@ export default class iOSConnection implements Connection {
         })
       }
     } catch (error) {
-      this.receive({
+      this.onReceive({
         type: 'response',
         id: request.id,
         status: 'error',

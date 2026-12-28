@@ -27,17 +27,11 @@ const createConnection = () => {
   return { connection, fetch, onReceive }
 }
 
-const connect = async () => {
-  const result = createConnection()
-  await result.connection.connect()
-  return result
-}
-
 /**
  * Call a function, and return everything that the connection receives.
  */
 const invoke = async (respond: () => Promise<Response>) => {
-  const { connection, fetch, onReceive } = await connect()
+  const { connection, fetch, onReceive } = createConnection()
   fetch.mockImplementation(respond)
   connection.send(request)
   await vi.waitFor(() => {
@@ -55,7 +49,7 @@ it.each([
   ['text', 'héllo', 'héllo'],
   ['JSON', { name: 'héllo' }, '{"name":"héllo"}'],
 ])('should call a function with %s', async (_, data, expectedBody) => {
-  const { connection, fetch } = await connect()
+  const { connection, fetch } = createConnection()
   connection.send({ ...request, data })
   expect(fetch).toHaveBeenCalledTimes(1)
 
@@ -75,7 +69,7 @@ it.each([
   ['é😀', '%C3%A9%F0%9F%98%80'],
   ['...', '...'],
 ])('should escape the function name %j', async (name, escapedName) => {
-  const { connection, fetch } = await connect()
+  const { connection, fetch } = createConnection()
   connection.send({ ...request, function: name })
   expect(fetch.mock.calls[0][0]).toBe(
     `peregrine:///__rpc__/invoke/${escapedName}`,
@@ -85,7 +79,7 @@ it.each([
 it.each(['', '.', '..', '/', 'a/b', '/a', 'a/'])(
   'should not call a function with the unsupported name %j',
   async (name) => {
-    const { connection, fetch } = await connect()
+    const { connection, fetch } = createConnection()
     expect(() => {
       connection.send({ ...request, function: name })
     }).toThrow(`Name is not supported on iOS: '${name}'`)
@@ -119,7 +113,7 @@ it.each([
     [254, 255],
   ],
 ])('should call a function with %s', async (_, data, expectedBytes) => {
-  const { connection, fetch } = await connect()
+  const { connection, fetch } = createConnection()
   connection.send({ ...request, data })
 
   const body = await new Response(fetch.mock.calls[0][1]?.body).arrayBuffer()
@@ -462,7 +456,7 @@ it('should ignore a request to unsubscribe that fails', async () => {
 })
 
 it('should not keep a subscription that has ended', async () => {
-  const { connection, fetch } = await connect()
+  const { connection, fetch } = createConnection()
   const ids = ['1', '2']
 
   for (const id of ids) {

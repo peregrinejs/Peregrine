@@ -32,6 +32,12 @@ export default class AndroidConnector extends BaseConnector {
     })
   }
 
+  override async connect(): Promise<void> {
+    const connection = this.createConnection()
+    await connection.connect()
+    this.connection = connection
+  }
+
   async url(path: string): Promise<URL> {
     return new URL(path, this.userURL)
   }

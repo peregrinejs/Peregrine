@@ -129,10 +129,6 @@ export default class AndroidConnection implements Connection {
     this.port.postMessage(JSON.stringify(data))
   }
 
-  receive(data: ReceivableData): void {
-    this.onReceive(data)
-  }
-
   private getConnectURL(): URL {
     return new URL('connect', this.rpcURL)
   }
@@ -200,7 +196,7 @@ export default class AndroidConnection implements Connection {
       return
     }
 
-    this.receive(message)
+    this.onReceive(message)
   }
 
   private handlePortMessageError = (event: MessageEvent<unknown>): void => {

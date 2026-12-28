@@ -17,7 +17,6 @@ class TestConnector extends BaseConnector {
 
   createConnection(): Connection {
     return {
-      connect: async () => undefined,
       send: (data: SendableData) => {
         if (data.type === 'subscribe') {
           this.observers.push({ id: data.id, name: data.observable })
@@ -27,7 +26,6 @@ class TestConnector extends BaseConnector {
           this.observers.splice(index, 1)
         }
       },
-      receive: () => undefined,
     }
   }
 
@@ -330,10 +328,12 @@ it('should ignore events that arrive after a loop stopped', async () => {
 
 it('should subscribe once for a loop that starts while connecting', async () => {
   const connector = new TestConnector({ context: {} as Window })
-  const connection = connector.createConnection()
   const connected = new Deferred<void>()
-  vi.spyOn(connector, 'createConnection').mockReturnValue(connection)
-  vi.spyOn(connection, 'connect').mockReturnValue(connected.promise)
+  const connect = connector.connect.bind(connector)
+  vi.spyOn(connector, 'connect').mockImplementation(async () => {
+    await connected.promise
+    await connect()
+  })
   const client = new StringClient<{ a$: AsyncIterable<number> }>({ connector })
   const values = collect(client.get('a$'))
   await flush()

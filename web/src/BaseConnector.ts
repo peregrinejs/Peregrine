@@ -38,9 +38,7 @@ export default abstract class BaseConnector implements Connector {
   }
 
   async connect(): Promise<void> {
-    const connection = this.createConnection()
-    await connection.connect()
-    this.connection = connection
+    this.connection = this.createConnection()
   }
 
   async invoke(
