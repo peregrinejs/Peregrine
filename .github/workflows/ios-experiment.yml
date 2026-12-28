@@ -1,0 +1,103 @@
+name: iOS simulator cache experiment
+on:
+  push:
+    branches: [imhoffd/tmp-ios-sim-cache]
+permissions:
+  contents: read
+jobs:
+  seed:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    env:
+      SWIFTLINT_VERSION: 0.65.1
+      SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The macOS runner images do not include SwiftLint.
+      - name: Install SwiftLint
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
+          echo "$SWIFTLINT_SHA256  $RUNNER_TEMP/swiftlint.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
+      - run: swiftlint --strict .
+        working-directory: ios
+      - run: |
+          xcodebuild build-for-testing \
+            -scheme Peregrine \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+      - run: |
+          simulator=$(scripts/ios-simulator.sh)
+          # Without `never`, Xcode collects diagnostics for minutes even when every
+          # test passes.
+          xcodebuild test-without-building \
+            -scheme Peregrine \
+            -destination "id=$simulator" \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Shut down
+        run: |
+          xcrun simctl shutdown all
+          du -sh ~/Library/Developer/CoreSimulator/Devices; du -sh ~/Library/Developer/CoreSimulator/Devices/* | sort -rh | head -5
+      - name: Save simulator
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/Library/Developer/CoreSimulator/Devices
+          key: sim-experiment-${{ github.run_id }}
+
+  use:
+    name: ${{ matrix.variant }} ${{ matrix.n }}
+    needs: seed
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {variant: cached, n: 1}
+          - {variant: cached, n: 2}
+          - {variant: cached, n: 3}
+          - {variant: control, n: 1}
+          - {variant: control, n: 2}
+    env:
+      SWIFTLINT_VERSION: 0.65.1
+      SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore simulator
+        if: matrix.variant == 'cached'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          fail-on-cache-miss: true
+          path: ~/Library/Developer/CoreSimulator/Devices
+          key: sim-experiment-${{ github.run_id }}
+      # The macOS runner images do not include SwiftLint.
+      - name: Install SwiftLint
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
+          echo "$SWIFTLINT_SHA256  $RUNNER_TEMP/swiftlint.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
+      - run: swiftlint --strict .
+        working-directory: ios
+      - run: |
+          xcodebuild build-for-testing \
+            -scheme Peregrine \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+      - run: |
+          simulator=$(scripts/ios-simulator.sh)
+          # Without `never`, Xcode collects diagnostics for minutes even when every
+          # test passes.
+          xcodebuild test-without-building \
+            -scheme Peregrine \
+            -destination "id=$simulator" \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
