@@ -17,7 +17,7 @@ export interface BaseConnectorConfig {
 }
 
 export default abstract class BaseConnector implements Connector {
-  abstract url(path: string): Promise<URL>
+  abstract url(path: string): URL
 
   protected abstract readonly transport: Transport
   protected readonly context: Window

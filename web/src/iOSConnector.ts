@@ -9,22 +9,20 @@ export interface iOSConnectorConfig extends BaseConnectorConfig {
 }
 
 export default class iOSConnector extends BaseConnector {
-  protected readonly rpcURL: URL
   protected readonly userURL: URL
   protected readonly transport: iOSTransport
 
   constructor(config: Readonly<iOSConnectorConfig>) {
     super(config)
-    this.rpcURL = config.rpcURL ?? new URL('peregrine:///__rpc__/')
     this.userURL = config.userURL ?? new URL('peregrine:///__user__/')
     this.transport = new iOSTransport({
-      rpcURL: this.rpcURL,
+      rpcURL: config.rpcURL ?? new URL('peregrine:///__rpc__/'),
       context: this.context,
       onReceive: this.receive,
     })
   }
 
-  async url(path: string): Promise<URL> {
+  url(path: string): URL {
     return new URL(path, this.userURL)
   }
 }

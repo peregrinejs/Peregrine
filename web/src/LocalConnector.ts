@@ -58,7 +58,7 @@ export default class LocalConnector<
     }
   }
 
-  async url(path: string): Promise<URL> {
+  url(path: string): URL {
     return new URL(path)
   }
 

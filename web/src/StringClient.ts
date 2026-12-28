@@ -42,7 +42,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   async url(path: string): Promise<URL> {
     const connector = await this._getConnector()
-    return await connector.url(path.replace(/^\/+/, ''))
+    return connector.url(path.replace(/^\/+/, ''))
   }
 
   /**

@@ -25,7 +25,7 @@ class TestConnector extends BaseConnector {
     },
   }
 
-  async url(path: string): Promise<URL> {
+  url(path: string): URL {
     return new URL(path)
   }
 
@@ -441,7 +441,7 @@ it('should not invoke an observable or get an endpoint without a name', () => {
 
 it('should ignore slashes at the start of a path', async () => {
   const { client, connector } = await createClient()
-  const url = vi.spyOn(connector, 'url').mockResolvedValue(new URL('test://a'))
+  const url = vi.spyOn(connector, 'url').mockReturnValue(new URL('test://a'))
   await client.url('//photos/a.jpg')
   expect(url).toHaveBeenCalledWith('photos/a.jpg')
 })

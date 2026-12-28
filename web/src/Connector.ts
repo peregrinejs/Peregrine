@@ -15,5 +15,5 @@ export default interface Connector {
   subscribe(name: string, events: AsyncIterableSubject<unknown>): string
   unsubscribe(id: string): void
 
-  url(path: string): Promise<URL>
+  url(path: string): URL
 }
