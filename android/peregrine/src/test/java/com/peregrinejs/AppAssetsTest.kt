@@ -74,6 +74,18 @@ class AppAssetsTest {
     }
 
     @Test
+    fun `audio and video can skip to a part of a file`() {
+        val app = TestApp()
+        val response = app.request("https://app/index.html", range = "bytes=2-")
+
+        assertEquals(206, response?.statusCode)
+        assertEquals("bytes 2-4/5", response?.responseHeaders?.get("Content-Range"))
+        assertEquals("no-cache", response?.responseHeaders?.get("Cache-Control"))
+        assertEquals("index", response?.text)
+        assertEquals(404, app.request("https://app/missing.mp4", range = "bytes=2-")?.statusCode)
+    }
+
+    @Test
     fun `does not serve missing files or folders`() {
         assertNotFound("https://app/missing.txt")
         assertNotFound("https://app/missing/")

@@ -1,6 +1,5 @@
 package com.peregrinejs
 
-import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.peregrinejs.ext.*
@@ -13,15 +12,17 @@ internal class Server(private val frame: WebFrame) {
         val url = request.url
 
         return when (url.origin) {
-            frame.configuration.appUrl.origin -> handleAppUrl(url)
+            frame.configuration.appUrl.origin -> handleAppRequest(request)
             frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
         }
     }
 
-    private fun handleAppUrl(url: Uri): WebResourceResponse? {
+    private fun handleAppRequest(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
+
         return if (frame.configuration.local && frame.configuration.appUrl contains url)
-            appHandler.handle(url.normalizedPath)
+            appHandler.handle(url.normalizedPath).also { allowSkipping(it, request) }
         else
             null
     }
