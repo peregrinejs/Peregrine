@@ -103,21 +103,36 @@ final class SubscriptionTests: XCTestCase {
         wait(for: [responded], timeout: 10)
     }
 
+    private func makeServer(observable: AnyPublisher<Event?, Never>) -> RPCServer {
+        RPCServer(
+            configuration: RPCServer.Configuration(
+                scheme: "peregrine",
+                allowedOrigin: "app://",
+                functions: nil,
+                observables: ["event$": observable],
+                pathHandlers: nil
+            )
+        )
+    }
+
+    func testServerForgetsSubscriptionThatEnded() throws {
+        let server = makeServer(observable: [Event(1)].publisher.eraseToAnyPublisher())
+
+        // The last request has the same ID, but is a new subscription.
+        for body in ["[1]", "", "[1]"] {
+            let recorder = ResponseRecorder()
+            try respond(to: "subscribe/event$/1", from: server, usingHandler: recorder)
+            assertResponse(recorder, body)
+        }
+    }
+
     func testServerSubscribesOnlyForActiveRequestUntilUnsubscribed() throws {
         var subscribers = 0
         let observable = events.handleEvents(
             receiveSubscription: { _ in subscribers += 1 },
             receiveCancel: { subscribers -= 1 }
         )
-        let server = RPCServer(
-            configuration: RPCServer.Configuration(
-                scheme: "peregrine",
-                allowedOrigin: "app://",
-                functions: nil,
-                observables: ["event$": observable.eraseToAnyPublisher()],
-                pathHandlers: nil
-            )
-        )
+        let server = makeServer(observable: observable.eraseToAnyPublisher())
 
         let stopped = ResponseRecorder()
         stopped.isActive = false
