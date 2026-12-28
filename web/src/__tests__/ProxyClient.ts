@@ -149,8 +149,7 @@ it('should proxy observables to the connector', async () => {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  void subscribe()
 
   await finished.promise
 })
@@ -171,8 +170,7 @@ it('should proxy nested observables to the connector', async () => {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  void subscribe()
 
   await finished.promise
 })
@@ -198,12 +196,9 @@ it('should handle multiple iterations of an observable', async () => {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  void subscribe()
+  void subscribe()
+  void subscribe()
 
   await finished.promise
 })
@@ -233,8 +228,7 @@ it('should handle multiple values from an observable', async () => {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  void subscribe()
 
   await finished.promise
 })
@@ -266,12 +260,9 @@ it('should handle multiple iterations of and multiple values from an observable'
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  subscribe()
+  void subscribe()
+  void subscribe()
+  void subscribe()
 
   await finished.promise
 })

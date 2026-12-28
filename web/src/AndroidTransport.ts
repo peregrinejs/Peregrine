@@ -68,7 +68,6 @@ export default class AndroidTransport implements Transport {
   protected portReceived = new Deferred<void>()
   protected connecting = false
 
-  /** The messages that wait for the port, in order. */
   protected readonly waiting: { data: SendableData; message: string }[] = []
 
   constructor({ rpcURL, context, onReceive }: AndroidTransportConfig) {
@@ -115,10 +114,6 @@ export default class AndroidTransport implements Transport {
     }
   }
 
-  /**
-   * Request the port, then send what waited for it. If that fails, what
-   * waited fails, and the next message tries again.
-   */
   private async connect(): Promise<void> {
     this.connecting = true
 
