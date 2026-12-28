@@ -12,7 +12,7 @@ The package ships ES modules for use with a bundler. `dist/peregrine.bundle.min.
 
 ## Usage
 
-Describe the functions and observables your native app provides, then create a client. It connects to the native app by itself when you first use it. Names ending in `$` are observables; all others are functions, which take at most one argument and return a promise.
+Describe the functions and observables your native app provides, then create a client. Names ending in `$` are observables; all others are functions, which take at most one argument and return a promise.
 
 ```ts
 import { ProxyClient } from '@peregrine/web'
@@ -46,9 +46,7 @@ The package exports two clients:
 - `invoke(name, arg)` calls a remote function.
 - `url(path)` resolves to the `URL` of a file served by the native app.
 
-The first function call, `url()` call or `for await` loop detects the platform and connects to the native app. If that fails, for example because the platform is not iOS or Android, everything that waited for it fails with that error, and the next use tries again. To connect to a window other than the global `window`, pass it as `new ProxyClient({ context })`.
-
-If a native function fails, its promise rejects with an error that has a `message` and a `code` (a string or `null`).
+If a native function fails, its promise rejects with an error that has a `message` and a `code` (a string or `null`). Outside iOS and Android, every call and loop fails with an error.
 
 Read an observable with `for await`, anywhere in your app. Each loop starts with the current value, if there is one, and then gets every new event until you leave the loop. It misses events sent before it started.
 
