@@ -121,7 +121,7 @@ internal final class RPCServer: Server, ServerProtocol {
 
             respond(
                 to: url,
-                range: request.range,
+                range: request.value(forHTTPHeaderField: "Range"),
                 usingMatcher: matcher,
                 usingHandler: handler
             )
@@ -158,7 +158,7 @@ internal final class RPCServer: Server, ServerProtocol {
         usingMatcher matcher: PathMatcher,
         usingHandler handler: ServerResponseHandler
     ) {
-        let response = matcher.handle(url: url, range: range)
+        let response = matcher.handle(url: url).part(range)
 
         let httpResponse = HTTPURLResponse(
             url: url,

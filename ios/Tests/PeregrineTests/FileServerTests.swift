@@ -83,13 +83,11 @@ final class FileServerTests: XCTestCase {
         is statusCode: Int,
         _ text: String,
         _ contentRange: String?,
-        ifRange: String? = nil,
         line: UInt = #line
     ) throws {
         let url = try XCTUnwrap(URL(string: "app:///index.html"), line: line)
         var request = URLRequest(url: url)
         request.setValue(range, forHTTPHeaderField: "Range")
-        request.setValue(ifRange, forHTTPHeaderField: "If-Range")
 
         let recorder = ResponseRecorder()
         FileServer(configuration: FileServer.Configuration(scheme: "app", baseURL: folder.served))
@@ -133,18 +131,5 @@ final class FileServerTests: XCTestCase {
                       "bytes=3-2", "bytes=1--2", "bytes=0-1,3-4", "items=0-1"] {
             try assertRange(range, is: 200, "index", nil)
         }
-        try assertRange("bytes=0-1", is: 200, "index", nil, ifRange: "\"1\"")
-    }
-
-    func testDoesNotReadRestOfFile() throws {
-        try folder.write("0123456789", to: "www/index.html")
-        let size = 1 << 50
-        let file = try FileHandle(
-            forWritingTo: folder.served.appendingPathComponent("index.html")
-        )
-        try file.truncate(atOffset: UInt64(size))
-        try file.close()
-
-        try assertRange("bytes=4-6", is: 206, "456", "bytes 4-6/\(size)")
     }
 }

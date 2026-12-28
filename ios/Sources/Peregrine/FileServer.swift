@@ -47,7 +47,7 @@ internal final class FileServer: Server, ServerProtocol {
     ) {
         guard
             let file = fileURL.resolved(inside: configuration.baseURL),
-            let content = try? RangedContent(file: file, range: request.range)
+            let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
         else {
             log(
                 """
@@ -69,19 +69,25 @@ internal final class FileServer: Server, ServerProtocol {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let mimeType = MimeType(forExtension: fileURL.pathExtension)
         let httpHeaders = headers()
-            .merging(content.headers) { $1 }
+            .merging(bytes.headers) { $1 }
             .merging(mimeType.headers) { $1 }
+
+        let response = PathHandlerResponse(
+            statusCode: 200,
+            responseHeaders: httpHeaders,
+            data: bytes
+        ).part(request.value(forHTTPHeaderField: "Range"))
 
         let httpResponse = HTTPURLResponse(
             url: url,
-            statusCode: content.statusCode,
+            statusCode: response.statusCode,
             httpVersion: nil,
-            headerFields: httpHeaders
+            headerFields: response.responseHeaders
         )! // swiftlint:disable:this force_unwrapping
 
         respond(
             response: httpResponse,
-            body: content.data,
+            body: response.data,
             usingHandler: handler
         )
     }
