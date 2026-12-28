@@ -1,6 +1,6 @@
 import type Connection from './Connection'
 import type Connector from './Connector'
-import type { Observer } from './ObservableReader'
+import type Observer from './Observer'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 

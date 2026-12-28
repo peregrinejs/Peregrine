@@ -1,4 +1,4 @@
-import type { Observer } from './ObservableReader'
+import type Observer from './Observer'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 

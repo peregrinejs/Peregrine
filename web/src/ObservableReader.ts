@@ -2,12 +2,6 @@ import type Connector from './Connector'
 
 import Deferred from './lib/Deferred'
 
-export interface Observer {
-  readonly next: (data: unknown) => void
-  readonly done: () => void
-  readonly error: (error: unknown) => void
-}
-
 type Result = Promise<IteratorResult<unknown>>
 
 /**

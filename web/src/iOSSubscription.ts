@@ -1,5 +1,5 @@
 import type iOSConnection from './iOSConnection'
-import type { Observer } from './ObservableReader'
+import type Observer from './Observer'
 
 import ClientError from './ClientError'
 import generateId from './lib/generateId'

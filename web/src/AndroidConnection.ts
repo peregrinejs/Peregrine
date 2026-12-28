@@ -1,7 +1,7 @@
 import type { ReceivableData, SendableData } from './Connection'
 import type Connection from './Connection'
 import type Data from './Data'
-import type { Observer } from './ObservableReader'
+import type Observer from './Observer'
 
 import { ErrorMessages } from './Client'
 import ClientError from './ClientError'

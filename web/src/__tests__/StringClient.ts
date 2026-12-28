@@ -2,7 +2,7 @@ import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type Connection from '../Connection'
-import type { Observer } from '../ObservableReader'
+import type Observer from '../Observer'
 
 import AndroidConnector from '../AndroidConnector'
 import BaseConnector from '../BaseConnector'
