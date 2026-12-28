@@ -1,11 +1,6 @@
-import type { ReceivableData } from './Connection'
 import type Data from './Data'
 
 import { ErrorMessages } from './Client'
-
-export const isRemoteFunctionResponse = (
-  data: ReceivableData,
-): data is RemoteFunctionResponse => data.type === 'response'
 
 export interface RemoteFunctionError {
   readonly message: string
