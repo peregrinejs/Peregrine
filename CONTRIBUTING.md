@@ -13,6 +13,12 @@
 `Package.swift` is at the root because SwiftPM only looks for a manifest at the
 root of a git repository. It points to the sources in `ios/`.
 
+## Platform parity
+
+Apps should see the same behavior on iOS and Android, so change and test both in
+the same pull request. If the system or the language forces a difference, say why
+in the pull request.
+
 ## Build and test
 
 ### iOS
