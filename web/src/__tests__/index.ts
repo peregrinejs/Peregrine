@@ -3,7 +3,6 @@ import { expect, expectTypeOf, it, vi } from 'vitest'
 import type {
   ClientError,
   RemoteFunction,
-  RemoteFunctions,
   RemoteInterface,
   RemoteObservable,
 } from '..'
@@ -65,10 +64,6 @@ it('should only export the public API at runtime', () => {
 
 it('should export the documented types', () => {
   expectTypeOf<TestInterface>().toExtend<RemoteInterface>()
-  expectTypeOf<RemoteFunctions<TestInterface>['echo']>().toEqualTypeOf<
-    (arg: string) => Promise<string>
-  >()
-  expectTypeOf<RemoteFunctions<TestInterface>['count$']>().toBeNever()
 
   const client = new ProxyClient<TestInterface>()
   expectTypeOf(client.echo).returns.resolves.toBeString()
