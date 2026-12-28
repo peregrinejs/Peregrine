@@ -12,7 +12,7 @@ import generateId from './lib/generateId'
 
 export type LocalConnectorInterface = Record<
   string,
-  RemoteFunction<any, any> | (() => RemoteObservable<any>)
+  RemoteFunction<any, Data> | (() => RemoteObservable<any>)
 >
 
 export interface LocalConnectorConfig<T extends LocalConnectorInterface> {
@@ -37,7 +37,7 @@ export default class LocalConnector<
     assert(typeof fn === 'function', ErrorMessages.BAD_INVOCATION)
 
     try {
-      const data = (await fn(request.data)) as Data
+      const data = await fn(request.data)
 
       return {
         type: 'response',

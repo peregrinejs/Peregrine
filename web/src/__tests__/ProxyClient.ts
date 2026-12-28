@@ -7,7 +7,7 @@ import LocalConnector from '../LocalConnector'
 import ProxyClient from '../ProxyClient'
 
 type ConnectorInterface = {
-  'fn1': () => Promise<void>
+  'fn1': () => Promise<string>
   'fn2': (data: string) => Promise<string>
   'evt1$': () => AsyncGenerator<number>
   'nested.fn': (data: string) => Promise<string>
@@ -17,9 +17,7 @@ type ConnectorInterface = {
 const createClient = (interfaceOverrides: Partial<ConnectorInterface> = {}) => {
   const connector = new LocalConnector<ConnectorInterface>({
     interface: {
-      'fn1': async () => {
-        // do nothing
-      },
+      'fn1': async () => '',
       'fn2': async (data) => data,
       'evt1$': async function* () {
         // do nothing
