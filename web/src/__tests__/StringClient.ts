@@ -247,7 +247,7 @@ it('should subscribe before a function call that follows', async () => {
   const subscribe = connector.subscribe.bind(connector)
   vi.spyOn(connector, 'subscribe').mockImplementation((...args) => {
     order.push('subscribe')
-    subscribe(...args)
+    return subscribe(...args)
   })
   vi.spyOn(connector, 'invoke').mockImplementation(async ({ id }) => {
     order.push('call')

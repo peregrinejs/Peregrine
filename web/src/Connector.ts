@@ -10,15 +10,11 @@ export default interface Connector {
   /**
    * Subscribe to a remote observable.
    *
-   * @param id - The ID for `unsubscribe()`.
    * @param name - The name of the remote observable.
    * @param events - Receives the data of the events.
+   * @returns The ID for `unsubscribe()`.
    */
-  subscribe(
-    id: string,
-    name: string,
-    events: AsyncIterableSubject<unknown>,
-  ): void
+  subscribe(name: string, events: AsyncIterableSubject<unknown>): string
   unsubscribe(id: string): void
 
   url(path: string): Promise<URL>

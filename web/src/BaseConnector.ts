@@ -10,6 +10,7 @@ import ClientError from './ClientError'
 import { isDataEmpty } from './Data'
 import assert from './lib/assert'
 import Deferred from './lib/Deferred'
+import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
 
@@ -93,15 +94,13 @@ export default abstract class BaseConnector implements Connector {
     return response.promise
   }
 
-  subscribe(
-    id: string,
-    name: string,
-    events: AsyncIterableSubject<unknown>,
-  ): void {
+  subscribe(name: string, events: AsyncIterableSubject<unknown>): string {
     assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
+    const id = generateId()
     log.debug('⬆️ [sub: %s] %s', id, name)
     this.subscriptions.set(id, events)
     this.connection.send({ type: 'subscribe', id, observable: name })
+    return id
   }
 
   unsubscribe(id: string): void {

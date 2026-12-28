@@ -6,6 +6,7 @@ import type { RemoteFunction, RemoteObservable } from './StringClient'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
+import generateId from './lib/generateId'
 
 export type LocalConnectorInterface = Record<
   string,
@@ -74,11 +75,8 @@ export default class LocalConnector<
     return new URL(path)
   }
 
-  subscribe(
-    id: string,
-    name: string,
-    events: AsyncIterableSubject<unknown>,
-  ): void {
+  subscribe(name: string, events: AsyncIterableSubject<unknown>): string {
+    const id = generateId()
     this.subscriptions.set(id, events)
     // eslint-disable-next-line @typescript-eslint/no-floating-promises
     this.subscribeToObservable(
@@ -86,6 +84,7 @@ export default class LocalConnector<
       this.interface[name] as () => RemoteObservable<unknown>,
       events,
     )
+    return id
   }
 
   unsubscribe(id: string): void {

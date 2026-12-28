@@ -34,7 +34,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   > = new Map()
 
   private readonly _subscriptions: Set<{
-    id: string
+    id?: string
     readonly name: string
     readonly events: AsyncIterableSubject<unknown>
   }> = new Set()
@@ -138,16 +138,18 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   private _subscribe(name: string): AsyncIterator<unknown> {
     const events = new AsyncIterableSubject<unknown>()
     const iterator = events[Symbol.asyncIterator]()
-    const subscription = { id: generateId(), name, events }
+    // Without a connection, it subscribes in `connect()`.
+    const id = this._connector?.subscribe(name, events)
+    const subscription = { id, name, events }
+    this._subscriptions.add(subscription)
 
     const unsubscribe = () => {
       this._subscriptions.delete(subscription)
-      this._connector?.unsubscribe(subscription.id)
-    }
 
-    // Without a connection, it subscribes in `connect()`.
-    this._subscriptions.add(subscription)
-    this._connector?.subscribe(subscription.id, name, events)
+      if (subscription.id) {
+        this._connector?.unsubscribe(subscription.id)
+      }
+    }
 
     return {
       next: async () => {
@@ -182,13 +184,8 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     this._connector = connector
 
     for (const subscription of this._subscriptions) {
-      // The previous connection may still be ending the subscription with the old id.
-      subscription.id = generateId()
-      connector.subscribe(
-        subscription.id,
-        subscription.name,
-        subscription.events,
-      )
+      const { name, events } = subscription
+      subscription.id = connector.subscribe(name, events)
     }
 
     return connector
