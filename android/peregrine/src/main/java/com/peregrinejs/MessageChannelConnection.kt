@@ -3,11 +3,12 @@ package com.peregrinejs
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.WebView
+import androidx.annotation.MainThread
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebMessagePortCompat
 import androidx.webkit.WebViewCompat
 
-/** Use this only on the main thread. */
+@MainThread
 @SuppressLint("RequiresFeature")
 internal class MessageChannelConnection(
     webView: WebView,
