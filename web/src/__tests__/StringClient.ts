@@ -7,6 +7,7 @@ import type { SendableData } from '../Connection'
 import AndroidConnector from '../AndroidConnector'
 import BaseConnector from '../BaseConnector'
 import { ErrorMessages } from '../Client'
+import assert from '../lib/assert'
 import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
@@ -23,6 +24,7 @@ class TestConnector extends BaseConnector {
           this.observers.push({ id: data.id, name: data.observable })
         } else if (data.type === 'unsubscribe') {
           const index = this.observers.findIndex(({ id }) => id === data.id)
+          assert(index !== -1, 'Not subscribed.')
           this.observers.splice(index, 1)
         }
       },
@@ -286,6 +288,7 @@ it('should end a loop after the last event', async () => {
   const reader = client.get('a$')[Symbol.asyncIterator]()
   connector.answer(0, { status: 'next', data: 1 })
   connector.answer(0, { status: 'done' })
+  expect(connector.observers).toHaveLength(0)
 
   expect(await reader.next()).toEqual({ value: 1, done: false })
   expect(await reader.next()).toEqual({ value: undefined, done: true })
@@ -304,6 +307,117 @@ it('should throw an error once, after the last event', async () => {
   await expect(reader.next()).rejects.toMatchObject(error)
   expect(await reader.next()).toEqual({ value: undefined, done: true })
   expect(connector.observers).toHaveLength(0)
+})
+
+it.each([
+  ['ended', { status: 'done' } as const],
+  [
+    'failed',
+    { status: 'error', error: { message: 'No', code: null } } as const,
+  ],
+])(
+  'should not subscribe again for a loop that has %s',
+  async (_, lastEvent) => {
+    const { client, connector } = await createClient()
+    const reader = client.get('a$')[Symbol.asyncIterator]()
+    connector.answer(0, lastEvent)
+    await Promise.allSettled([reader.next()])
+    await client.disconnect()
+    await client.connect()
+
+    expect(connector.observers).toHaveLength(0)
+  },
+)
+
+it('should not subscribe again for a loop that stopped', async () => {
+  const { client, connector } = await createClient()
+  const reader = client.get('a$')[Symbol.asyncIterator]()
+  expect(await reader.return?.()).toEqual({ value: undefined, done: true })
+  await client.disconnect()
+  await client.connect()
+
+  expect(connector.observers).toHaveLength(0)
+})
+
+it('should ignore events that arrive after a loop stopped', async () => {
+  const { client, connector } = await createClient()
+  const reader = client.get('a$')[Symbol.asyncIterator]()
+  const other = collect(client.get('a$'))
+  const [{ id }] = connector.observers
+  await reader.return?.()
+
+  expect(() => {
+    connector['handleRemoteObservableEvent']({
+      type: 'event',
+      id,
+      status: 'next',
+      data: 1,
+    })
+  }).not.toThrow()
+  await flush()
+  expect(await reader.next()).toEqual({ value: undefined, done: true })
+  expect(other).toEqual([])
+})
+
+it('should subscribe once for a loop that starts while connecting', async () => {
+  const connector = new TestConnector({ context: {} as Window })
+  const connection = connector.createConnection()
+  const connected = new Deferred<void>()
+  vi.spyOn(connector, 'createConnection').mockReturnValue(connection)
+  vi.spyOn(connection, 'connect').mockReturnValue(connected.promise)
+  const client = new StringClient<{ a$: AsyncIterable<number> }>({ connector })
+  const connecting = client.connect()
+  await flush()
+  const values = collect(client.get('a$'))
+  expect(connector.observers).toHaveLength(0)
+
+  connected.resolve()
+  await connecting
+  expect(connector.observers).toHaveLength(1)
+  connector.emit('a$', 1)
+  await flush()
+  expect(values).toEqual([1])
+})
+
+it('should wait for the next connection when a loop starts while disconnecting', async () => {
+  const connector = new TestConnector({ context: {} as Window })
+  const connection = connector.createConnection()
+  const disconnected = new Deferred<void>()
+  vi.spyOn(connector, 'createConnection').mockReturnValue(connection)
+  vi.spyOn(connection, 'disconnect').mockReturnValue(disconnected.promise)
+  const client = new StringClient<{ a$: AsyncIterable<number> }>({ connector })
+  await client.connect()
+
+  const disconnecting = client.disconnect()
+  await flush()
+  const values = [collect(client.get('a$'))]
+  expect(connector.observers).toHaveLength(0)
+  disconnected.resolve()
+  await disconnecting
+  values.push(collect(client.get('a$')))
+  expect(connector.observers).toHaveLength(0)
+
+  await client.connect()
+  expect(connector.observers).toHaveLength(2)
+  connector.emit('a$', 1)
+  await flush()
+  expect(values).toEqual([[1], [1]])
+})
+
+it('should keep a loop waiting when connecting fails', async () => {
+  const connector = new TestConnector({ context: {} as Window })
+  const client = new StringClient<{ a$: AsyncIterable<number> }>({ connector })
+  const connection = connector.createConnection()
+  vi.spyOn(connection, 'connect').mockRejectedValueOnce(new Error('No'))
+  vi.spyOn(connector, 'createConnection').mockReturnValue(connection)
+  const values = collect(client.get('a$'))
+  await expect(client.connect()).rejects.toThrow('No')
+  expect(connector.observers).toHaveLength(0)
+
+  await client.connect()
+  connector.emit('a$', 1)
+  await flush()
+  expect(values).toEqual([1])
 })
 
 it('should answer waiting requests in order when an observable fails', async () => {
@@ -536,6 +650,7 @@ it('should connect again after an attempt that was disconnected fails', async ()
 
   attempts[1].resolve()
   expect(await settle([second, call])).toEqual([undefined, 'hi'])
+  expect(await settle([client.get('echo')('hi')])).toEqual(['hi'])
 })
 
 it('should run overlapping calls one after the other', async () => {
@@ -593,4 +708,52 @@ it('should reject waiting calls even if disconnecting fails', async () => {
   }
 
   expect(onUnhandledRejection).not.toHaveBeenCalled()
+})
+
+it('should pass the argument to a function and throw its error', async () => {
+  const { client, connector } = await createClient()
+  const error = { message: 'No', code: 'NO' }
+  const invoke = vi
+    .spyOn(connector, 'invoke')
+    .mockImplementation(async ({ id }) => ({
+      type: 'response',
+      id,
+      status: 'error',
+      error,
+    }))
+
+  await expect(client.invoke('echo', 'hi')).rejects.toMatchObject({
+    name: 'ClientError',
+    ...error,
+  })
+  expect(invoke.mock.calls).toEqual([
+    [
+      {
+        type: 'invoke',
+        id: expect.any(String) as string,
+        function: 'echo',
+        data: 'hi',
+      },
+    ],
+  ])
+})
+
+it('should get the same function every time', () => {
+  const client = new StringClient<EchoInterface>()
+  expect(client.get('echo')).toBe(client.get('echo'))
+})
+
+it('should not invoke an observable or get an endpoint without a name', () => {
+  const client = new StringClient()
+  expect(() => client.invoke('a$')).toThrow(ErrorMessages.BAD_INVOCATION)
+  expect(() => client.get(1 as unknown as string)).toThrow(
+    ErrorMessages.BAD_ENDPOINT_NAME,
+  )
+})
+
+it('should ignore slashes at the start of a path', async () => {
+  const { client, connector } = await createClient()
+  const url = vi.spyOn(connector, 'url').mockResolvedValue(new URL('test://a'))
+  await client.url('//photos/a.jpg')
+  expect(url).toHaveBeenCalledWith('photos/a.jpg')
 })
