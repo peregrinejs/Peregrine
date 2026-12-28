@@ -64,9 +64,9 @@ public final class WebFrame: Frame {
         rpcServer = RPCServer(configuration: rpcServerConfiguration)
     }
 
-    public lazy var view: WebFrameRepresentable = {
-        return WebFrameRepresentable(frame: self)
-    }()
+    public var view: WebFrameRepresentable {
+        WebFrameRepresentable(frame: self)
+    }
 
     /// Load the WebView and prepare for display.
     ///
