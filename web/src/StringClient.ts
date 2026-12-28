@@ -130,20 +130,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     void subscribe()
 
     return {
-      next: async () => {
-        try {
-          const result = await iterator.next()
-
-          if (result.done) {
-            unsubscribe()
-          }
-
-          return result
-        } catch (error) {
-          unsubscribe()
-          throw error
-        }
-      },
+      next: () => iterator.next(),
       return: async () => {
         unsubscribe()
         await iterator.return?.()

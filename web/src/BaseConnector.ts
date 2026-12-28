@@ -3,6 +3,7 @@ import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservableEvent from './RemoteObservableEvent'
+import type { ReceivableData } from './Transport'
 import type Transport from './Transport'
 
 import ClientError from './ClientError'
@@ -74,6 +75,14 @@ export default abstract class BaseConnector implements Connector {
     if (this.subscriptions.delete(id)) {
       log.debug('⬆️ [sub: %s] unsubscribe', id)
       this.transport.send({ type: 'unsubscribe', id })
+    }
+  }
+
+  protected receive = (data: ReceivableData): void => {
+    if (data.type === 'response') {
+      this.handleRemoteFunctionResponse(data)
+    } else {
+      this.handleRemoteObservableEvent(data)
     }
   }
 
