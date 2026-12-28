@@ -84,8 +84,8 @@ it.each([
   'should reject with a ClientError for an error from %s',
   async (_, createWindow, nativeError, code) => {
     for (const Client of [ProxyClient, StringClient]) {
-      const client = new Client<TestInterface>()
-      await client.connect(createWindow(nativeError))
+      const context = createWindow(nativeError)
+      const client = new Client<TestInterface>({ context })
       let error: unknown
 
       try {

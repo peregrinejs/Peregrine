@@ -23,6 +23,11 @@ export type RemoteFunctions<T extends RemoteInterface> = {
 
 export interface StringClientConfig {
   readonly connector?: Connector
+
+  /**
+   * The window to connect to. Defaults to the global `window`.
+   */
+  readonly context?: Window
 }
 
 export default class StringClient<T extends RemoteInterface> implements Client {
@@ -33,45 +38,14 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     RemoteFunction<unknown, unknown>
   > = new Map()
 
-  private readonly _subscriptions: Set<{
-    id?: string
-    readonly name: string
-    readonly events: AsyncIterableSubject<unknown>
-  }> = new Set()
-
   private _connectorPromise: Promise<Connector> | null = null
-  private _connector: Connector | null = null
-  private _disconnecting: Promise<void> | null = null
 
   constructor(config: StringClientConfig = {}) {
     this._options = config
   }
 
-  async connect(context: Window = globalThis.window): Promise<void> {
-    const connecting = (this._connectorPromise ??= this._connect(context))
-
-    try {
-      await connecting
-    } catch (error) {
-      // Calls to `disconnect()` and `connect()` may have replaced it.
-      if (this._connectorPromise === connecting) {
-        this._connectorPromise = null
-      }
-
-      throw error
-    }
-  }
-
-  async disconnect(): Promise<void> {
-    assert(isNonNull(this._connectorPromise), ErrorMessages.NOT_CONNECTED)
-    this._disconnecting = this._disconnect(this._connectorPromise)
-    this._connectorPromise = null
-    await this._disconnecting
-  }
-
   async url(path: string): Promise<URL> {
-    assert(isNonNull(this._connectorPromise), ErrorMessages.NOT_CONNECTED)
-    const connector = await this._connectorPromise
+    const connector = await this._connect()
     return await connector.url(path.replace(/^\/+/, ''))
   }
 
@@ -98,8 +72,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     if (!fn) {
       fn = async (data) => {
-        assert(isNonNull(this._connectorPromise), ErrorMessages.NOT_CONNECTED)
-        const connector = await this._connectorPromise
+        const connector = await this._connect()
         const response = await connector.invoke({
           type: 'invoke',
           id: generateId(),
@@ -138,18 +111,28 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   private _subscribe(name: string): AsyncIterator<unknown> {
     const events = new AsyncIterableSubject<unknown>()
     const iterator = events[Symbol.asyncIterator]()
-    // Without a connection, it subscribes in `connect()`.
-    const id = this._connector?.subscribe(name, events)
-    const subscription = { id, name, events }
-    this._subscriptions.add(subscription)
+    let reading = true
+    let unsubscribe = () => {
+      reading = false
+    }
 
-    const unsubscribe = () => {
-      this._subscriptions.delete(subscription)
+    const subscribe = async () => {
+      try {
+        const connector = await this._connect()
 
-      if (subscription.id) {
-        this._connector?.unsubscribe(subscription.id)
+        if (reading) {
+          const id = connector.subscribe(name, events)
+          unsubscribe = () => {
+            connector.unsubscribe(id)
+          }
+        }
+      } catch (error) {
+        events.error(error)
       }
     }
+
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    subscribe()
 
     return {
       next: async () => {
@@ -174,33 +157,32 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     }
   }
 
-  private async _connect(context: Window): Promise<Connector> {
-    if (this._disconnecting) {
-      await Promise.allSettled([this._disconnecting])
-    }
-
-    const connector = await this._loadConnector(context)
-    await connector.connect()
-    this._connector = connector
-
-    for (const subscription of this._subscriptions) {
-      const { name, events } = subscription
-      subscription.id = connector.subscribe(name, events)
-    }
-
-    return connector
+  /**
+   * Connect on the first use. Uses that overlap share one attempt, and the
+   * next use after a failed attempt tries again.
+   */
+  private _connect(): Promise<Connector> {
+    this._connectorPromise ??= this._createConnector()
+    return this._connectorPromise
   }
 
-  private async _disconnect(connecting: Promise<Connector>): Promise<void> {
-    const connector = await connecting
-    this._connector = null
-    await connector.disconnect()
+  private async _createConnector(): Promise<Connector> {
+    try {
+      const connector = await this._loadConnector()
+      await connector.connect()
+      return connector
+    } catch (error) {
+      this._connectorPromise = null
+      throw error
+    }
   }
 
-  private async _loadConnector(context: Window): Promise<Connector> {
+  private async _loadConnector(): Promise<Connector> {
     if (this._options.connector) {
       return this._options.connector
     }
+
+    const context = this._options.context ?? globalThis.window
 
     assert(isNonNull(context), ErrorMessages.MISSING_CONTEXT)
 

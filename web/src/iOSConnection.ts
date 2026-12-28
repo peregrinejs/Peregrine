@@ -7,7 +7,6 @@ import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
-import { log } from './lib/log'
 import wait from './lib/wait'
 import { toRemoteError } from './RemoteError'
 
@@ -23,7 +22,6 @@ export default class iOSConnection implements Connection {
   protected onReceive: (data: ReceivableData) => void
 
   protected readonly subscriptions: Map<string, AbortController> = new Map()
-  protected connected = false
 
   constructor({ rpcURL, context, onReceive }: iOSConnectionOptions) {
     this.rpcURL = rpcURL
@@ -31,19 +29,9 @@ export default class iOSConnection implements Connection {
     this.onReceive = onReceive
   }
 
-  async connect(): Promise<void> {
-    this.connected = true
-  }
-
-  async disconnect(): Promise<void> {
-    this.connected = false
-
-    log.debug('Disconnected.')
-  }
+  async connect(): Promise<void> {}
 
   send(data: SendableData): void {
-    assert(this.connected, ErrorMessages.NOT_CONNECTED)
-
     switch (data.type) {
       case 'invoke': {
         // Throw here, so that the caller gets this error and not an error response.

@@ -13,11 +13,6 @@ export default interface Connection {
   connect(): Promise<void>
 
   /**
-   * Disconnect from the remote interface.
-   */
-  disconnect(): Promise<void>
-
-  /**
    * Send data to the remote interface.
    *
    * @param data - The data to send.

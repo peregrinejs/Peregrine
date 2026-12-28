@@ -5,7 +5,6 @@ import type { ReceivableData } from '../Connection'
 import { ErrorMessages } from '../Client'
 import iOSConnection from '../iOSConnection'
 import iOSConnector from '../iOSConnector'
-import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -201,7 +200,6 @@ it.each([
     const context = { fetch } as unknown as Window
     const connector = new iOSConnector({ context })
     const client = new StringClient({ connector })
-    await client.connect()
 
     await expect(client.invoke('echo')).rejects.toMatchObject({
       name: 'ClientError',
@@ -218,7 +216,6 @@ it('should reject a call with an argument that cannot be converted', async () =>
   const client = new StringClient<{
     echo: (data: object) => Promise<unknown>
   }>({ connector })
-  await client.connect()
 
   const circular: Record<string, unknown> = {}
   circular.self = circular
@@ -233,7 +230,6 @@ it('should reject a call with an argument that cannot be converted', async () =>
 it('should not keep a call to a function with an unsupported name', async () => {
   const connector = new iOSConnector({ context: {} as Window })
   const client = new StringClient({ connector })
-  await client.connect()
 
   await expect(client.invoke('a/b')).rejects.toThrow(
     "Name is not supported on iOS: 'a/b'",
@@ -253,52 +249,6 @@ it('should not keep a call after its response', async () => {
   expect(connector['invocations'].size).toBe(0)
 })
 
-it('should reject waiting calls when the client disconnects', async () => {
-  const respond: ((response: Response) => void)[] = []
-  const fetch = () =>
-    new Promise<Response>((resolve) => {
-      respond.push(resolve)
-    })
-  const context = { fetch } as unknown as Window
-  const connector = new iOSConnector({ context })
-  const client = new StringClient<
-    Record<'a' | 'b' | 'c', () => Promise<unknown>>
-  >({ connector })
-
-  const text = (body: string) =>
-    new Response(body, { headers: { 'Content-Type': 'text/plain' } })
-
-  await client.connect()
-  const calls = Promise.allSettled([client.invoke('a'), client.invoke('b')])
-  await wait(0)
-  expect(respond).toHaveLength(2)
-
-  await client.disconnect()
-  expect(connector['invocations'].size).toBe(0)
-
-  await client.connect()
-  const newCall = client.invoke('c')
-  await wait(0)
-
-  // The first request can still finish, but its call has already failed.
-  const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
-  respond[0](text('late'))
-  await wait(0)
-  expect(logDebug.mock.calls).toContainEqual(
-    expect.arrayContaining([
-      expect.stringContaining('could not find invocation'),
-    ]),
-  )
-
-  respond[2](text('new'))
-  expect(await newCall).toBe('new')
-  const reason = new Error(ErrorMessages.NOT_CONNECTED)
-  expect(await calls).toEqual([
-    { status: 'rejected', reason },
-    { status: 'rejected', reason },
-  ])
-})
-
 it('should report a failed fetch as an error response', async () => {
   const received = await invoke(async () => {
     throw new TypeError('Load failed')
@@ -307,15 +257,6 @@ it('should report a failed fetch as an error response', async () => {
   expect(received).toEqual([
     { type: 'response', id: '1', status: 'error', error },
   ])
-})
-
-it('should stop sending after it disconnects', async () => {
-  const { connection, fetch } = await connect()
-  await connection.disconnect()
-  expect(() => {
-    connection.send(request)
-  }).toThrow(ErrorMessages.NOT_CONNECTED)
-  expect(fetch).not.toHaveBeenCalled()
 })
 
 /**
@@ -389,8 +330,7 @@ const createRequests = () => {
 const getId = ({ url }: { url: string }) => url.split('/').pop()
 
 it('should request events with an id for each reader until the observable ends', async () => {
-  const { client, read, requests, unsubscribed } = createRequests()
-  await client.connect()
+  const { read, requests, unsubscribed } = createRequests()
   const first = read('count$')
   const second = read('a?b$')
   await wait(0)
@@ -421,9 +361,8 @@ it('should request events with an id for each reader until the observable ends',
   expect(unsubscribed).toEqual([getId(requests[0])])
 })
 
-it('should abort the request when the reader stops or the client disconnects', async () => {
+it('should abort the request when the reader stops', async () => {
   const { client, read, requests, unsubscribed } = createRequests()
-  await client.connect()
   const reader = client.get('a$')[Symbol.asyncIterator]()
   const values = read('b$')
   await wait(0)
@@ -431,17 +370,13 @@ it('should abort the request when the reader stops or the client disconnects', a
 
   await reader.return?.()
   expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false])
-
-  await client.disconnect()
-  expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, true])
   await wait(0)
   expect(values).toEqual([])
-  expect(unsubscribed).toEqual(requests.map(getId))
+  expect(unsubscribed).toEqual([getId(requests[0])])
 })
 
 it('should throw the error for an observable that cannot be read', async () => {
-  const { client, fetch, read } = createRequests()
-  await client.connect()
+  const { fetch, read } = createRequests()
 
   const error = { message: 'No', code: 'PEREGRINE_UNKNOWN_OBSERVABLE' }
   fetch.mockResolvedValueOnce(Response.json(error, { status: 400 }))
@@ -467,8 +402,7 @@ it('should throw the error for an observable that cannot be read', async () => {
 })
 
 it('should abort the request when an event is malformed', async () => {
-  const { client, read, requests } = createRequests()
-  await client.connect()
+  const { read, requests } = createRequests()
   const values = read('count$')
   await wait(0)
   requests[0].respond('[{')
@@ -483,8 +417,7 @@ it('should abort the request when an event is malformed', async () => {
 })
 
 it('should start again when a request breaks', async () => {
-  const { client, read, requests, unsubscribed } = createRequests()
-  await client.connect()
+  const { read, requests, unsubscribed } = createRequests()
   const values = read('count$')
   await wait(0)
   requests[0].respond('[1]')
@@ -504,7 +437,6 @@ it('should start again when a request breaks', async () => {
 
 it('should not subscribe again after the reader has stopped', async () => {
   const { client, requests } = createRequests()
-  await client.connect()
   const reader = client.get('count$')[Symbol.asyncIterator]()
   await wait(0)
   requests[0].break()
@@ -515,72 +447,8 @@ it('should not subscribe again after the reader has stopped', async () => {
   expect(requests).toHaveLength(1)
 })
 
-it('should keep one subscription when it connects again', async () => {
-  const { client, read, requests } = createRequests()
-  read('count$')
-  await Promise.all([client.connect(), client.connect()])
-  await client.connect()
-  await wait(0)
-  expect(requests).toHaveLength(1)
-
-  await Promise.all([client.disconnect(), client.connect()])
-  await wait(0)
-  expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false])
-})
-
-it('should subscribe with a new id for each connection', async () => {
-  const { client, read, requests, unsubscribed } = createRequests()
-  await client.connect()
-  const values = read('count$')
-  await wait(0)
-  await Promise.all([client.disconnect(), client.connect()])
-  await wait(0)
-
-  expect(requests).toHaveLength(2)
-  expect(getId(requests[1])).not.toBe(getId(requests[0]))
-  expect(unsubscribed).toEqual([getId(requests[0])])
-  requests[1].respond('[1]')
-  await wait(0)
-  expect(values).toEqual([1])
-})
-
-it.each([
-  ['a response', async () => new Response('[1]')],
-  ['an empty response', async () => new Response('')],
-  [
-    'an error',
-    async () => {
-      throw new TypeError('Load failed')
-    },
-  ],
-])(
-  'should ignore %s that arrives after connecting again',
-  async (_, respond) => {
-    const { client, fetch, read, requests } = createRequests()
-    const late = new Deferred<void>()
-    fetch.mockImplementationOnce(async () => {
-      await late.promise
-      return respond()
-    })
-    await client.connect()
-    const values = read('count$')
-    await client.disconnect()
-    await client.connect()
-    await wait(0)
-    late.resolve()
-    await wait(0)
-
-    expect(values).toEqual([])
-    expect(requests).toHaveLength(1)
-    requests[0].respond('[2]')
-    await wait(0)
-    expect(values).toEqual([2])
-  },
-)
-
 it('should ignore a request to unsubscribe that fails', async () => {
   const { client, fetch, read, requests } = createRequests()
-  await client.connect()
   const reader = client.get('a$')[Symbol.asyncIterator]()
   const values = read('b$')
   await wait(0)

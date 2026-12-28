@@ -67,7 +67,7 @@ export default class AndroidConnection implements Connection {
   protected onReceive: (data: ReceivableData) => void
 
   protected port: MessagePort | null = null
-  protected connecting: Deferred<void> | null = null
+  protected readonly connecting = new Deferred<void>()
 
   constructor({ rpcURL, context, onReceive }: AndroidConnectionOptions) {
     this.rpcURL = rpcURL
@@ -78,41 +78,42 @@ export default class AndroidConnection implements Connection {
   async connect(): Promise<void> {
     log.debug('Attempting to connect...')
 
-    const connecting = new Deferred<void>()
-
     this.context.addEventListener('message', this.handleContextMessage)
     this.context.addEventListener(
       'messageerror',
       this.handleContextMessageError,
     )
 
-    this.connecting = connecting
+    try {
+      const response = await this.context.fetch(this.getConnectURL().href)
 
-    const response = await this.context.fetch(this.getConnectURL().href)
-
-    log.debug('Waiting for message port...')
-    assert(response.ok, 'Error occurred while connecting.')
-    await connecting.promise
-    log.debug('Connection established!')
+      log.debug('Waiting for message port...')
+      assert(response.ok, 'Error occurred while connecting.')
+      await this.connecting.promise
+      log.debug('Connection established!')
+    } catch (error) {
+      this.close()
+      throw error
+    }
   }
 
-  async disconnect(): Promise<void> {
+  private close(): void {
     this.context.removeEventListener('message', this.handleContextMessage)
     this.context.removeEventListener(
       'messageerror',
       this.handleContextMessageError,
     )
 
+    this.closePort()
+  }
+
+  private closePort(): void {
     if (this.port) {
       this.port.onmessage = null
       this.port.onmessageerror = null
       this.port.close()
       this.port = null
     }
-
-    this.connecting = null
-
-    log.debug('Disconnected.')
   }
 
   send(data: SendableData): void {
@@ -157,30 +158,18 @@ export default class AndroidConnection implements Connection {
       return
     }
 
-    if (!this.connecting) {
-      log.error(
-        `Received 'message' from context before a connection was attempted (event.data = %O)`,
-        event.data,
-      )
-
-      return
-    }
-
     const [port] = event.ports
+
+    // The native side uses only its newest port, and the port of a failed
+    // attempt can still arrive during the next one. So keep listening.
+    this.closePort()
 
     // Can't use `addEventListener()` for some reason.
     port.onmessage = this.handlePortMessage
     port.onmessageerror = this.handlePortMessageError
 
-    this.context.removeEventListener('message', this.handleContextMessage)
-    this.context.removeEventListener(
-      'messageerror',
-      this.handleContextMessageError,
-    )
-
     this.port = port
     this.connecting.resolve()
-    this.connecting = null
   }
 
   private handleContextMessageError = (event: MessageEvent<unknown>): void => {
@@ -196,7 +185,7 @@ export default class AndroidConnection implements Connection {
 
     log.error(`Received 'messageerror' from context (event: %O)`, event)
 
-    this.connecting?.reject(new Error('Could not connect to message port.'))
+    this.connecting.reject(new Error('Could not connect to message port.'))
   }
 
   private handlePortMessage = (event: MessageEvent<unknown>): void => {

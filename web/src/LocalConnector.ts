@@ -24,26 +24,15 @@ export default class LocalConnector<
   protected readonly subscriptions: Map<string, AsyncIterableSubject<unknown>> =
     new Map()
 
-  protected connected = false
-
   constructor(config: LocalConnectorConfig<T>) {
     this.interface = config.interface
   }
 
-  async connect(): Promise<void> {
-    this.connected = true
-  }
-
-  async disconnect(): Promise<void> {
-    // TODO: cancel async iterators
-    this.subscriptions.clear()
-    this.connected = false
-  }
+  async connect(): Promise<void> {}
 
   async invoke(
     request: RemoteFunctionRequest,
   ): Promise<RemoteFunctionResponse> {
-    assert(this.connected, ErrorMessages.NOT_CONNECTED)
     const fn = this.interface[request.function]
     assert(typeof fn === 'function', ErrorMessages.BAD_INVOCATION)
 

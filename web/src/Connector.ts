@@ -4,7 +4,6 @@ import type RemoteFunctionResponse from './RemoteFunctionResponse'
 
 export default interface Connector {
   connect(): Promise<void>
-  disconnect(): Promise<void>
   invoke(request: RemoteFunctionRequest): Promise<RemoteFunctionResponse>
 
   /**

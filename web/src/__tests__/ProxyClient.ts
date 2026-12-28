@@ -1,7 +1,6 @@
 import { from } from 'rxjs'
 import { expect, it, vi } from 'vitest'
 
-import { ErrorMessages } from '../Client'
 import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import LocalConnector from '../LocalConnector'
@@ -69,8 +68,6 @@ it('should instantiate different instances', async () => {
 
 it('should have super methods', async () => {
   const client = createClient()
-  expect(client.connect).toBeDefined()
-  expect(client.disconnect).toBeDefined()
   expect(client.get).toBeDefined()
   expect(client.invoke).toBeDefined()
   expect(client.url).toBeDefined()
@@ -108,15 +105,21 @@ it('should provide different reference for nested observables', async () => {
   expect(client.nested.evt$ === client.nested.evt$).toBe(false)
 })
 
-it('should throw error if calling a function before connected', async () => {
-  const client = createClient()
-  await expect(client.fn1).rejects.toThrow('Client is not connected')
+it('should proxy functions named connect and disconnect', async () => {
+  const interface_ = {
+    connect: async (data: string) => `connect ${data}`,
+    disconnect: async (data: string) => `disconnect ${data}`,
+  }
+  const connector = new LocalConnector({ interface: interface_ })
+  const client = new ProxyClient<typeof interface_>({ connector })
+
+  expect(await client.connect('a')).toBe('connect a')
+  expect(await client.disconnect('b')).toBe('disconnect b')
 })
 
 it('should proxy function calls to the connector', async () => {
   const spy = vi.fn().mockReturnValue('pong')
   const client = createClient({ fn2: spy })
-  await client.connect()
   const result = await client.fn2('ping')
   expect(spy).toHaveBeenCalledWith('ping')
   expect(result).toBe('pong')
@@ -125,7 +128,6 @@ it('should proxy function calls to the connector', async () => {
 it('should proxy nested function calls to the connector', async () => {
   const spy = vi.fn().mockReturnValue('pong')
   const client = createClient({ 'nested.fn': spy })
-  await client.connect()
   const result = await client.nested.fn('ping')
   expect(spy).toHaveBeenCalledWith('ping')
   expect(result).toBe('pong')
@@ -140,18 +142,15 @@ it('should proxy observables to the connector', async () => {
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const subscribe = async () => {
-      for await (const event of client.evt1$) {
-        expect(event).toEqual(1)
-        finished.resolve()
-      }
+  const subscribe = async () => {
+    for await (const event of client.evt1$) {
+      expect(event).toEqual(1)
+      finished.resolve()
     }
+  }
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-  })
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
 
   await finished.promise
 })
@@ -165,18 +164,15 @@ it('should proxy nested observables to the connector', async () => {
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const subscribe = async () => {
-      for await (const event of client.nested.evt$) {
-        expect(event).toEqual(1)
-        finished.resolve()
-      }
+  const subscribe = async () => {
+    for await (const event of client.nested.evt$) {
+      expect(event).toEqual(1)
+      finished.resolve()
     }
+  }
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-  })
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
 
   await finished.promise
 })
@@ -192,25 +188,22 @@ it('should handle multiple iterations of an observable', async () => {
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const subscribe = async () => {
-      for await (const value of client.evt1$) {
-        expect(value).toEqual(1)
+  const subscribe = async () => {
+    for await (const value of client.evt1$) {
+      expect(value).toEqual(1)
 
-        if (++assertions === 3) {
-          finished.resolve()
-        }
+      if (++assertions === 3) {
+        finished.resolve()
       }
     }
+  }
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-  })
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
 
   await finished.promise
 })
@@ -228,23 +221,20 @@ it('should handle multiple values from an observable', async () => {
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const subscribe = async () => {
-      let iterations = 0
+  const subscribe = async () => {
+    let iterations = 0
 
-      for await (const value of client.evt1$) {
-        expect(value).toEqual(++iterations)
+    for await (const value of client.evt1$) {
+      expect(value).toEqual(++iterations)
 
-        if (iterations === 3) {
-          finished.resolve()
-        }
+      if (iterations === 3) {
+        finished.resolve()
       }
     }
+  }
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-  })
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
 
   await finished.promise
 })
@@ -264,27 +254,24 @@ it('should handle multiple iterations of and multiple values from an observable'
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const subscribe = async () => {
-      let iterations = 0
+  const subscribe = async () => {
+    let iterations = 0
 
-      for await (const value of client.evt1$) {
-        expect(value).toEqual(++iterations)
+    for await (const value of client.evt1$) {
+      expect(value).toEqual(++iterations)
 
-        if (++assertions === 9) {
-          finished.resolve()
-        }
+      if (++assertions === 9) {
+        finished.resolve()
       }
     }
+  }
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    subscribe()
-  })
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  subscribe()
 
   await finished.promise
 })
@@ -302,19 +289,16 @@ it('should handle multiple values from an rxjs observable', async () => {
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const observable$ = from(client.evt1$)
+  const observable$ = from(client.evt1$)
 
-    let iterations = 0
+  let iterations = 0
 
-    observable$.subscribe((value) => {
-      expect(value).toEqual(++iterations)
+  observable$.subscribe((value) => {
+    expect(value).toEqual(++iterations)
 
-      if (iterations === 3) {
-        finished.resolve()
-      }
-    })
+    if (iterations === 3) {
+      finished.resolve()
+    }
   })
 
   await finished.promise
@@ -335,26 +319,23 @@ it('should handle multiple iterations of and multiple values from an rxjs observ
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const iterate = () => {
-      const observable$ = from(client.evt1$)
+  const iterate = () => {
+    const observable$ = from(client.evt1$)
 
-      let iterations = 0
+    let iterations = 0
 
-      observable$.subscribe((value) => {
-        expect(value).toEqual(++iterations)
+    observable$.subscribe((value) => {
+      expect(value).toEqual(++iterations)
 
-        if (++assertions === 9) {
-          finished.resolve()
-        }
-      })
-    }
+      if (++assertions === 9) {
+        finished.resolve()
+      }
+    })
+  }
 
-    iterate()
-    iterate()
-    iterate()
-  })
+  iterate()
+  iterate()
+  iterate()
 
   await finished.promise
 })
@@ -374,20 +355,17 @@ it('should allow unsubscribing from an rxjs observable', async () => {
     },
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises, unicorn/prefer-await
-  client.connect().then(() => {
-    const observable$ = from(client.evt1$)
+  const observable$ = from(client.evt1$)
 
-    let iterations = 0
+  let iterations = 0
 
-    const subscription = observable$.subscribe((value) => {
-      expect(value).toEqual(++iterations)
+  const subscription = observable$.subscribe((value) => {
+    expect(value).toEqual(++iterations)
 
-      if (iterations === 2) {
-        subscription.unsubscribe()
-        finished.resolve()
-      }
-    })
+    if (iterations === 2) {
+      subscription.unsubscribe()
+      finished.resolve()
+    }
   })
 
   await finished.promise
@@ -404,7 +382,6 @@ it('should end a loop when an observable ends or fails', async () => {
       throw error
     },
   })
-  await client.connect()
   const values: number[] = []
 
   for await (const value of client.evt1$) {
@@ -427,7 +404,6 @@ it('should stop reading an observable after its loop stops', async () => {
       }
     },
   })
-  await client.connect()
 
   for await (const value of client.evt1$) {
     expect(value).toBe(1)
@@ -440,39 +416,11 @@ it('should stop reading an observable after its loop stops', async () => {
   expect(sent).toBe(sentBefore)
 })
 
-it('should read an observable again after connecting again', async () => {
-  let reads = 0
-  const client = createClient({
-    evt1$: async function* () {
-      const read = ++reads
-      yield read * 10
-      await wait(5)
-      yield read * 10 + 1
-    },
-  })
-  await client.connect()
-  const values: number[] = []
-  const read = async () => {
-    for await (const value of client.evt1$) {
-      values.push(value)
-    }
-  }
-  const reading = read()
-  await wait(0)
-  await client.disconnect()
-  await expect(client.fn2('hi')).rejects.toThrow(ErrorMessages.NOT_CONNECTED)
-  await client.connect()
-  await reading
-
-  expect(values).toEqual([10, 20, 21])
-})
-
 it('should throw the message of an error from a function', async () => {
   const client = createClient({
     fn2: async () => {
       throw new Error('No')
     },
   })
-  await client.connect()
   await expect(client.fn2('hi')).rejects.toThrow('No')
 })
