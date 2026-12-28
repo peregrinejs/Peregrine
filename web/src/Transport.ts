@@ -13,4 +13,11 @@ export default interface Transport {
    * @param data - The data to send.
    */
   send(data: SendableData): void
+
+  /**
+   * Receive data from the remote interface.
+   *
+   * @param data - The received data.
+   */
+  receive(data: ReceivableData): void
 }

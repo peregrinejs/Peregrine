@@ -140,9 +140,9 @@ export default class AndroidTransport implements Transport {
     const error = { message: String(reason), code: null }
 
     if (data.type === 'invoke') {
-      this.onReceive({ type: 'response', id: data.id, status: 'error', error })
+      this.receive({ type: 'response', id: data.id, status: 'error', error })
     } else if (data.type === 'subscribe') {
-      this.onReceive({ type: 'event', id: data.id, status: 'error', error })
+      this.receive({ type: 'event', id: data.id, status: 'error', error })
     }
   }
 
@@ -188,6 +188,10 @@ export default class AndroidTransport implements Transport {
       this.port.close()
       this.port = null
     }
+  }
+
+  receive(data: ReceivableData): void {
+    this.onReceive(data)
   }
 
   private getConnectURL(): URL {
@@ -257,7 +261,7 @@ export default class AndroidTransport implements Transport {
       return
     }
 
-    this.onReceive(message)
+    this.receive(message)
   }
 
   private handlePortMessageError = (event: MessageEvent<unknown>): void => {

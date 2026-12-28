@@ -23,6 +23,7 @@ class TestConnector extends BaseConnector {
         this.observers.splice(index, 1)
       }
     },
+    receive: () => undefined,
   }
 
   url(path: string): URL {

@@ -51,6 +51,10 @@ export default class iOSTransport implements Transport {
     }
   }
 
+  receive(data: ReceivableData): void {
+    this.onReceive(data)
+  }
+
   /**
    * Request events until the observable ends. Each response has all events that
    * wait on the native side, and is empty after the last one.
@@ -91,21 +95,21 @@ export default class iOSTransport implements Transport {
 
         if (!response.ok) {
           const error = await this.getErrorFromFetchResponse(response)
-          this.onReceive({ type: 'event', id, status: 'error', error })
+          this.receive({ type: 'event', id, status: 'error', error })
           return
         }
 
         if (!events) {
-          this.onReceive({ type: 'event', id, status: 'done' })
+          this.receive({ type: 'event', id, status: 'done' })
           return
         }
 
         for (const data of JSON.parse(events) as unknown[]) {
-          this.onReceive({ type: 'event', id, status: 'next', data })
+          this.receive({ type: 'event', id, status: 'next', data })
         }
       }
     } catch (error) {
-      this.onReceive({
+      this.receive({
         type: 'event',
         id,
         status: 'error',
@@ -164,7 +168,7 @@ export default class iOSTransport implements Transport {
       if (response.ok) {
         const data = await this.getDataFromFetchResponse(response)
 
-        this.onReceive({
+        this.receive({
           type: 'response',
           id: request.id,
           status: 'success',
@@ -173,7 +177,7 @@ export default class iOSTransport implements Transport {
       } else {
         const error = await this.getErrorFromFetchResponse(response)
 
-        this.onReceive({
+        this.receive({
           type: 'response',
           id: request.id,
           status: 'error',
@@ -181,7 +185,7 @@ export default class iOSTransport implements Transport {
         })
       }
     } catch (error) {
-      this.onReceive({
+      this.receive({
         type: 'response',
         id: request.id,
         status: 'error',

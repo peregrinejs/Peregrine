@@ -21,7 +21,11 @@ export default class iOSConnector extends BaseConnector {
       rpcURL: this.rpcURL,
       context: this.context,
       onReceive: (data) => {
-        this.receive(data)
+        if (data.type === 'response') {
+          this.handleRemoteFunctionResponse(data)
+        } else {
+          this.handleRemoteObservableEvent(data)
+        }
       },
     })
   }
