@@ -2,10 +2,6 @@ import type Data from './Data'
 
 import { ErrorMessages } from './Client'
 
-export const isRemoteFunctionResponse = (
-  obj: Partial<RemoteFunctionResponse> | null | undefined,
-): obj is RemoteFunctionResponse => !!(obj?.id && obj.status)
-
 export interface RemoteFunctionError {
   readonly message: string
   readonly code: string | null

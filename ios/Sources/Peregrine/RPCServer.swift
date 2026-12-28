@@ -224,12 +224,24 @@ internal final class RPCServer: Server, ServerProtocol {
         DispatchQueue.main.sync {
             guard handler.isActive else { return }
 
-            let subscription = subscriptions[id] ?? Subscription(to: observable) { [weak self] in
-                self?.subscriptions[id] = nil
-            }
-
-            subscriptions[id] = subscription
-            subscription.request(usingHandler: handler)
+            subscription(withID: id, to: observable).request(usingHandler: handler)
         }
+    }
+
+    private func subscription(
+        withID id: String,
+        to observable: AnyPublisher<Event?, Never>
+    ) -> Subscription {
+        if let subscription = subscriptions[id] {
+            return subscription
+        }
+
+        let subscription = Subscription(to: observable) { [weak self] in
+            self?.subscriptions[id] = nil
+        }
+
+        subscriptions[id] = subscription
+
+        return subscription
     }
 }

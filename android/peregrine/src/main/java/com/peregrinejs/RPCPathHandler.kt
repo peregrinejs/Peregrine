@@ -90,16 +90,14 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
 
         val observable = json.string("subscribe")
 
-        if (observable != null) {
-            subscribe(id, observable)
-            return
+        when {
+            observable != null -> subscribe(id, observable)
+            "unsubscribe" in json -> subscriptions.remove(id)?.cancel()
+            else -> invoke(id, json)
         }
+    }
 
-        if ("unsubscribe" in json) {
-            subscriptions.remove(id)?.cancel()
-            return
-        }
-
+    private fun invoke(id: String, json: JsonObject) {
         val request = Request.deserialize(json)
 
         if (request == null) {
