@@ -241,6 +241,19 @@ it('should not subscribe for a reader that stopped before connecting', async () 
   expect(connector.observers).toHaveLength(0)
 })
 
+it('should unsubscribe when a loop from before connecting stops', async () => {
+  const connector = new TestConnector({ context: {} as Window })
+  const client = new StringClient<{ a$: AsyncIterable<number> }>({ connector })
+  const reader = client.get('a$')[Symbol.asyncIterator]()
+  await client.connect()
+  await client.disconnect()
+  await client.connect()
+  expect(connector.observers).toHaveLength(1)
+
+  await reader.return?.()
+  expect(connector.observers).toHaveLength(0)
+})
+
 it('should subscribe before a function call that follows', async () => {
   const { client, connector } = await createClient()
   const order: string[] = []

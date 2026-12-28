@@ -4,7 +4,7 @@ import XCTest
 
 private final class ResponseRecorder: ServerResponseHandler {
     var id: ObjectIdentifier { ObjectIdentifier(self) }
-    let isActive = true
+    var isActive = true
     var body = Data()
     var finished = false
 
@@ -87,5 +87,52 @@ final class SubscriptionTests: XCTestCase {
         events.send(Event(2))
         RunLoop.main.run(until: Date() + 1.5)
         XCTAssertTrue(ended)
+    }
+
+    private func respond(
+        to path: String,
+        from server: RPCServer,
+        usingHandler recorder: ResponseRecorder
+    ) throws {
+        let request = URLRequest(url: try XCTUnwrap(URL(string: "peregrine:///__rpc__/\(path)")))
+        let responded = expectation(description: path)
+        DispatchQueue.global().async {
+            server.respond(to: request, usingHandler: recorder)
+            responded.fulfill()
+        }
+        wait(for: [responded], timeout: 10)
+    }
+
+    func testServerSubscribesOnlyForActiveRequestUntilUnsubscribed() throws {
+        var subscribers = 0
+        let observable = events.handleEvents(
+            receiveSubscription: { _ in subscribers += 1 },
+            receiveCancel: { subscribers -= 1 }
+        )
+        let server = RPCServer(
+            configuration: RPCServer.Configuration(
+                scheme: "peregrine",
+                allowedOrigin: "app://",
+                functions: nil,
+                observables: ["event$": observable.eraseToAnyPublisher()],
+                pathHandlers: nil
+            )
+        )
+
+        let stopped = ResponseRecorder()
+        stopped.isActive = false
+        try respond(to: "subscribe/event$/1", from: server, usingHandler: stopped)
+        XCTAssertEqual(subscribers, 0)
+
+        let recorder = ResponseRecorder()
+        try respond(to: "subscribe/event$/2", from: server, usingHandler: recorder)
+        events.send(Event(1))
+        assertResponse(recorder, "[1]")
+        XCTAssertEqual(subscribers, 1)
+
+        let unsubscribed = ResponseRecorder()
+        try respond(to: "unsubscribe/2", from: server, usingHandler: unsubscribed)
+        XCTAssertTrue(unsubscribed.finished)
+        XCTAssertEqual(subscribers, 0)
     }
 }
