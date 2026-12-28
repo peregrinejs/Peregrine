@@ -40,7 +40,10 @@ class WebViewTest {
                 baseUrl = activity.assets.uri("www"),
                 functions = mapOf("greet" to { call -> call.respond("Hello, ${call.request.text}!") }),
                 observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }),
-                pathHandlers = mapOf("/images/" to ImagePathHandler()),
+                pathHandlers = mapOf(
+                    "/images/" to ImagePathHandler(),
+                    "/assets/" to WebViewAssetLoader.AssetsPathHandler(activity),
+                ),
             )
             val context = object : ContextWrapper(activity) {
                 override fun startActivity(intent: Intent) {
@@ -151,6 +154,28 @@ class WebViewTest {
             return (await message).data;
             """
         ))
+    }
+
+    @Test
+    fun skipsInAudio() {
+        for (url in listOf("/silence.mp3", "https://peregrine/__user__/assets/www/silence.mp3")) {
+            assertEquals(url, "50 10", run(
+                """
+                const audio = new Audio('$url');
+                const wait = name => new Promise((resolve, reject) => {
+                    audio.addEventListener(name, resolve, { once: true });
+                    audio.onerror = () => reject(audio.error.message);
+                });
+                const skip = async time => {
+                    audio.currentTime = time;
+                    await wait('seeked');
+                    return audio.currentTime;
+                };
+                await wait('loadedmetadata');
+                return await skip(50) + ' ' + await skip(10);
+                """
+            ))
+        }
     }
 
     @Test

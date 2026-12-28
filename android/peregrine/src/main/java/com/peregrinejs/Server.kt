@@ -16,7 +16,7 @@ internal class Server(private val frame: WebFrame) {
             frame.configuration.appUrl.origin -> handleAppUrl(url)
             frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
-        }
+        }?.also { allowSkipping(request, it) }
     }
 
     private fun handleAppUrl(url: Uri): WebResourceResponse? {
@@ -67,5 +67,21 @@ internal class Server(private val frame: WebFrame) {
         if (headers.keys.none { it.equals(name, ignoreCase = true) }) {
             response.responseHeaders = headers + (name to frame.configuration.allowedOrigin)
         }
+    }
+
+    private fun allowSkipping(request: WebResourceRequest, response: WebResourceResponse) {
+        // 0 is a response without a status, which the web view treats as 200.
+        if (response.statusCode != 0 && response.statusCode != 200) return
+
+        val range = request.requestHeaders.entries
+            .find { it.key.equals("Range", ignoreCase = true) }?.value ?: return
+        val start = range.removeSurrounding("bytes=", "-").toIntOrNull() ?: return
+        val size = response.data?.available() ?: return
+        if (start !in 0 until size) return
+
+        // The web view skips to the start itself, so the data must stay the whole file.
+        response.setStatusCodeAndReasonPhrase(206, "Partial Content")
+        response.responseHeaders = response.responseHeaders.orEmpty() +
+            ("Content-Range" to "bytes $start-${size - 1}/$size")
     }
 }

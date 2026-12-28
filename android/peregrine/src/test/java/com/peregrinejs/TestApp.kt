@@ -53,11 +53,16 @@ internal class TestApp(
      * Requests a URL like the web view does, which is not on the main thread.
      *
      * @param origin The `Origin` header, which the web view only sends with some requests.
+     * @param headers Other headers, such as `Range` for audio and video.
      * @return The response, or null if the web view should load the URL from the network.
      */
-    fun request(url: String, origin: String? = null): WebResourceResponse? {
+    fun request(
+        url: String,
+        origin: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): WebResourceResponse? {
         val task = FutureTask {
-            webView.webViewClient.shouldInterceptRequest(webView, TestRequest(url, origin = origin))
+            webView.webViewClient.shouldInterceptRequest(webView, TestRequest(url, origin = origin, headers = headers))
         }
         thread { task.run() }
 
@@ -106,13 +111,14 @@ internal class TestRequest(
     private val isForMainFrame: Boolean = false,
     private val origin: String? = null,
     private val method: String = "GET",
+    private val headers: Map<String, String> = emptyMap(),
 ) : WebResourceRequest {
     override fun getUrl(): Uri = Uri.parse(url)
     override fun isForMainFrame() = isForMainFrame
     override fun isRedirect() = false
     override fun hasGesture() = false
     override fun getMethod() = method
-    override fun getRequestHeaders() = listOfNotNull(origin?.let { "Origin" to it }).toMap()
+    override fun getRequestHeaders() = listOfNotNull(origin?.let { "Origin" to it }).toMap() + headers
 }
 
 internal val WebResourceResponse.text: String?
