@@ -77,4 +77,74 @@ final class FileServerTests: XCTestCase {
         try assertResponse(to: "app:///..%2Fwww-private%2Fsecret.txt", is: 404, "Not Found")
         try assertResponse(to: "app:///link.txt", is: 404, "Not Found")
     }
+
+    private func assertRange(
+        _ range: String,
+        is statusCode: Int,
+        _ text: String,
+        _ contentRange: String?,
+        ifRange: String? = nil,
+        line: UInt = #line
+    ) throws {
+        let url = try XCTUnwrap(URL(string: "app:///index.html"), line: line)
+        var request = URLRequest(url: url)
+        request.setValue(range, forHTTPHeaderField: "Range")
+        request.setValue(ifRange, forHTTPHeaderField: "If-Range")
+
+        let recorder = ResponseRecorder()
+        FileServer(configuration: FileServer.Configuration(scheme: "app", baseURL: folder.served))
+            .respond(to: request, usingHandler: recorder)
+
+        let response = try XCTUnwrap(recorder.response, line: line)
+        let header = { response.value(forHTTPHeaderField: $0) }
+        XCTAssertEqual(response.statusCode, statusCode, range, line: line)
+        XCTAssertEqual(recorder.body, Data(text.utf8), range, line: line)
+        XCTAssertEqual(header("Content-Range"), contentRange, range, line: line)
+        XCTAssertEqual(header("Content-Length"), "\(text.utf8.count)", range, line: line)
+        XCTAssertEqual(header("Content-Type"), "text/html; charset=utf-8", range, line: line)
+    }
+
+    func testServesRequestedPart() throws {
+        try folder.write("0123456789", to: "www/index.html")
+
+        try assertRange("bytes=0-1", is: 206, "01", "bytes 0-1/10")
+        try assertRange("bytes=9-9", is: 206, "9", "bytes 9-9/10")
+        try assertRange("bytes=4-99", is: 206, "456789", "bytes 4-9/10")
+        try assertRange("bytes=4-\(Int.max)", is: 206, "456789", "bytes 4-9/10")
+        try assertRange("bytes=0-", is: 206, "0123456789", "bytes 0-9/10")
+        try assertRange("bytes=4-", is: 206, "456789", "bytes 4-9/10")
+        try assertRange("bytes=-3", is: 206, "789", "bytes 7-9/10")
+        try assertRange("bytes=-99", is: 206, "0123456789", "bytes 0-9/10")
+    }
+
+    func testRejectsPartOutsideFile() throws {
+        try folder.write("0123456789", to: "www/index.html")
+
+        for range in ["bytes=10-", "bytes=10-20", "bytes=\(Int.max)-", "bytes=-0"] {
+            try assertRange(range, is: 416, "", "bytes */10")
+        }
+
+        try folder.write("", to: "www/index.html")
+        try assertRange("bytes=0-1", is: 416, "", "bytes */0")
+    }
+
+    func testServesWholeFileForOtherRanges() throws {
+        for range in ["", "bytes", "bytes=", "bytes=-", "bytes=x-", "bytes=1-x", "bytes=x-1",
+                      "bytes=3-2", "bytes=1--2", "bytes=0-1,3-4", "items=0-1"] {
+            try assertRange(range, is: 200, "index", nil)
+        }
+        try assertRange("bytes=0-1", is: 200, "index", nil, ifRange: "\"1\"")
+    }
+
+    func testDoesNotReadRestOfFile() throws {
+        try folder.write("0123456789", to: "www/index.html")
+        let size = 1 << 50
+        let file = try FileHandle(
+            forWritingTo: folder.served.appendingPathComponent("index.html")
+        )
+        try file.truncate(atOffset: UInt64(size))
+        try file.close()
+
+        try assertRange("bytes=4-6", is: 206, "456", "bytes 4-6/\(size)")
+    }
 }

@@ -1,0 +1,4 @@
+body: Large audio and video files now start and skip much faster, both in your web app and from path handlers. Only the part of the file that the player asks for is sent, instead of the whole file each time.
+time: 2026-12-27T17:45:50.381391-07:00
+custom:
+    Platforms: iOS
