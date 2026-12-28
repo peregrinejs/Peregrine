@@ -7,7 +7,7 @@ export default function generateId(): string {
     typeof crypto === 'undefined' ? array : crypto.getRandomValues(array)
 
   while (count--) {
-    id += (values[count] & 46_655).toString(36).padStart(3, '_')
+    id += (values[count] % 46_656).toString(36).padStart(3, '_')
   }
 
   return id
