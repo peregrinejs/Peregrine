@@ -1,0 +1,4 @@
+body: If one path handler is inside another, such as `photos` and `photos/new`, the more specific one is now always used. Before, it was random which of them answered.
+time: 2026-12-28T16:08:08.817463-07:00
+custom:
+    Platforms: iOS

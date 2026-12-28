@@ -18,7 +18,21 @@ private final class ResponseRecorder: ServerResponseHandler {
     func didFinish() {}
 }
 
+private struct NamedPathHandler: PathHandler {
+    let name: String
+
+    func handle(path: String) -> PathHandlerResponse {
+        PathHandlerResponse(
+            statusCode: 200,
+            responseHeaders: ["Content-Type": "text/plain; charset=utf-8"],
+            data: Data("\(name): \(path)".utf8)
+        )
+    }
+}
+
 final class RPCServerTests: XCTestCase {
+    private let folders = ["a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/e", "a/b/c/d/e/f"]
+
     private func response(to url: String, line: UInt = #line) throws -> ResponseRecorder {
         let server = RPCServer(
             configuration: RPCServer.Configuration(
@@ -30,7 +44,9 @@ final class RPCServerTests: XCTestCase {
                     "a?b#c%2F é😀": { $0.respond(with: "Special!") }
                 ],
                 observables: nil,
-                pathHandlers: nil
+                pathHandlers: Dictionary(
+                    uniqueKeysWithValues: folders.map { ($0, NamedPathHandler(name: $0)) }
+                )
             )
         )
         let recorder = ResponseRecorder()
@@ -154,5 +170,21 @@ final class RPCServerTests: XCTestCase {
                 url
             )
         }
+    }
+
+    func testUsesPathHandlerWithLongestMatch() throws {
+        for folder in folders {
+            try assertResponse(
+                to: "peregrine:///__user__/\(folder)/x.txt",
+                is: 200,
+                "\(folder): x.txt"
+            )
+        }
+    }
+
+    func testRespondsWithErrorWithoutPathHandler() throws {
+        let url = "peregrine:///__user__/other/x.txt"
+
+        try assertResponse(to: url, is: 404, "No path handler found for URL: \(url).")
     }
 }

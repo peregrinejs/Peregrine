@@ -31,6 +31,7 @@ extension RPCServer {
                         handler: pathHandler
                     )
                 }
+                .sorted { $0.baseURL.pathComponents.count > $1.baseURL.pathComponents.count }
             } else {
                 self.pathMatchers = nil
             }
