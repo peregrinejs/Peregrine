@@ -118,11 +118,13 @@ export default class AndroidConnection implements Connection {
 
   send(data: SendableData): void {
     assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
-    assert(
-      data.type !== 'invoke' ||
+
+    if (data.type === 'invoke') {
+      assert(
         !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
-      'Binary data is not supported on Android.',
-    )
+        'Binary data is not supported on Android.',
+      )
+    }
 
     this.port.postMessage(JSON.stringify(data))
   }
