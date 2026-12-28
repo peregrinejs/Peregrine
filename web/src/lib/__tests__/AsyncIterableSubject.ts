@@ -219,6 +219,7 @@ it('should fail the waiting request after an error, and finish the others', asyn
     { status: 'rejected', reason: error },
     { status: 'fulfilled', value: end },
   ])
+  expect(await reader.next()).toEqual(end)
 })
 
 it('should fail once after the queued values', async () => {
@@ -245,4 +246,166 @@ it('should free values that have been read or discarded', async () => {
   expect(read.deref()).toBeUndefined()
   expect(discarded.deref()).toBeUndefined()
   subject.done() // keeps the subject itself in memory until here
+})
+
+it('should finish a reader that starts after it is done', async () => {
+  const subject = new AsyncIterableSubject<number>()
+  subject.done()
+  subject.done()
+  subject.next(1)
+  const reader = iterate(subject)
+
+  expect(await reader.next()).toEqual(end)
+  expect(await reader.next()).toEqual(end)
+})
+
+it('should answer from the queue first when there are more requests than values', async () => {
+  const subject = new AsyncIterableSubject<number>()
+  const reader = iterate(subject)
+  subject.next(1)
+  subject.next(2)
+  const results = Promise.all([reader.next(), reader.next(), reader.next()])
+  subject.next(3)
+  subject.next(4)
+
+  expect(await results).toEqual([
+    { value: 1, done: false },
+    { value: 2, done: false },
+    { value: 3, done: false },
+  ])
+  expect(await reader.next()).toEqual({ value: 4, done: false })
+})
+
+it('should queue values that arrive while a loop is busy', async () => {
+  const subject = new AsyncIterableSubject<number>()
+  const values: number[] = []
+  subject.next(1)
+
+  for await (const value of subject) {
+    if (value === 1) {
+      subject.next(2)
+      await wait(1)
+      subject.next(3)
+      subject.done()
+      await wait(1)
+    }
+
+    values.push(value)
+  }
+
+  expect(values).toEqual([1, 2, 3])
+})
+
+it('should not wait for a value that is a promise', async () => {
+  const subject = new AsyncIterableSubject<Promise<number>>()
+  const reader = iterate(subject)
+  const never = new Promise<number>(() => {})
+  const waiting = reader.next()
+  subject.next(never)
+  subject.next(never)
+
+  expect((await waiting).value).toBe(never) // eslint-disable-line unicorn/no-await-expression-member
+  expect((await reader.next()).value).toBe(never) // eslint-disable-line unicorn/no-await-expression-member
+})
+
+it.each([
+  ['undefined', undefined],
+  ['null', null],
+  ['an empty string', ''],
+])('should throw an error that is %s', async (_, error) => {
+  const queued = new AsyncIterableSubject<number>()
+  queued.error(error)
+  const waiting = new AsyncIterableSubject<number>()
+  const request = iterate(waiting).next()
+  waiting.error(error)
+
+  await expect(iterate(queued).next()).rejects.toBe(error)
+  await expect(request).rejects.toBe(error)
+})
+
+it('should keep only the first end', async () => {
+  const failed = new AsyncIterableSubject<number>()
+  const error = new Error('first')
+  failed.error(error)
+  failed.error(new Error('second'))
+  failed.done()
+  failed.next(1)
+  const reader = iterate(failed)
+  await expect(reader.next()).rejects.toBe(error)
+  expect(await reader.next()).toEqual(end)
+
+  const finished = new AsyncIterableSubject<number>()
+  finished.done()
+  finished.error(error)
+  expect(await iterate(finished).next()).toEqual(end)
+})
+
+it('should end a loop with the error', async () => {
+  const subject = new AsyncIterableSubject<number>()
+  const values: number[] = []
+  const error = new Error('No')
+
+  const read = async () => {
+    for await (const value of subject) {
+      values.push(value)
+    }
+  }
+
+  const reading = read()
+  subject.next(1)
+  subject.next(2)
+  subject.error(error)
+
+  await expect(reading).rejects.toBe(error)
+  expect(values).toEqual([1, 2])
+})
+
+it('should not throw an error into a reader that has returned', async () => {
+  const subject = new AsyncIterableSubject<number>()
+  const reader = iterate(subject)
+  const request = reader.next()
+  await reader.return()
+  subject.error(new Error('No'))
+
+  expect(await request).toEqual(end)
+  expect(await reader.next()).toEqual(end)
+})
+
+it('should finish all requests when an error is thrown into the reader', async () => {
+  const subject = new AsyncIterableSubject<number>()
+  const reader = iterate(subject)
+  const results = [reader.next(), reader.next()]
+
+  await expect(reader.throw(new Error('failure'))).rejects.toThrow('failure')
+  expect(await Promise.all(results)).toEqual([end, end])
+
+  const newReader = iterate(subject)
+  subject.next(1)
+  expect(await newReader.next()).toEqual({ value: 1, done: false })
+})
+
+it('should wait for the value passed to return', async () => {
+  const reader = iterate(new AsyncIterableSubject<number>())
+
+  expect(await reader.return(Promise.resolve('value'))).toEqual({
+    value: 'value',
+    done: true,
+  })
+  expect(await reader.return()).toEqual(end)
+})
+
+it('should not disturb a new reader when an old one returns again', async () => {
+  const subject = new AsyncIterableSubject<number>()
+  const oldReader = iterate(subject)
+  await oldReader.return()
+
+  const reader = iterate(subject)
+  const request = reader.next()
+  subject.next(1)
+  subject.next(2)
+  await oldReader.return()
+  await expect(oldReader.throw(new Error('failure'))).rejects.toThrow('failure')
+
+  expect(await request).toEqual({ value: 1, done: false })
+  expect(await reader.next()).toEqual({ value: 2, done: false })
 })
