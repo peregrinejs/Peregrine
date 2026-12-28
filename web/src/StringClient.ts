@@ -26,7 +26,9 @@ export interface StringClientConfig extends ClientConfig {
   readonly connector?: Connector
 }
 
-export default class StringClient<T extends RemoteInterface> implements Client {
+export default class StringClient<
+  T extends RemoteInterface,
+> implements Client<T> {
   private readonly _config: StringClientConfig
 
   private readonly _functionCache: Map<
@@ -45,14 +47,6 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     return connector.url(path.replace(/^\/+/, ''))
   }
 
-  /**
-   * Get a remote interface endpoint by name.
-   *
-   * This will return a handle to either a remote function or remote
-   * observable.
-   *
-   * @param name - The name of the remote function or observable.
-   */
   get<N extends keyof T>(name: N): T[N] {
     assert(typeof name === 'string', ErrorMessages.BAD_ENDPOINT_NAME)
 
@@ -89,12 +83,6 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     return fn as T[N]
   }
 
-  /**
-   * Invoke a remote function by name.
-   *
-   * @param name - The name of the remote function.
-   * @param arg - The argument of the remote function, if any.
-   */
   invoke<N extends keyof RemoteFunctions<T>>(
     name: N,
     arg?: Parameters<RemoteFunctions<T>[N]>[0],
