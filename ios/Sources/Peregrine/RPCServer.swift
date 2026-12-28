@@ -120,7 +120,7 @@ internal final class RPCServer: Server, ServerProtocol {
             }
 
             respond(
-                to: url,
+                to: request,
                 usingMatcher: matcher,
                 usingHandler: handler
             )
@@ -152,11 +152,13 @@ internal final class RPCServer: Server, ServerProtocol {
     }
 
     private func respond(
-        to url: URL,
+        to request: URLRequest,
         usingMatcher matcher: PathMatcher,
         usingHandler handler: ServerResponseHandler
     ) {
+        let url = request.url! // swiftlint:disable:this force_unwrapping
         let response = matcher.handle(url: url)
+            .part(request.value(forHTTPHeaderField: "Range"))
 
         let httpResponse = HTTPURLResponse(
             url: url,

@@ -42,6 +42,8 @@ final class SchemeHandlerTests: XCTestCase {
             to: "www/index.html"
         )
 
+        try folder.write("0123456789", to: "www/part.txt")
+
         frame = WebFrame(
             configuration: WebFrame.Configuration(
                 baseURL: folder.served,
@@ -64,7 +66,10 @@ final class SchemeHandlerTests: XCTestCase {
                     }
                 ],
                 observables: ["event$": events.eraseToAnyPublisher()],
-                pathHandlers: ["block": blocker]
+                pathHandlers: [
+                    "block": blocker,
+                    "files": InternalStoragePathHandler(directory: folder.served)
+                ]
             )
         )
         // Outside a window, the first page can stop loading on a new simulator.
@@ -186,6 +191,32 @@ final class SchemeHandlerTests: XCTestCase {
         blocker.unblock.signal()
 
         assertPageStillWorks()
+    }
+
+    func testPartsAreServedDuringAborts() throws {
+        let read = expectation(description: "Parts read")
+        frame.webView.callAsyncJavaScript(
+            """
+            const part = async (url, range, signal) => {
+                const response = await fetch(url, { headers: { Range: range }, signal });
+                return `${response.status} ${await response.text()}`;
+            };
+            const urls = ['app:///part.txt', 'peregrine:///__user__/files/part.txt'];
+            await Promise.allSettled(Array.from({ length: 200 }, (_, i) => {
+                const controller = new AbortController();
+                setTimeout(() => controller.abort(), i % 20);
+                return part(urls[i % 2], 'bytes=2-', controller.signal);
+            }));
+            return await Promise.all(urls.map((url) => part(url, 'bytes=2-4')));
+            """,
+            arguments: [:],
+            in: nil,
+            in: .page
+        ) { result in
+            XCTAssertEqual(try? result.get() as? [String], ["206 234", "206 234"])
+            read.fulfill()
+        }
+        wait(for: [read], timeout: timeout)
     }
 
     func testEventSentAfterUnsubscribeIsQueued() {

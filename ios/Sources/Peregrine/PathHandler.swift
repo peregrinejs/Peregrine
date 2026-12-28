@@ -31,7 +31,8 @@ public class InternalStoragePathHandler: PathHandler {
         let mimeType: MimeType
         let statusCode: Int
 
-        if let file = url.resolved(inside: directory), let data = try? Data(contentsOf: file) {
+        if let file = url.resolved(inside: directory),
+           let data = try? Data(contentsOf: file, options: .mappedIfSafe) {
             bytes = data
             mimeType = MimeType(forExtension: url.pathExtension)
             statusCode = 200
