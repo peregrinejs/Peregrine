@@ -67,7 +67,11 @@ export default class AndroidTransport implements Transport {
   protected onReceive: (data: ReceivableData) => void
 
   protected port: MessagePort | null = null
-  protected readonly connecting = new Deferred<void>()
+  protected portReceived = new Deferred<void>()
+  protected connection: Promise<void> | null = null
+
+  /** The IDs of the loops that wait for the port. */
+  protected readonly waiting: Set<string> = new Set()
 
   constructor({ rpcURL, context, onReceive }: AndroidTransportOptions) {
     this.rpcURL = rpcURL
@@ -75,8 +79,77 @@ export default class AndroidTransport implements Transport {
     this.onReceive = onReceive
   }
 
-  async connect(): Promise<void> {
+  send(data: SendableData): void {
+    if (data.type === 'invoke') {
+      assert(
+        !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
+        'Binary data is not supported on Android.',
+      )
+    } else if (
+      data.type === 'unsubscribe' &&
+      (this.waiting.delete(data.id) || !this.port)
+    ) {
+      // Its loop was left before the port arrived, or could not subscribe.
+      return
+    }
+
+    const message = JSON.stringify(data)
+
+    if (data.type === 'subscribe') {
+      this.waiting.add(data.id)
+    }
+
+    void this.post(data, message)
+  }
+
+  /**
+   * Send a message once the port is there. Messages keep their order.
+   */
+  private async post(data: SendableData, message: string): Promise<void> {
+    try {
+      await this.connect()
+    } catch (error) {
+      if (this.isWanted(data)) {
+        this.fail(data, error)
+      }
+
+      return
+    }
+
+    if (this.isWanted(data)) {
+      assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
+      this.port.postMessage(message)
+    }
+  }
+
+  private isWanted(data: SendableData): boolean {
+    return data.type !== 'subscribe' || this.waiting.delete(data.id)
+  }
+
+  private fail(data: SendableData, reason: unknown): void {
+    const error = { message: String(reason), code: null }
+
+    if (data.type === 'invoke') {
+      this.onReceive({ type: 'response', id: data.id, status: 'error', error })
+    } else if (data.type === 'subscribe') {
+      this.onReceive({ type: 'event', id: data.id, status: 'error', error })
+    }
+  }
+
+  /**
+   * Connect for the first message. Messages that overlap share one attempt,
+   * and the next message after a failed attempt tries again.
+   */
+  private connect(): Promise<void> {
+    this.connection ??= this.requestPort()
+    return this.connection
+  }
+
+  private async requestPort(): Promise<void> {
     log.debug('Attempting to connect...')
+
+    const portReceived = new Deferred<void>()
+    this.portReceived = portReceived
 
     this.context.addEventListener('message', this.handleContextMessage)
     this.context.addEventListener(
@@ -89,10 +162,11 @@ export default class AndroidTransport implements Transport {
 
       log.debug('Waiting for message port...')
       assert(response.ok, 'Error occurred while connecting.')
-      await this.connecting.promise
+      await portReceived.promise
       log.debug('Connection established!')
     } catch (error) {
       this.close()
+      this.connection = null
       throw error
     }
   }
@@ -114,19 +188,6 @@ export default class AndroidTransport implements Transport {
       this.port.close()
       this.port = null
     }
-  }
-
-  send(data: SendableData): void {
-    assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
-
-    if (data.type === 'invoke') {
-      assert(
-        !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
-        'Binary data is not supported on Android.',
-      )
-    }
-
-    this.port.postMessage(JSON.stringify(data))
   }
 
   private getConnectURL(): URL {
@@ -165,7 +226,7 @@ export default class AndroidTransport implements Transport {
     port.onmessageerror = this.handlePortMessageError
 
     this.port = port
-    this.connecting.resolve()
+    this.portReceived.resolve()
   }
 
   private handleContextMessageError = (event: MessageEvent<unknown>): void => {
@@ -181,7 +242,7 @@ export default class AndroidTransport implements Transport {
 
     log.error(`Received 'messageerror' from context (event: %O)`, event)
 
-    this.connecting.reject(new Error('Could not connect to message port.'))
+    this.portReceived.reject(new Error('Could not connect to message port.'))
   }
 
   private handlePortMessage = (event: MessageEvent<unknown>): void => {

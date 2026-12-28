@@ -4,12 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type Transport from '../Transport'
 import type { SendableData } from '../Transport'
 
-import AndroidConnector from '../AndroidConnector'
-import AndroidTransport from '../AndroidTransport'
 import BaseConnector from '../BaseConnector'
 import { ErrorMessages } from '../Client'
 import assert from '../lib/assert'
-import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -75,8 +72,6 @@ const createClient = async () => {
 
   return { client, connector }
 }
-
-const android = { navigator: { userAgent: 'Android' } } as Window
 
 const range = (length: number) => Array.from({ length }, (_, i) => i + 1)
 
@@ -210,26 +205,6 @@ it('should subscribe when an observable is read, not when it is accessed', async
   expect(second).toEqual([2])
 })
 
-it('should not connect before the first use', async () => {
-  const connector = new TestConnector({ context: android })
-  const connect = vi
-    .spyOn(AndroidConnector, 'connect')
-    .mockResolvedValue(connector as unknown as AndroidConnector)
-  const client = new StringClient<{
-    a$: AsyncIterable<number>
-    echo: (data: string) => Promise<unknown>
-  }>({ context: android })
-  client.get('echo')
-  client.get('a$')
-  await flush()
-  expect(connect).not.toHaveBeenCalled()
-
-  void collect(client.get('a$'))
-  await client.url('test://file')
-  await client.url('test://file')
-  expect(connect).toHaveBeenCalledTimes(1)
-})
-
 it('should not subscribe for a reader that stopped before it connected', async () => {
   const { client, connector } = await createClient()
   const reader = client.get('a$')[Symbol.asyncIterator]()
@@ -333,28 +308,6 @@ it('should ignore events that arrive after a loop stopped', async () => {
   expect(other).toEqual([])
 })
 
-it('should subscribe once for a loop that starts while connecting', async () => {
-  const connector = new TestConnector({ context: android })
-  const connected = new Deferred<void>()
-  vi.spyOn(AndroidConnector, 'connect').mockImplementation(async () => {
-    await connected.promise
-    return connector as unknown as AndroidConnector
-  })
-  const client = new StringClient<{ a$: AsyncIterable<number> }>({
-    context: android,
-  })
-  const values = collect(client.get('a$'))
-  await flush()
-  expect(connector.observers).toHaveLength(0)
-
-  connected.resolve()
-  await flush()
-  expect(connector.observers).toHaveLength(1)
-  connector.emit('a$', 1)
-  await flush()
-  expect(values).toEqual([1])
-})
-
 it('should end a loop with the error when it cannot subscribe', async () => {
   const { client, connector } = await createClient()
   const error = new Error('No')
@@ -388,33 +341,6 @@ type EchoInterface = {
 }
 
 /**
- * Create a client whose connection attempts wait to be settled by the test.
- */
-const createPendingClient = () => {
-  const connector = new TestConnector({ context: android })
-  const attempts: Deferred<void>[] = []
-
-  vi.spyOn(AndroidConnector, 'connect').mockImplementation(async () => {
-    const attempt = new Deferred<void>()
-    attempts.push(attempt)
-    await attempt.promise
-    return connector as unknown as AndroidConnector
-  })
-  vi.spyOn(connector, 'url').mockResolvedValue(new URL('test://file'))
-  vi.spyOn(connector, 'subscribe').mockReturnValue('1')
-  vi.spyOn(connector, 'invoke').mockImplementation(async ({ id, data }) => ({
-    type: 'response',
-    id,
-    status: 'success',
-    data,
-  }))
-
-  const client = new StringClient<EchoInterface>({ context: android })
-
-  return { client, attempts }
-}
-
-/**
  * Get the results of promises, without waiting for those that are pending.
  */
 const settle = (promises: Promise<unknown>[]): Promise<unknown[]> => {
@@ -434,57 +360,6 @@ const settle = (promises: Promise<unknown>[]): Promise<unknown[]> => {
   )
 }
 
-const useAll = (client: StringClient<EchoInterface>) => [
-  client.get('echo')('hi'),
-  client.url('file'),
-  client.get('a$')[Symbol.asyncIterator]().next(),
-]
-
-it('should fail every use that waits for a connection that fails', async () => {
-  const { client, attempts } = createPendingClient()
-  const uses = useAll(client)
-  await flush()
-  expect(attempts).toHaveLength(1)
-  const error = new Error('no connection')
-  attempts[0].reject(error)
-
-  expect(await settle(uses)).toEqual([error, error, error])
-})
-
-it('should connect again on the next use after a connection fails', async () => {
-  const { client, attempts } = createPendingClient()
-  const failing = client.url('file')
-  await flush()
-  attempts[0].reject(new Error('no connection'))
-  await expect(failing).rejects.toThrow('no connection')
-
-  const uses = useAll(client)
-  expect(await settle(uses)).toEqual(['pending', 'pending', 'pending'])
-  expect(attempts).toHaveLength(2)
-  attempts[1].resolve()
-
-  expect(await settle(uses)).toEqual(['hi', new URL('test://file'), 'pending'])
-  expect(attempts).toHaveLength(2)
-})
-
-it('should not leave an unhandled rejection when a connection fails', async () => {
-  const onUnhandledRejection = vi.fn()
-  process.on('unhandledRejection', onUnhandledRejection)
-
-  try {
-    const { client, attempts } = createPendingClient()
-    const reader = client.get('a$')[Symbol.asyncIterator]()
-    await reader.return?.()
-    await flush()
-    attempts[0].reject(new Error('no connection'))
-    await flush()
-  } finally {
-    process.off('unhandledRejection', onUnhandledRejection)
-  }
-
-  expect(onUnhandledRejection).not.toHaveBeenCalled()
-})
-
 it('should fail when the platform is not recognized', async () => {
   const context = { navigator: { userAgent: '' } } as Window
   const client = new StringClient<EchoInterface>({ context })
@@ -495,7 +370,6 @@ it('should fail when the platform is not recognized', async () => {
 })
 
 it('should look up the global window when it connects', async () => {
-  vi.spyOn(AndroidTransport.prototype, 'connect').mockResolvedValue()
   const client = new StringClient<EchoInterface>()
   await expect(client.url('file')).rejects.toThrow(
     'Cannot connect without a `window`.',
@@ -508,7 +382,6 @@ it('should look up the global window when it connects', async () => {
 })
 
 it('should prefer the context option over the global window', async () => {
-  vi.spyOn(AndroidTransport.prototype, 'connect').mockResolvedValue()
   vi.stubGlobal('window', { navigator: { userAgent: '' } })
   const context = { navigator: { userAgent: 'Android' } } as Window
   const client = new StringClient<EchoInterface>({ context })

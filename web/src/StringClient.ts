@@ -41,7 +41,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async url(path: string): Promise<URL> {
-    const connector = await this._connect()
+    const connector = await this._getConnector()
     return await connector.url(path.replace(/^\/+/, ''))
   }
 
@@ -68,7 +68,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     if (!fn) {
       fn = async (data) => {
-        const connector = await this._connect()
+        const connector = await this._getConnector()
         const response = await connector.invoke({
           type: 'invoke',
           id: generateId(),
@@ -114,7 +114,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     const subscribe = async () => {
       try {
-        const connector = await this._connect()
+        const connector = await this._getConnector()
 
         if (reading) {
           const id = connector.subscribe(name, events)
@@ -153,10 +153,10 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   /**
-   * Connect on the first use. Uses that overlap share one attempt, and the
-   * next use after a failed attempt tries again.
+   * Load the connector on the first use. Uses that overlap share one attempt,
+   * and the next use after a failed attempt tries again.
    */
-  private _connect(): Promise<Connector> {
+  private _getConnector(): Promise<Connector> {
     this._connectorPromise ??= this._createConnector()
     return this._connectorPromise
   }
@@ -183,7 +183,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     if (platform === 'android') {
       const { default: AndroidConnector } = await import('./AndroidConnector')
-      return await AndroidConnector.connect({
+      return new AndroidConnector({
         context,
       })
     }

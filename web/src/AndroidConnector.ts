@@ -13,15 +13,7 @@ export default class AndroidConnector extends BaseConnector {
   protected readonly userURL: URL
   protected readonly transport: AndroidTransport
 
-  static async connect(
-    config: Readonly<AndroidConnectorConfig>,
-  ): Promise<AndroidConnector> {
-    const connector = new AndroidConnector(config)
-    await connector.transport.connect()
-    return connector
-  }
-
-  private constructor(config: Readonly<AndroidConnectorConfig>) {
+  constructor(config: Readonly<AndroidConnectorConfig>) {
     super(config)
     this.rpcURL = config.rpcURL ?? new URL('https://peregrine/__rpc__/')
     this.userURL = config.userURL ?? new URL('https://peregrine/__user__/')
