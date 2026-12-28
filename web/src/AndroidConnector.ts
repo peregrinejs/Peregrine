@@ -23,7 +23,7 @@ export default class AndroidConnector extends BaseConnector {
       rpcURL: this.rpcURL,
       context: this.context,
       onReceive: (data) => {
-        this.handleRemoteFunctionResponse(data)
+        this.handleReceivedData(data)
       },
     })
   }

@@ -2,7 +2,7 @@ import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type Connection from '../Connection'
-import type Observer from '../Observer'
+import type { SendableData } from '../Connection'
 
 import AndroidConnector from '../AndroidConnector'
 import BaseConnector from '../BaseConnector'
@@ -12,30 +12,36 @@ import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
 class TestConnector extends BaseConnector {
-  readonly observers: { name: string; observer: Observer }[] = []
+  readonly observers: { id: string; name: string }[] = []
 
   createConnection(): Connection {
     return {
       connect: async () => undefined,
       disconnect: async () => undefined,
-      send: () => undefined,
+      send: (data: SendableData) => {
+        if ('subscribe' in data) {
+          this.observers.push({ id: data.id, name: data.subscribe })
+        } else if ('unsubscribe' in data) {
+          const index = this.observers.findIndex(({ id }) => id === data.id)
+          this.observers.splice(index, 1)
+        }
+      },
       receive: () => undefined,
-      observable: (name) => ({
-        subscribe: (observer) => {
-          const entry = { name, observer }
-          this.observers.push(entry)
-          return {
-            unsubscribe: () => {
-              this.observers.splice(this.observers.indexOf(entry), 1)
-            },
-          }
-        },
-      }),
     }
   }
 
   async url(path: string): Promise<URL> {
     return new URL(path)
+  }
+
+  answer(
+    index: number,
+    event:
+      | { status: 'next'; data: unknown }
+      | { status: 'done' }
+      | { status: 'error'; error: { message: string; code: string | null } },
+  ): void {
+    this.handleReceivedData({ id: this.observers[index].id, ...event })
   }
 
   /**
@@ -44,7 +50,7 @@ class TestConnector extends BaseConnector {
   emit(name: string, data: unknown): void {
     for (const entry of this.observers) {
       if (entry.name === name) {
-        entry.observer.next(data)
+        this.handleReceivedData({ id: entry.id, status: 'next', data })
       }
     }
   }
@@ -184,8 +190,8 @@ it('should subscribe when an observable is read, not when it is accessed', async
   const second = collect(a$)
   expect(connector.observers).toHaveLength(2)
 
-  connector.observers[0].observer.next(1)
-  connector.observers[1].observer.next(2)
+  connector.answer(0, { status: 'next', data: 1 })
+  connector.answer(1, { status: 'next', data: 2 })
   await flush()
   expect(first).toEqual([1])
   expect(second).toEqual([2])
@@ -227,10 +233,10 @@ it('should not subscribe for a reader that stopped before connecting', async () 
 it('should subscribe before a function call that follows', async () => {
   const { client, connector } = await createClient()
   const order: string[] = []
-  const observable = connector.observable.bind(connector)
-  vi.spyOn(connector, 'observable').mockImplementation((...args) => {
+  const subscribe = connector.subscribe.bind(connector)
+  vi.spyOn(connector, 'subscribe').mockImplementation((...args) => {
     order.push('subscribe')
-    return observable(...args)
+    subscribe(...args)
   })
   vi.spyOn(connector, 'invoke').mockImplementation(async ({ id }) => {
     order.push('call')
@@ -269,9 +275,8 @@ it('should unsubscribe when a loop breaks', async () => {
 it('should end a loop after the last event', async () => {
   const { client, connector } = await createClient()
   const reader = client.get('a$')[Symbol.asyncIterator]()
-  const [{ observer }] = connector.observers
-  observer.next(1)
-  observer.done()
+  connector.answer(0, { status: 'next', data: 1 })
+  connector.answer(0, { status: 'done' })
 
   expect(await reader.next()).toEqual({ value: 1, done: false })
   expect(await reader.next()).toEqual({ value: undefined, done: true })
@@ -279,16 +284,28 @@ it('should end a loop after the last event', async () => {
   expect(connector.observers).toHaveLength(0)
 })
 
+it('should not subscribe again to an observable that is done', async () => {
+  const { client, connector } = await createClient()
+  const reader = client.get('a$')[Symbol.asyncIterator]()
+  connector.answer(0, { status: 'next', data: 1 })
+  connector.answer(0, { status: 'done' })
+  await client.disconnect()
+  await client.connect()
+
+  expect(connector.observers).toHaveLength(0)
+  expect(await reader.next()).toEqual({ value: 1, done: false })
+  expect(await reader.next()).toEqual({ value: undefined, done: true })
+})
+
 it('should throw an error once, after the last event', async () => {
   const { client, connector } = await createClient()
   const reader = client.get('a$')[Symbol.asyncIterator]()
-  const [{ observer }] = connector.observers
-  const error = new Error('No')
-  observer.next(1)
-  observer.error(error)
+  const error = { message: 'No', code: 'NO' }
+  connector.answer(0, { status: 'next', data: 1 })
+  connector.answer(0, { status: 'error', error })
 
   expect(await reader.next()).toEqual({ value: 1, done: false })
-  await expect(reader.next()).rejects.toBe(error)
+  await expect(reader.next()).rejects.toMatchObject(error)
   expect(await reader.next()).toEqual({ value: undefined, done: true })
   expect(connector.observers).toHaveLength(0)
 })
@@ -297,14 +314,13 @@ it('should answer waiting requests in order when an observable fails', async () 
   const { client, connector } = await createClient()
   const reader = client.get('a$')[Symbol.asyncIterator]()
   const requests = [reader.next(), reader.next(), reader.next()]
-  const [{ observer }] = connector.observers
-  const error = new Error('No')
-  observer.next(1)
-  observer.error(error)
+  const error = { message: 'No', code: 'NO' }
+  connector.answer(0, { status: 'next', data: 1 })
+  connector.answer(0, { status: 'error', error })
 
   expect(await settle(requests)).toEqual([
     { value: 1, done: false },
-    error,
+    expect.objectContaining({ name: 'ClientError', ...error }),
     { value: undefined, done: true },
   ])
 })

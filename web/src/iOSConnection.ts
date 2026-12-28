@@ -5,8 +5,9 @@ import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type { RemoteFunctionError } from './RemoteFunctionResponse'
 
 import { ErrorMessages } from './Client'
-import iOSObservable from './iOSObservable'
 import assert from './lib/assert'
+import generateId from './lib/generateId'
+import { log } from './lib/log'
 import { toRemoteFunctionError } from './RemoteFunctionResponse'
 
 export interface iOSConnectionOptions {
@@ -17,9 +18,10 @@ export interface iOSConnectionOptions {
 
 export default class iOSConnection implements Connection {
   protected rpcURL: URL
-  readonly context: Window
+  protected context: Window
   protected onReceive: (data: ReceivableData) => void
 
+  protected readonly subscriptions: Map<string, AbortController> = new Map()
   protected connected = false
 
   constructor({ rpcURL, context, onReceive }: iOSConnectionOptions) {
@@ -33,26 +35,122 @@ export default class iOSConnection implements Connection {
   }
 
   async disconnect(): Promise<void> {
+    for (const subscription of this.subscriptions.values()) {
+      subscription.abort()
+    }
+
+    this.subscriptions.clear()
     this.connected = false
+
+    log.debug('Disconnected.')
   }
 
   send(data: SendableData): void {
     assert(this.connected, ErrorMessages.NOT_CONNECTED)
-    // Throw here, so that the caller gets this error and not an error response.
-    const invokeURL = this.getURL('invoke', data.function)
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.sendRemoteFunctionRequest(data, invokeURL)
+
+    if ('subscribe' in data) {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      this.subscribe(data.id, data.subscribe)
+    } else if ('unsubscribe' in data) {
+      this.subscriptions.get(data.id)?.abort()
+      this.subscriptions.delete(data.id)
+    } else {
+      // Throw here, so that the caller gets this error and not an error response.
+      const invokeURL = this.getURL('invoke', data.function)
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      this.sendRemoteFunctionRequest(data, invokeURL)
+    }
   }
 
   receive(data: ReceivableData): void {
     this.onReceive(data)
   }
 
-  observable(name: string): iOSObservable {
-    return new iOSObservable(this, name)
+  /**
+   * Request events until the observable ends. Each response has all events that
+   * wait on the native side, and is empty after the last one.
+   */
+  private async subscribe(id: string, name: string): Promise<void> {
+    const controller = new AbortController()
+    const { signal } = controller
+    let nativeId = id
+    let subscribed = false
+
+    this.subscriptions.set(id, controller)
+
+    try {
+      while (!signal.aborted) {
+        const url = this.getURL('subscribe', name, nativeId)
+        let response: Response
+        let events = ''
+
+        try {
+          response = await this.context.fetch(url.href, { signal })
+
+          if (response.ok) {
+            subscribed = true
+            events = await response.text()
+          }
+        } catch (error) {
+          if (!subscribed || signal.aborted) {
+            throw error
+          }
+
+          // iOS breaks requests when the user leaves the page, and can restore
+          // the page later. The broken response may have had events, so start again.
+          await this.waitForPage()
+          await this.unsubscribe(nativeId)
+          nativeId = generateId()
+          continue
+        }
+
+        if (signal.aborted) {
+          return
+        }
+
+        if (!response.ok) {
+          const error = await this.getErrorFromFetchResponse(response)
+          this.receive({ id, status: 'error', error })
+          return
+        }
+
+        if (!events) {
+          this.receive({ id, status: 'done' })
+          return
+        }
+
+        for (const data of JSON.parse(events) as unknown[]) {
+          this.receive({ id, status: 'next', data })
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        this.receive({
+          id,
+          status: 'error',
+          error: { message: String(error), code: null },
+        })
+      }
+    } finally {
+      await this.unsubscribe(nativeId)
+    }
   }
 
-  getURL(
+  private async unsubscribe(nativeId: string): Promise<void> {
+    try {
+      await this.context.fetch(this.getURL('unsubscribe', nativeId).href)
+    } catch {
+      // The native side ends the subscription of a page that is gone.
+    }
+  }
+
+  private async waitForPage(): Promise<void> {
+    await new Promise((resolve) => {
+      this.context.addEventListener('pageshow', resolve, { once: true })
+    })
+  }
+
+  private getURL(
     operation: 'invoke' | 'subscribe' | 'unsubscribe',
     name: string,
     id?: string,
@@ -151,7 +249,7 @@ export default class iOSConnection implements Connection {
    * Native functions fail with JSON, but the native server itself answers in
    * plain text, for example if it does not know the operation.
    */
-  async getErrorFromFetchResponse(
+  private async getErrorFromFetchResponse(
     response: Response,
   ): Promise<RemoteFunctionError> {
     if (this.getMimeType(response) === 'text/plain') {

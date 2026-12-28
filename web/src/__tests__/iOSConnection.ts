@@ -442,7 +442,9 @@ it('should throw the error for an observable that cannot be read', async () => {
   expect(unknown).toEqual([
     expect.objectContaining({ name: 'ClientError', ...error }),
   ])
-  expect(unreachable).toEqual([new TypeError('Load failed')])
+  expect(unreachable).toEqual([
+    expect.objectContaining({ message: 'TypeError: Load failed', code: null }),
+  ])
   expect(unsupported).toEqual([
     expect.objectContaining({
       message: expect.stringContaining(
@@ -459,7 +461,12 @@ it('should abort the request when an event is malformed', async () => {
   await wait(0)
   requests[0].respond('[{')
   await wait(0)
-  expect(values).toEqual([expect.any(SyntaxError)])
+  expect(values).toEqual([
+    expect.objectContaining({
+      name: 'ClientError',
+      message: expect.stringContaining('SyntaxError') as string,
+    }),
+  ])
   expect(requests[0].signal.aborted).toBe(true)
 })
 

@@ -5,10 +5,10 @@ import type Data from './Data'
 import { ErrorMessages } from './Client'
 import ClientError from './ClientError'
 import assert from './lib/assert'
+import AsyncIterableSubject from './lib/AsyncIterableSubject'
 import generateId from './lib/generateId'
 import isNonNull from './lib/isNonNull'
 import { detectPlatform } from './lib/Platform'
-import ObservableReader from './ObservableReader'
 
 export type RemoteFunction<I, O> = (arg: I) => Promise<O>
 export type RemoteObservable<T> = AsyncIterable<T>
@@ -33,10 +33,13 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     RemoteFunction<unknown, unknown>
   > = new Map()
 
-  private readonly _readers: Set<ObservableReader> = new Set()
+  private readonly _subscriptions: Map<
+    string,
+    { name: string; events: AsyncIterableSubject<unknown> }
+  > = new Map()
 
-  private _connecting: Promise<Connector> | null = null
-  private _connector: Connector | null = null
+  private _connector: Promise<Connector> | null = null
+  private _connectedConnector: Connector | null = null
   private _disconnecting: Promise<void> | null = null
 
   constructor(config: StringClientConfig = {}) {
@@ -44,14 +47,14 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async connect(context: Window = globalThis.window): Promise<void> {
-    const connecting = (this._connecting ??= this._connect(context))
+    const connecting = (this._connector ??= this._connect(context))
 
     try {
       await connecting
     } catch (error) {
       // Calls to `disconnect()` and `connect()` may have replaced it.
-      if (this._connecting === connecting) {
-        this._connecting = null
+      if (this._connector === connecting) {
+        this._connector = null
       }
 
       throw error
@@ -59,15 +62,15 @@ export default class StringClient<T extends RemoteInterface> implements Client {
   }
 
   async disconnect(): Promise<void> {
-    assert(isNonNull(this._connecting), ErrorMessages.NOT_CONNECTED)
-    this._disconnecting = this._disconnect(this._connecting)
-    this._connecting = null
+    assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
+    this._disconnecting = this._disconnect(this._connector)
+    this._connector = null
     await this._disconnecting
   }
 
   async url(path: string): Promise<URL> {
-    assert(isNonNull(this._connecting), ErrorMessages.NOT_CONNECTED)
-    const connector = await this._connecting
+    assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
+    const connector = await this._connector
     return await connector.url(path.replace(/^\/+/, ''))
   }
 
@@ -84,7 +87,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     if (name.endsWith('$')) {
       const observable: RemoteObservable<unknown> = {
-        [Symbol.asyncIterator]: () => this._read(name),
+        [Symbol.asyncIterator]: () => this._subscribe(name),
       }
 
       return observable as T[N]
@@ -94,8 +97,8 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     if (!fn) {
       fn = async (data) => {
-        assert(isNonNull(this._connecting), ErrorMessages.NOT_CONNECTED)
-        const connector = await this._connecting
+        assert(isNonNull(this._connector), ErrorMessages.NOT_CONNECTED)
+        const connector = await this._connector
         const response = await connector.invoke({
           id: generateId(),
           function: name,
@@ -130,18 +133,41 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     return fn(arg) as ReturnType<RemoteFunctions<T>[N]>
   }
 
-  private _read(name: string): ObservableReader {
-    const reader = new ObservableReader(name, () => {
-      this._readers.delete(reader)
-    })
+  private _subscribe(name: string): AsyncIterator<unknown> {
+    const id = generateId()
+    const events = new AsyncIterableSubject<unknown>()
+    const iterator = events[Symbol.asyncIterator]()
 
-    this._readers.add(reader)
-
-    if (this._connector) {
-      reader.subscribe(this._connector)
+    const unsubscribe = () => {
+      this._subscriptions.delete(id)
+      this._connectedConnector?.unsubscribe(id)
     }
 
-    return reader
+    // Without a connection, it subscribes in `connect()`.
+    this._subscriptions.set(id, { name, events })
+    this._connectedConnector?.subscribe(id, name, events)
+
+    return {
+      next: async () => {
+        try {
+          const result = await iterator.next()
+
+          if (result.done) {
+            unsubscribe()
+          }
+
+          return result
+        } catch (error) {
+          unsubscribe()
+          throw error
+        }
+      },
+      return: async () => {
+        unsubscribe()
+        await iterator.return?.()
+        return { value: undefined, done: true }
+      },
+    }
   }
 
   private async _connect(context: Window): Promise<Connector> {
@@ -151,10 +177,12 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
     const connector = await this._loadConnector(context)
     await connector.connect()
-    this._connector = connector
+    this._connectedConnector = connector
 
-    for (const reader of this._readers) {
-      reader.subscribe(connector)
+    for (const [id, { name, events }] of this._subscriptions) {
+      if (!events.isDone) {
+        connector.subscribe(id, name, events)
+      }
     }
 
     return connector
@@ -162,10 +190,10 @@ export default class StringClient<T extends RemoteInterface> implements Client {
 
   private async _disconnect(connecting: Promise<Connector>): Promise<void> {
     const connector = await connecting
-    this._connector = null
+    this._connectedConnector = null
 
-    for (const reader of this._readers) {
-      reader.unsubscribe()
+    for (const id of this._subscriptions.keys()) {
+      connector.unsubscribe(id)
     }
 
     await connector.disconnect()

@@ -1,11 +1,11 @@
 import type Connector from './Connector'
+import type AsyncIterableSubject from './lib/AsyncIterableSubject'
 import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type { RemoteFunction, RemoteObservable } from './StringClient'
 
 import { ErrorMessages } from './Client'
 import assert from './lib/assert'
-import LocalObservable from './LocalObservable'
 
 export type LocalConnectorInterface = Record<
   string,
@@ -20,6 +20,9 @@ export default class LocalConnector<
   T extends LocalConnectorInterface,
 > implements Connector {
   protected readonly interface: T
+  protected readonly subscriptions: Map<string, AsyncIterableSubject<unknown>> =
+    new Map()
+
   protected connected = false
 
   constructor(config: LocalConnectorConfig<T>) {
@@ -31,6 +34,8 @@ export default class LocalConnector<
   }
 
   async disconnect(): Promise<void> {
+    // TODO: cancel async iterators
+    this.subscriptions.clear()
     this.connected = false
   }
 
@@ -67,9 +72,45 @@ export default class LocalConnector<
     return new URL(path)
   }
 
-  observable(name: string): LocalObservable {
-    return new LocalObservable(
+  subscribe(
+    id: string,
+    name: string,
+    events: AsyncIterableSubject<unknown>,
+  ): void {
+    this.subscriptions.set(id, events)
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    this.subscribeToObservable(
+      id,
       this.interface[name] as () => RemoteObservable<unknown>,
+      events,
     )
+  }
+
+  unsubscribe(id: string): void {
+    this.subscriptions.delete(id)
+  }
+
+  private async subscribeToObservable(
+    id: string,
+    observable: () => RemoteObservable<unknown>,
+    events: AsyncIterableSubject<unknown>,
+  ): Promise<void> {
+    try {
+      for await (const data of observable()) {
+        if (!this.subscriptions.has(id)) {
+          return
+        }
+
+        events.next(data)
+      }
+
+      if (this.subscriptions.delete(id)) {
+        events.done()
+      }
+    } catch (error) {
+      if (this.subscriptions.delete(id)) {
+        events.error(error)
+      }
+    }
   }
 }
