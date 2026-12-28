@@ -8,7 +8,7 @@ internal final class RPCServer: Server, ServerProtocol {
     internal let configuration: Configuration
 
     // Use only on the main thread.
-    private var subscriptions: [ObjectIdentifier: AnyCancellable] = [:]
+    private var subscriptions: [String: Subscription] = [:]
 
     internal init(configuration: Configuration) {
         self.configuration = configuration
@@ -82,8 +82,11 @@ internal final class RPCServer: Server, ServerProtocol {
                     usingHandler: handler
                 )
             }
-        case let .subscribe(observable):
-            subscribe(to: observable, request: request, usingHandler: handler)
+        case let .subscribe(observable, id):
+            subscribe(to: observable, id: id, request: request, usingHandler: handler)
+        case let .unsubscribe(id):
+            DispatchQueue.main.sync { subscriptions[id] = nil }
+            respond(to: request, with: Response(Data(), status: .success), usingHandler: handler)
         case let .user(url):
             guard let matchers = configuration.pathMatchers else {
                 respondWithNotFound(
@@ -161,7 +164,7 @@ internal final class RPCServer: Server, ServerProtocol {
     }
 
     internal func stopResponding(to handler: ServerResponseHandler) {
-        subscriptions[handler.id] = nil
+        subscriptions = subscriptions.filter { !$0.value.isWaiting(with: handler) }
     }
 
     private func invoke(
@@ -187,6 +190,7 @@ internal final class RPCServer: Server, ServerProtocol {
 
     private func subscribe(
         to observableKey: String,
+        id: String,
         request: URLRequest,
         usingHandler handler: ServerResponseHandler
     ) {
@@ -205,7 +209,7 @@ internal final class RPCServer: Server, ServerProtocol {
 
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let httpHeaders = headers()
-            .merging(["Content-Type": "application/x-ndjson"]) { $1 }
+            .merging(["Content-Type": "application/json"]) { $1 }
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: 200,
@@ -220,24 +224,12 @@ internal final class RPCServer: Server, ServerProtocol {
         DispatchQueue.main.sync {
             guard handler.isActive else { return }
 
-            subscriptions[handler.id] = observable
-                .compactMap { $0 }
-                .sink(
-                    receiveCompletion: { [weak self] _ in
-                        handler.didFinish()
-                        DispatchQueue.main.async { self?.stopResponding(to: handler) }
-                    },
-                    receiveValue: { event in
-                        handler.didReceive(bytes: event.data + Data("\n".utf8))
+            let subscription = subscriptions[id] ?? Subscription(to: observable) { [weak self] in
+                self?.subscriptions[id] = nil
+            }
 
-                        log(
-                            """
-                            Observable '\(observableKey)' sent \(event.data.count) bytes.
-                            """,
-                            level: .debug
-                        )
-                    }
-                )
+            subscriptions[id] = subscription
+            subscription.request(usingHandler: handler)
         }
     }
 }

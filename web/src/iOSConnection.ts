@@ -8,6 +8,7 @@ import type { RemoteFunctionError } from './RemoteFunctionResponse'
 import { ErrorMessages } from './Client'
 import ClientError from './ClientError'
 import assert from './lib/assert'
+import generateId from './lib/generateId'
 import { toRemoteFunctionError } from './RemoteFunctionResponse'
 
 export interface iOSConnectionOptions {
@@ -59,80 +60,88 @@ export default class iOSConnection implements Connection {
     }
   }
 
+  /**
+   * Request events until the observable ends. Each response is a JSON array with
+   * all events that wait on the native side. It is empty after the last event.
+   */
   private async subscribe(
     name: string,
     observer: Observer,
     signal: AbortSignal,
   ): Promise<void> {
+    let id = generateId()
+    let subscribed = false
+
     try {
-      const { href } = this.getURL('subscribe', name)
-      let response = await this.context.fetch(href, { signal })
+      for (;;) {
+        const { href } = this.getURL('subscribe', name, id)
+        let response: Response
+        let text = ''
 
-      while (!(await this.readEvents(response, observer, signal))) {
-        // iOS breaks the stream when the user leaves the page, and can restore
-        // the page later. A request before that would fail.
-        await new Promise((resolve) => {
-          this.context.addEventListener('pageshow', resolve, { once: true })
-        })
-        response = await this.context.fetch(href, { signal })
-      }
+        try {
+          response = await this.context.fetch(href, { signal })
 
-      if (!signal.aborted) {
-        observer.done()
+          if (response.ok) {
+            subscribed = true
+            text = await response.text()
+          }
+        } catch (error) {
+          if (!subscribed || signal.aborted) {
+            throw error
+          }
+
+          // iOS breaks requests when the user leaves the page, and can restore
+          // the page later. A request before that would fail.
+          await new Promise((resolve) => {
+            this.context.addEventListener('pageshow', resolve, { once: true })
+          })
+          // The broken response may have had events, so start again.
+          await this.unsubscribe(id)
+          id = generateId()
+          continue
+        }
+
+        if (!response.ok) {
+          throw ClientError.fromRemoteFunctionError(
+            await this.getErrorFromFetchResponse(response),
+          )
+        }
+
+        if (signal.aborted) {
+          return
+        }
+
+        if (!text) {
+          observer.done()
+          return
+        }
+
+        for (const data of JSON.parse(text) as unknown[]) {
+          observer.next(data)
+        }
       }
     } catch (error) {
       if (!signal.aborted) {
         observer.error(error)
       }
+    } finally {
+      await this.unsubscribe(id)
     }
   }
 
-  /**
-   * Read events, which are lines of JSON. An empty line is an event without data.
-   *
-   * @returns false if the stream breaks before its end.
-   */
-  private async readEvents(
-    response: Response,
-    observer: Observer,
-    signal: AbortSignal,
-  ): Promise<boolean> {
-    if (!response.ok) {
-      throw ClientError.fromRemoteFunctionError(
-        await this.getErrorFromFetchResponse(response),
-      )
-    }
-
-    assert(response.body, ErrorMessages.BAD_RESPONSE)
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let text = ''
-
-    for (;;) {
-      let chunk: ReadableStreamReadResult<Uint8Array>
-
-      try {
-        chunk = await reader.read()
-      } catch {
-        return signal.aborted
-      }
-
-      if (chunk.done || signal.aborted) {
-        return true
-      }
-
-      const lines = (
-        text + decoder.decode(chunk.value, { stream: true })
-      ).split('\n')
-      text = lines.pop() ?? ''
-
-      for (const line of lines) {
-        observer.next(line ? JSON.parse(line) : null)
-      }
+  private async unsubscribe(id: string): Promise<void> {
+    try {
+      await this.context.fetch(this.getURL('unsubscribe', id).href)
+    } catch {
+      // The native side ends the subscription of a page that is gone.
     }
   }
 
-  private getURL(operation: 'invoke' | 'subscribe', name: string): URL {
+  private getURL(
+    operation: 'invoke' | 'subscribe' | 'unsubscribe',
+    name: string,
+    id?: string,
+  ): URL {
     // The native side reads the name from one path component. URL parsing
     // removes `.` and `..` even when they are escaped, and iOS splits the path
     // at an escaped slash too, which would use another name.
@@ -141,7 +150,8 @@ export default class iOSConnection implements Connection {
       `${operation === 'invoke' ? 'Function' : 'Observable'} name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
     )
 
-    return new URL(`${operation}/${encodeURIComponent(name)}`, this.rpcURL)
+    const path = `${operation}/${encodeURIComponent(name)}`
+    return new URL(id ? `${path}/${id}` : path, this.rpcURL)
   }
 
   private async sendRemoteFunctionRequest(

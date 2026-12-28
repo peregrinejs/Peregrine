@@ -23,21 +23,28 @@ private let page = #"""
     const events = [];
     const subscribe = async (name, signal) => {
         const received = [];
-        events.push(received);
-        const url = `peregrine:///__rpc__/subscribe/${encodeURIComponent(name)}`;
-        const { body } = await fetch(url, { signal });
-        const reader = body.getReader();
-        const decoder = new TextDecoder();
-        let text = '';
+        const id = events.push(received);
+        const url = `peregrine:///__rpc__/subscribe/${encodeURIComponent(name)}/${id}`;
         for (;;) {
-            const { value, done } = await reader.read();
-            if (done) return received.push('done');
-            const lines = (text + decoder.decode(value, { stream: true })).split('\n');
-            text = lines.pop();
-            received.push(...lines.map((line) => line ? JSON.parse(line) : null));
+            const text = await (await fetch(url, { signal })).text();
+            if (!text) return received.push('done');
+            received.push(...JSON.parse(text));
         }
     };
     const read = (name) => { subscribe(name, controller.signal).catch(() => {}) };
+    const until = async (condition) => {
+        for (const end = Date.now() + 100_000; !condition();) {
+            if (Date.now() > end) {
+                const received = events.map((list) => ({
+                    count: list.length,
+                    firstOutOfOrder: list.findIndex((data, i) => data !== i),
+                    last: list.slice(-3)
+                }));
+                throw new Error(`${condition}: ${JSON.stringify(received)}`);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+    };
     onload = () => invoke('page');
 </script>
 """#
@@ -172,12 +179,13 @@ final class SchemeHandlerTests: XCTestCase {
     private func waitUntil(_ condition: String) {
         let met = expectation(description: condition)
         frame.webView.callAsyncJavaScript(
-            "while (!(\(condition))) await new Promise((resolve) => setTimeout(resolve, 5))",
+            "await until(() => \(condition))",
             arguments: [:],
             in: nil,
             in: .page
         ) { result in
-            if case .success = result { met.fulfill() }
+            if case let .failure(error) = result { XCTFail("\(error)") }
+            met.fulfill()
         }
         wait(for: [met], timeout: timeout)
     }
@@ -188,15 +196,6 @@ final class SchemeHandlerTests: XCTestCase {
             evaluatedWith: nil
         )
         wait(for: [changed], timeout: timeout)
-    }
-
-    private func assertEvents(_ expected: String, line: UInt = #line) {
-        let read = expectation(description: "Events read")
-        frame.webView.evaluateJavaScript("JSON.stringify(events)") { result, _ in
-            XCTAssertEqual(result as? String, expected, line: line)
-            read.fulfill()
-        }
-        wait(for: [read], timeout: timeout)
     }
 
     private func assertPageStillWorks() {
@@ -283,16 +282,12 @@ final class SchemeHandlerTests: XCTestCase {
         run("read('count$')")
         waitUntil("events[1]?.length === 1")
         count.send(Event(2))
-        waitUntil("events[0].length === 3 && events[1].length === 2")
-
-        assertEvents("[[0,1,2],[1,2]]")
+        waitUntil("JSON.stringify(events) === '[[0,1,2],[1,2]]'")
     }
 
-    func testStreamEndsWithObservable() {
+    func testReaderEndsWithObservable() {
         run("read('end$')")
-        waitUntil("events[0]?.includes('done')")
-
-        assertEvents(#"[["é\n",null,2,"done"]]"#)
+        waitUntil(#"JSON.stringify(events) === '[["é\\n",null,2,"done"]]'"#)
     }
 
     func testObservableIsCollectedOnlyWhileItIsRead() {
@@ -317,14 +312,18 @@ final class SchemeHandlerTests: XCTestCase {
         }
     }
 
-    func testEventsKeepOrder() {
+    func testEventsArriveInOrderWithoutLaterEvent() {
         waitForPage { run("read('event$'); invoke('page')") }
 
-        DispatchQueue.global().async { [events] in
-            for number in 0..<1_000 { events.send(Event(number)) }
+        var sent = 0
+        for size in Array(repeating: 1, count: 5) + Array(repeating: 2, count: 20) + [1_000] {
+            let numbers = sent..<(sent + size)
+            sent += size
+            DispatchQueue.global().async { [events] in
+                for number in numbers { events.send(Event(number)) }
+            }
+            waitUntil("events[0].length === \(sent) && events[0].every((data, i) => data === i)")
         }
-
-        waitUntil("events[0].length === 1000 && events[0].every((number, i) => number === i)")
     }
 
     func testServerIsFreedWhileObservableIsRead() {

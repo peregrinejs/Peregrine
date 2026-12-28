@@ -305,22 +305,28 @@ it('should stop sending after it disconnects', async () => {
 })
 
 /**
- * Create a client for a native side that keeps the stream of each subscription.
+ * Create a client for a native side that keeps the requests for events.
  */
-const createStreams = () => {
-  const streams: {
+const createRequests = () => {
+  const requests: {
     url: string
     signal: AbortSignal
-    send: (text: string) => void
-    end: () => void
+    respond: (text: string) => void
     break: () => void
   }[] = []
-  const encoder = new TextEncoder()
+  const unsubscribed: string[] = []
 
-  const fetch = vi.fn<Window['fetch']>(async (url, init) => {
+  const fetch = vi.fn<Window['fetch']>(async (input, init) => {
+    const url = input as string
+
+    if (url.includes('/unsubscribe/')) {
+      unsubscribed.push(url.split('/').pop() ?? '')
+      return new Response()
+    }
+
     let controller!: ReadableStreamDefaultController<Uint8Array>
-    const signal = init?.signal
-    signal?.throwIfAborted()
+    const signal = init?.signal as AbortSignal
+    signal.throwIfAborted()
     const body = new ReadableStream<Uint8Array>({
       start: (streamController) => {
         controller = streamController
@@ -329,14 +335,12 @@ const createStreams = () => {
     const fail = () => {
       controller.error(new TypeError('Load failed'))
     }
-    signal?.addEventListener('abort', fail)
-    streams.push({
-      url: url as string,
-      signal: signal as AbortSignal,
-      send: (text) => {
-        controller.enqueue(encoder.encode(text))
-      },
-      end: () => {
+    signal.addEventListener('abort', fail)
+    requests.push({
+      url,
+      signal,
+      respond: (text) => {
+        controller.enqueue(new TextEncoder().encode(text))
         controller.close()
       },
       break: fail,
@@ -365,73 +369,66 @@ const createStreams = () => {
     return values
   }
 
-  return { client, context, fetch, read, streams }
+  return { client, context, fetch, read, requests, unsubscribed }
 }
 
-it('should read each observable from its own stream', async () => {
-  const { client, read, streams } = createStreams()
+const getId = ({ url }: { url: string }) => url.split('/').pop()
+
+it('should request events with an id for each reader until the observable ends', async () => {
+  const { client, read, requests, unsubscribed } = createRequests()
   await client.connect()
   const first = read('count$')
   const second = read('a?b$')
   await wait(0)
-  expect(streams.map(({ url }) => url)).toEqual([
-    'peregrine:///__rpc__/subscribe/count%24',
-    'peregrine:///__rpc__/subscribe/a%3Fb%24',
+  expect(requests.map(({ url }) => url)).toEqual([
+    expect.stringMatching(
+      /^peregrine:\/\/\/__rpc__\/subscribe\/count%24\/\w+$/,
+    ),
+    expect.stringMatching(
+      /^peregrine:\/\/\/__rpc__\/subscribe\/a%3Fb%24\/\w+$/,
+    ),
   ])
+  expect(getId(requests[0])).not.toBe(getId(requests[1]))
 
-  streams[0].send('1\n')
-  streams[1].send('{"a":"$5"}\n')
+  requests[0].respond('["é\\n😀",null,[1]]')
+  requests[1].respond('[{"a":"$5"}]')
   await wait(0)
-  streams[0].end()
+  expect(requests).toHaveLength(4)
+  expect(requests[2].url).toBe(requests[0].url)
+  expect(requests[3].url).toBe(requests[1].url)
+
+  requests[2].respond('[2]')
   await wait(0)
-  expect(first).toEqual([1, 'done'])
+  requests[4].respond('')
+  await wait(0)
+  expect(first).toEqual(['é\n😀', null, [1], 2, 'done'])
   expect(second).toEqual([{ a: '$5' }])
-})
-
-it('should read events from chunks of any size', async () => {
-  const { client, fetch, read } = createStreams()
-  const bytes = new TextEncoder().encode('"é\\n😀"\n\nnull\n[1]\n')
-  fetch.mockImplementation(async () => {
-    const body = new ReadableStream<Uint8Array>({
-      start: (controller) => {
-        for (const byte of bytes) {
-          controller.enqueue(new Uint8Array([byte]))
-        }
-        controller.enqueue(new TextEncoder().encode('2\n3\n'))
-        controller.close()
-      },
-    })
-    return new Response(body)
-  })
-  await client.connect()
-  const values = read('text$')
-
-  await vi.waitFor(() => {
-    expect(values).toEqual(['é\n😀', null, null, [1], 2, 3, 'done'])
-  })
+  expect(requests).toHaveLength(5)
+  expect(unsubscribed).toEqual([getId(requests[0])])
 })
 
 it('should abort the request when the reader stops or the client disconnects', async () => {
-  const { client, context, read, streams } = createStreams()
+  const { client, context, read, requests, unsubscribed } = createRequests()
   const addEventListener = vi.spyOn(context, 'addEventListener')
   await client.connect()
   const reader = client.get('a$')[Symbol.asyncIterator]()
   const values = read('b$')
   await wait(0)
-  expect(streams.map(({ signal }) => signal.aborted)).toEqual([false, false])
+  expect(requests.map(({ signal }) => signal.aborted)).toEqual([false, false])
 
   await reader.return?.()
-  expect(streams.map(({ signal }) => signal.aborted)).toEqual([true, false])
+  expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false])
 
   await client.disconnect()
-  expect(streams.map(({ signal }) => signal.aborted)).toEqual([true, true])
+  expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, true])
   await wait(0)
   expect(values).toEqual([])
   expect(addEventListener).not.toHaveBeenCalled()
+  expect(unsubscribed).toEqual(requests.map(getId))
 })
 
 it('should throw the error for an observable that cannot be read', async () => {
-  const { client, fetch, read } = createStreams()
+  const { client, fetch, read } = createRequests()
   await client.connect()
 
   const error = { message: 'No', code: 'OBSERVABLE_NOT_FOUND' }
@@ -456,58 +453,60 @@ it('should throw the error for an observable that cannot be read', async () => {
 })
 
 it('should abort the request when an event is malformed', async () => {
-  const { client, read, streams } = createStreams()
+  const { client, read, requests } = createRequests()
   await client.connect()
   const values = read('count$')
   await wait(0)
-  streams[0].send('{\n')
+  requests[0].respond('[{')
   await wait(0)
   expect(values).toEqual([expect.any(SyntaxError)])
-  expect(streams[0].signal.aborted).toBe(true)
+  expect(requests[0].signal.aborted).toBe(true)
 })
 
-it('should subscribe again when the user comes back to the page', async () => {
-  const { client, context, read, streams } = createStreams()
+it('should start again when the user comes back to the page', async () => {
+  const { client, context, read, requests, unsubscribed } = createRequests()
   await client.connect()
   const values = read('count$')
   await wait(0)
-  streams[0].send('1\n')
+  requests[0].respond('[1]')
   await wait(0)
-  streams[0].break()
+  requests[1].break()
   await wait(0)
-  expect(streams).toHaveLength(1)
+  expect(requests).toHaveLength(2)
 
   context.dispatchEvent(new Event('pageshow'))
   await wait(0)
-  expect(streams).toHaveLength(2)
-  streams[1].send('1\n2\n')
+  expect(requests).toHaveLength(3)
+  expect(unsubscribed).toEqual([getId(requests[1])])
+  expect(getId(requests[2])).not.toBe(getId(requests[1]))
+  requests[2].respond('[1,2]')
   await wait(0)
   expect(values).toEqual([1, 1, 2])
 })
 
 it('should not subscribe again after the reader has stopped', async () => {
-  const { client, context, streams } = createStreams()
+  const { client, context, requests } = createRequests()
   await client.connect()
   const reader = client.get('count$')[Symbol.asyncIterator]()
   await wait(0)
-  streams[0].break()
+  requests[0].break()
   await wait(0)
   await reader.return?.()
 
   context.dispatchEvent(new Event('pageshow'))
   await wait(0)
-  expect(streams).toHaveLength(1)
+  expect(requests).toHaveLength(1)
 })
 
 it('should keep one subscription when it connects again', async () => {
-  const { client, read, streams } = createStreams()
+  const { client, read, requests } = createRequests()
   read('count$')
   await Promise.all([client.connect(), client.connect()])
   await client.connect()
   await wait(0)
-  expect(streams).toHaveLength(1)
+  expect(requests).toHaveLength(1)
 
   await Promise.all([client.disconnect(), client.connect()])
   await wait(0)
-  expect(streams.map(({ signal }) => signal.aborted)).toEqual([true, false])
+  expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false])
 })

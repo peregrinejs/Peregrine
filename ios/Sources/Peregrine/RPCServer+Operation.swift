@@ -3,7 +3,8 @@ import Foundation
 extension RPCServer {
     internal enum Operation {
         case invoke(String, Data?)
-        case subscribe(String)
+        case subscribe(String, id: String)
+        case unsubscribe(id: String)
         case user(URL)
 
         internal init(request: URLRequest) throws {
@@ -22,7 +23,9 @@ extension RPCServer {
                     self = .invoke(method, request.httpBody)
                 case "subscribe":
                     let observable = components.next() ?? ""
-                    self = .subscribe(observable)
+                    self = .subscribe(observable, id: components.next() ?? "")
+                case "unsubscribe":
+                    self = .unsubscribe(id: components.next() ?? "")
                 default:
                     throw OperationError.unknownOperation(operation)
                 }
