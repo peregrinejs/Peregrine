@@ -58,6 +58,18 @@ final class SubscriptionTests: XCTestCase {
         wait(for: [ended], timeout: 10)
     }
 
+    func testEndsWaitingRequestWhenObservableFinishes() {
+        var ended = false
+        let subscription = Subscription(to: events.eraseToAnyPublisher()) { ended = true }
+        let recorder = ResponseRecorder()
+
+        subscription.request(usingHandler: recorder)
+        events.send(completion: .finished)
+        assertResponse(recorder, "")
+        XCTAssertTrue(recorder.finished)
+        XCTAssertTrue(ended)
+    }
+
     func testEndsOnlyWithoutNextRequest() {
         var ended = false
         let subscription = Subscription(to: events.eraseToAnyPublisher(), timeout: 1) {

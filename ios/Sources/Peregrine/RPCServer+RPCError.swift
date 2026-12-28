@@ -8,7 +8,7 @@ extension RPCServer {
             case .unknownMethod:
                 return "PEREGRINE_UNKNOWN_METHOD"
             case .unknownObservable:
-                return "OBSERVABLE_NOT_FOUND"
+                return "PEREGRINE_UNKNOWN_OBSERVABLE"
             }
         }
     }

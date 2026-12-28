@@ -446,7 +446,7 @@ it('should throw the error for an observable that cannot be read', async () => {
   const { client, fetch, read } = createRequests()
   await client.connect()
 
-  const error = { message: 'No', code: 'OBSERVABLE_NOT_FOUND' }
+  const error = { message: 'No', code: 'PEREGRINE_UNKNOWN_OBSERVABLE' }
   fetch.mockResolvedValueOnce(Response.json(error, { status: 400 }))
   const unknown = read('unknown$')
   fetch.mockRejectedValueOnce(new TypeError('Load failed'))

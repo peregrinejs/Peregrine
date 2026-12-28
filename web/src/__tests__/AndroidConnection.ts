@@ -643,7 +643,7 @@ it('should end a loop when the observable is done', async () => {
 })
 
 it('should throw a ClientError when an observable fails', async () => {
-  const error = { message: 'No', code: 'OBSERVABLE_NOT_FOUND' }
+  const error = { message: 'No', code: 'PEREGRINE_UNKNOWN_OBSERVABLE' }
   const { client } = await connectClient(({ type }) =>
     type === 'subscribe' ? [{ type: 'event', status: 'error', error }] : [],
   )

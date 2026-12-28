@@ -147,7 +147,10 @@ final class RPCServerTests: XCTestCase {
             XCTAssertEqual(recorder.response?.statusCode, 400, url)
             XCTAssertEqual(
                 error,
-                ["message": "Observable not found: '\(name)'", "code": "OBSERVABLE_NOT_FOUND"],
+                [
+                    "message": "Observable not found: '\(name)'",
+                    "code": "PEREGRINE_UNKNOWN_OBSERVABLE"
+                ],
                 url
             )
         }

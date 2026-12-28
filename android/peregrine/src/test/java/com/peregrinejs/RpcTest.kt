@@ -260,7 +260,7 @@ class RpcTest {
             "status": "error",
             "error": {
                 "message": "Remote function not found: 'missing'",
-                "code": "REMOTE_FUNCTION_NOT_FOUND"
+                "code": "PEREGRINE_UNKNOWN_METHOD"
             }
         }
         """,
@@ -525,7 +525,7 @@ class RpcTest {
             listOf(
                 """
                 {"type":"event","id":"1","status":"error",
-                 "error":{"message":"Observable not found: 'nope$'","code":"OBSERVABLE_NOT_FOUND"}}
+                 "error":{"message":"Observable not found: 'nope$'","code":"PEREGRINE_UNKNOWN_OBSERVABLE"}}
                 """
             ),
             client.received
@@ -547,7 +547,7 @@ class RpcTest {
                 listOf(
                     """
                     {"type":"event","id":"1","status":"error",
-                     "error":{"message":"Observable not found: ''","code":"OBSERVABLE_NOT_FOUND"}}
+                     "error":{"message":"Observable not found: ''","code":"PEREGRINE_UNKNOWN_OBSERVABLE"}}
                     """
                 ),
                 client.received

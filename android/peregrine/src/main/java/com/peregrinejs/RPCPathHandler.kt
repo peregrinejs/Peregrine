@@ -56,7 +56,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         val observable = frame.configuration.observables[name]
 
         if (observable == null) {
-            val error = CallError("Observable not found: '$name'", "OBSERVABLE_NOT_FOUND")
+            val error = CallError("Observable not found: '$name'", "PEREGRINE_UNKNOWN_OBSERVABLE")
             sendEvent(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error))
             return
         }
@@ -113,7 +113,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         if (function == null) {
             call.fail(
                 "Remote function not found: '${request.function}'",
-                "REMOTE_FUNCTION_NOT_FOUND"
+                "PEREGRINE_UNKNOWN_METHOD"
             )
         } else {
             frame.scope.launch {
