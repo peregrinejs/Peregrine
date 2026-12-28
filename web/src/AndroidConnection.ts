@@ -18,8 +18,8 @@ export interface AndroidConnectionOptions {
 /**
  * Read a message sent by the native side.
  *
- * A malformed message with an `id` becomes an error response, so that its call
- * is rejected.
+ * A malformed message with an `id` becomes an error, so that its call or loop
+ * fails.
  *
  * @returns null if the message is malformed and has no `id`.
  */
@@ -41,22 +41,24 @@ const parseMessage = (json: unknown): ReceivableData | null => {
     return null
   }
 
-  if (type === 'event') {
-    return status === 'next'
-      ? { type, id, status, data }
-      : status === 'done'
-        ? { type, id, status }
-        : { type, id, status: 'error', error: toRemoteFunctionError(error) }
+  if (type === 'event' && status === 'next') {
+    return { type, id, status, data }
   }
 
-  return type === 'response' && status === 'success' && data !== undefined
-    ? { type, id, status, data: data as Data } // may be any JSON value
-    : {
-        type: 'response',
-        id,
-        status: 'error',
-        error: toRemoteFunctionError(error),
-      }
+  if (type === 'event' && status === 'done') {
+    return { type, id, status }
+  }
+
+  if (type === 'response' && status === 'success' && data !== undefined) {
+    return { type, id, status, data: data as Data } // may be any JSON value
+  }
+
+  return {
+    type: type === 'event' ? 'event' : 'response',
+    id,
+    status: 'error',
+    error: toRemoteFunctionError(error),
+  }
 }
 
 export default class AndroidConnection implements Connection {
