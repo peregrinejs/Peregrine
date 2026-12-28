@@ -1,4 +1,3 @@
-import type { ReceivableData } from './Connection'
 import type Connection from './Connection'
 import type Connector from './Connector'
 import type AsyncIterableSubject from './lib/AsyncIterableSubject'
@@ -13,7 +12,6 @@ import assert from './lib/assert'
 import Deferred from './lib/Deferred'
 import isNonNull from './lib/isNonNull'
 import { log } from './lib/log'
-import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 
 export interface BaseConnectorConfig {
   readonly context: Window
@@ -100,23 +98,13 @@ export default abstract class BaseConnector implements Connector {
     assert(isNonNull(this.connection), ErrorMessages.NOT_CONNECTED)
     log.debug('⬆️ [sub: %s] %s', id, name)
     this.subscriptions.set(id, events)
-    this.connection.send({ id, subscribe: name })
+    this.connection.send({ type: 'subscribe', id, observable: name })
   }
 
   unsubscribe(id: string): void {
     if (this.subscriptions.delete(id)) {
       log.debug('⬆️ [sub: %s] unsubscribe', id)
-      this.connection?.send({ id, unsubscribe: true })
-    }
-  }
-
-  protected handleReceivedData(data: ReceivableData): void {
-    const events = this.subscriptions.get(data.id)
-
-    if (events && data.status !== 'success') {
-      this.handleRemoteObservableEvent(data, events)
-    } else if (isRemoteFunctionResponse(data)) {
-      this.handleRemoteFunctionResponse(data)
+      this.connection?.send({ type: 'unsubscribe', id })
     }
   }
 
@@ -147,10 +135,13 @@ export default abstract class BaseConnector implements Connector {
     invocation.resolve(response)
   }
 
-  protected handleRemoteObservableEvent(
-    event: RemoteObservableEvent,
-    events: AsyncIterableSubject<unknown>,
-  ): void {
+  protected handleRemoteObservableEvent(event: RemoteObservableEvent): void {
+    const events = this.subscriptions.get(event.id)
+
+    if (!events) {
+      return // the loop has ended
+    }
+
     if (event.status === 'next') {
       log.debug('⬇️ [evt: %s] (data: %o) 🟢', event.id, event.data)
       events.next(event.data)

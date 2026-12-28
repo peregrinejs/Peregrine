@@ -8,7 +8,12 @@ import iOSConnector from '../iOSConnector'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
-const request = { id: '1', function: 'echo', data: 'hi' }
+const request = {
+  type: 'invoke' as const,
+  id: '1',
+  function: 'echo',
+  data: 'hi',
+}
 
 const createConnection = () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
@@ -134,7 +139,9 @@ it.each([
 ])('should receive a %s response', async (_, contentType, body, data) => {
   const headers = { 'Content-Type': contentType }
   const received = await invoke(async () => new Response(body, { headers }))
-  expect(received).toStrictEqual([{ id: '1', status: 'success', data }])
+  expect(received).toStrictEqual([
+    { type: 'response', id: '1', status: 'success', data },
+  ])
 })
 
 it('should pass on an error response', async () => {
@@ -142,7 +149,9 @@ it('should pass on an error response', async () => {
   const received = await invoke(async () =>
     Response.json(error, { status: 400 }),
   )
-  expect(received).toEqual([{ id: '1', status: 'error', error }])
+  expect(received).toEqual([
+    { type: 'response', id: '1', status: 'error', error },
+  ])
 })
 
 it.each([
@@ -157,7 +166,9 @@ it.each([
       async () => new Response(body, { status: 404, headers }),
     )
     const error = { message, code: null }
-    expect(received).toEqual([{ id: '1', status: 'error', error }])
+    expect(received).toEqual([
+      { type: 'response', id: '1', status: 'error', error },
+    ])
   },
 )
 
@@ -292,7 +303,9 @@ it('should report a failed fetch as an error response', async () => {
     throw new TypeError('Load failed')
   })
   const error = { message: 'TypeError: Load failed', code: null }
-  expect(received).toEqual([{ id: '1', status: 'error', error }])
+  expect(received).toEqual([
+    { type: 'response', id: '1', status: 'error', error },
+  ])
 })
 
 it('should stop sending after it disconnects', async () => {

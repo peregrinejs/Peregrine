@@ -1,5 +1,9 @@
 type RemoteObservableRequest =
-  | { readonly id: string; readonly subscribe: string }
-  | { readonly id: string; readonly unsubscribe: true }
+  | {
+      readonly type: 'subscribe'
+      readonly id: string
+      readonly observable: string
+    }
+  | { readonly type: 'unsubscribe'; readonly id: string }
 
 export default RemoteObservableRequest

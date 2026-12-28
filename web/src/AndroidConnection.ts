@@ -32,23 +32,31 @@ const parseMessage = (json: unknown): ReceivableData | null => {
     return null
   }
 
-  const { id, status, data, error } = (message ?? {}) as Record<string, unknown>
+  const { type, id, status, data, error } = (message ?? {}) as Record<
+    string,
+    unknown
+  >
 
-  if (typeof id === 'string' && id) {
-    if (status === 'next') {
-      return { id, status, data }
-    }
-
-    if (status === 'done') {
-      return { id, status }
-    }
-
-    return status === 'success' && data !== undefined
-      ? { id, status, data: data as Data } // may be any JSON value
-      : { id, status: 'error', error: toRemoteFunctionError(error) }
+  if (typeof id !== 'string' || !id) {
+    return null
   }
 
-  return null
+  if (type === 'event') {
+    return status === 'next'
+      ? { type, id, status, data }
+      : status === 'done'
+        ? { type, id, status }
+        : { type, id, status: 'error', error: toRemoteFunctionError(error) }
+  }
+
+  return type === 'response' && status === 'success' && data !== undefined
+    ? { type, id, status, data: data as Data } // may be any JSON value
+    : {
+        type: 'response',
+        id,
+        status: 'error',
+        error: toRemoteFunctionError(error),
+      }
 }
 
 export default class AndroidConnection implements Connection {
@@ -109,7 +117,7 @@ export default class AndroidConnection implements Connection {
   send(data: SendableData): void {
     assert(isNonNull(this.port), ErrorMessages.NOT_CONNECTED)
     assert(
-      !('data' in data) ||
+      data.type !== 'invoke' ||
         !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
       'Binary data is not supported on Android.',
     )

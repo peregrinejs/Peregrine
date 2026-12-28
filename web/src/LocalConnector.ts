@@ -51,6 +51,7 @@ export default class LocalConnector<
       const data = await fn(request.data)
 
       return {
+        type: 'response',
         id: request.id,
         status: 'success',
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
@@ -58,6 +59,7 @@ export default class LocalConnector<
       }
     } catch (e) {
       return {
+        type: 'response',
         id: request.id,
         status: 'error',
         error: {

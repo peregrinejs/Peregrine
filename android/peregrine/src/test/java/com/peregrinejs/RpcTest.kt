@@ -96,12 +96,12 @@ class RpcTest {
 
         val oldClient = app.connect()
         val newClient = app.connect()
-        newClient.send("""{"id":"1","function":"ping"}""")
+        newClient.send("""{"type":"invoke","id":"1","function":"ping"}""")
 
         assertTrue(oldClient.isDisconnected)
         assertFalse(newClient.isDisconnected)
         assertMessages(emptyList(), oldClient.received)
-        assertMessages(listOf("""{"id":"1","status":"success","data":"pong"}"""), newClient.received)
+        assertMessages(listOf("""{"type":"response","id":"1","status":"success","data":"pong"}"""), newClient.received)
     }
 
     @Test
@@ -118,8 +118,8 @@ class RpcTest {
 
         assertEquals(1, app.shadowWebView.postedMessages.size)
         assertFalse(client.isDisconnected)
-        client.send("""{"id":"1","function":"ping"}""")
-        assertMessages(listOf("""{"id":"1","status":"success","data":"pong"}"""), client.received)
+        client.send("""{"type":"invoke","id":"1","function":"ping"}""")
+        assertMessages(listOf("""{"type":"response","id":"1","status":"success","data":"pong"}"""), client.received)
     }
 
     @Test
@@ -167,15 +167,15 @@ class RpcTest {
 
     @Test
     fun `a function exchanges text`() = assertReply(
-        """{"id":"1","status":"success","data":"Hello, \"wörld\" 🤌!"}""",
-        """{"id":"1","function":"greet","data":"\"wörld\" 🤌"}""",
+        """{"type":"response","id":"1","status":"success","data":"Hello, \"wörld\" 🤌!"}""",
+        """{"type":"invoke","id":"1","function":"greet","data":"\"wörld\" 🤌"}""",
         mapOf("greet" to { call -> call.respond("Hello, ${call.request.text}!") })
     )
 
     @Test
     fun `a function exchanges serializable objects`() = assertReply(
-        """{"id":"1","status":"success","data":[{"name":"Ada","age":36},{"name":"Bob"}]}""",
-        """{"id":"1","function":"addBob","data":{"name":"Ada","age":36}}""",
+        """{"type":"response","id":"1","status":"success","data":[{"name":"Ada","age":36},{"name":"Bob"}]}""",
+        """{"type":"invoke","id":"1","function":"addBob","data":{"name":"Ada","age":36}}""",
         mapOf("addBob" to { call -> call.respond(listOf(call.request.json(), Person("Bob"))) })
     )
 
@@ -184,8 +184,8 @@ class RpcTest {
         var data: JsonElement? = null
 
         assertReply(
-            """{"id":"1","status":"success","data":null}""",
-            """{"id":"1","function":"save"}""",
+            """{"type":"response","id":"1","status":"success","data":null}""",
+            """{"type":"invoke","id":"1","function":"save"}""",
             mapOf("save" to { call ->
                 data = call.request.data
                 call.respond()
@@ -198,12 +198,12 @@ class RpcTest {
     @Test
     fun `text is null only when a function is called without data`() {
         val texts = mapOf(
-            """{"id":"1","function":"save"}""" to null,
-            """{"id":"1","function":"save","data":""}""" to "",
-            """{"id":"1","function":"save","data":null}""" to "null",
-            """{"id":"1","function":"save","data":"null"}""" to "null",
-            """{"id":"1","function":"save","data":5}""" to "5",
-            """{"id":"1","function":"save","data":true}""" to "true",
+            """{"type":"invoke","id":"1","function":"save"}""" to null,
+            """{"type":"invoke","id":"1","function":"save","data":""}""" to "",
+            """{"type":"invoke","id":"1","function":"save","data":null}""" to "null",
+            """{"type":"invoke","id":"1","function":"save","data":"null"}""" to "null",
+            """{"type":"invoke","id":"1","function":"save","data":5}""" to "5",
+            """{"type":"invoke","id":"1","function":"save","data":true}""" to "true",
         )
 
         for ((message, expected) in texts) {
@@ -231,7 +231,7 @@ class RpcTest {
             var text: String? = "not called"
             val app = TestApp(functions = mapOf("save" to { call -> text = call.request.text }))
 
-            app.connect().send("""{"id":"1","function":"save","data":$data}""")
+            app.connect().send("""{"type":"invoke","id":"1","function":"save","data":$data}""")
 
             assertEquals(data, expected, text)
         }
@@ -239,15 +239,15 @@ class RpcTest {
 
     @Test
     fun `a function can fail with a message and code`() = assertReply(
-        """{"id":"1","status":"error","error":{"message":"No camera","code":"NO_CAMERA"}}""",
-        """{"id":"1","function":"takePhoto"}""",
+        """{"type":"response","id":"1","status":"error","error":{"message":"No camera","code":"NO_CAMERA"}}""",
+        """{"type":"invoke","id":"1","function":"takePhoto"}""",
         mapOf("takePhoto" to { call -> call.fail("No camera", "NO_CAMERA") })
     )
 
     @Test
     fun `a function can fail without a message and code`() = assertReply(
-        """{"id":"1","status":"error","error":{"message":"Error","code":null}}""",
-        """{"id":"1","function":"takePhoto"}""",
+        """{"type":"response","id":"1","status":"error","error":{"message":"Error","code":null}}""",
+        """{"type":"invoke","id":"1","function":"takePhoto"}""",
         mapOf("takePhoto" to { call -> call.fail() })
     )
 
@@ -255,6 +255,7 @@ class RpcTest {
     fun `calling an unknown function fails`() = assertReply(
         """
         {
+            "type": "response",
             "id": "1",
             "status": "error",
             "error": {
@@ -263,7 +264,7 @@ class RpcTest {
             }
         }
         """,
-        """{"id":"1","function":"missing"}""",
+        """{"type":"invoke","id":"1","function":"missing"}""",
         mapOf("other" to { call -> call.respond() })
     )
 
@@ -272,28 +273,29 @@ class RpcTest {
         val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
         val messages = listOf(
             """{"id":"1"}""",
-            """{"id":"1","function":null}""",
-            """{"id":"1","function":2}""",
-            """{"id":"1","function":["ping"]}""",
-            """{"id":"1","function":{"name":"ping"},"data":"text"}""",
+            """{"type":"invoke","id":"1","function":null}""",
+            """{"type":"invoke","id":"1","function":2}""",
+            """{"type":"invoke","id":"1","function":["ping"]}""",
+            """{"type":"invoke","id":"1","function":{"name":"ping"},"data":"text"}""",
         )
 
         for (message in messages) {
             val client = app.connect()
 
             client.send(message)
-            client.send("""{"id":"2","function":"ping"}""")
+            client.send("""{"type":"invoke","id":"2","function":"ping"}""")
 
             assertMessages(
                 listOf(
                     """
                     {
+                        "type": "response",
                         "id": "1",
                         "status": "error",
                         "error": { "message": "Received a malformed request.", "code": null }
                     }
                     """,
-                    """{"id":"2","status":"success","data":"pong"}""",
+                    """{"type":"response","id":"2","status":"success","data":"pong"}""",
                 ),
                 client.received
             )
@@ -307,21 +309,21 @@ class RpcTest {
             "",
             "nope",
             "{",
-            """{"id":"1","function":"ping"""",
-            """{"id":"1","function":"ping"} nope""",
+            """{"type":"invoke","id":"1","function":"ping"""",
+            """{"type":"invoke","id":"1","function":"ping"} nope""",
             """{"id":"\u12""",
             "[".repeat(100_000),
             "null",
             "1",
             "\"text\"",
-            """[{"id":"1","function":"ping"}]""",
+            """[{"type":"invoke","id":"1","function":"ping"}]""",
             "{}",
-            """{"function":"ping"}""",
-            """{"id":null,"function":"ping"}""",
-            """{"id":1,"function":"ping"}""",
-            """{"id":"","function":"ping"}""",
-            """{"id":["1"],"function":"ping"}""",
-            """{"id":{"value":"1"},"function":"ping"}""",
+            """{"type":"invoke","function":"ping"}""",
+            """{"type":"invoke","id":null,"function":"ping"}""",
+            """{"type":"invoke","id":1,"function":"ping"}""",
+            """{"type":"invoke","id":"","function":"ping"}""",
+            """{"type":"invoke","id":["1"],"function":"ping"}""",
+            """{"type":"invoke","id":{"value":"1"},"function":"ping"}""",
         )
 
         for (message in messages) {
@@ -331,8 +333,8 @@ class RpcTest {
             client.send(message)
             assertEquals(message.take(100), 1, ShadowLog.getLogsForTag("Peregrine").size)
 
-            client.send("""{"id":"2","function":"ping"}""")
-            assertMessages(listOf("""{"id":"2","status":"success","data":"pong"}"""), client.received)
+            client.send("""{"type":"invoke","id":"2","function":"ping"}""")
+            assertMessages(listOf("""{"type":"response","id":"2","status":"success","data":"pong"}"""), client.received)
         }
     }
 
@@ -345,8 +347,8 @@ class RpcTest {
         client.sendWithoutText()
         assertEquals(1, ShadowLog.getLogsForTag("Peregrine").size)
 
-        client.send("""{"id":"1","function":"ping"}""")
-        assertMessages(listOf("""{"id":"1","status":"success","data":"pong"}"""), client.received)
+        client.send("""{"type":"invoke","id":"1","function":"ping"}""")
+        assertMessages(listOf("""{"type":"response","id":"1","status":"success","data":"pong"}"""), client.received)
     }
 
     @Test
@@ -359,7 +361,7 @@ class RpcTest {
         thread.setUncaughtExceptionHandler { _, e -> uncaught += e }
 
         try {
-            client.send("""{"id":"1","function":"greet","data":{}}""")
+            client.send("""{"type":"invoke","id":"1","function":"greet","data":{}}""")
         } finally {
             thread.uncaughtExceptionHandler = handler
         }
@@ -374,8 +376,8 @@ class RpcTest {
         val app = TestApp(functions = mapOf("wait" to { call -> calls += call }))
         val client = app.connect()
 
-        client.send("""{"id":"1","function":"wait"}""")
-        client.send("""{"id":"2","function":"wait"}""")
+        client.send("""{"type":"invoke","id":"1","function":"wait"}""")
+        client.send("""{"type":"invoke","id":"2","function":"wait"}""")
         assertMessages(emptyList(), client.received)
 
         calls[1].respond("second")
@@ -384,8 +386,8 @@ class RpcTest {
 
         assertMessages(
             listOf(
-                """{"id":"2","status":"success","data":"second"}""",
-                """{"id":"1","status":"success","data":"first"}""",
+                """{"type":"response","id":"2","status":"success","data":"second"}""",
+                """{"type":"response","id":"1","status":"success","data":"first"}""",
             ),
             client.received
         )
@@ -398,7 +400,7 @@ class RpcTest {
         val people = MutableSharedFlow<Person?>(extraBufferCapacity = 3)
         val app = TestApp(observables = mapOf("people$" to people.map { Event(it) }))
         val client = app.connect()
-        client.send("""{"id":"1","subscribe":"people$"}""")
+        client.send("""{"type":"subscribe","id":"1","observable":"people$"}""")
 
         people.tryEmit(Person("Ada", 36))
         people.tryEmit(null)
@@ -407,9 +409,9 @@ class RpcTest {
 
         assertMessages(
             listOf(
-                """{"id":"1","status":"next","data":{"name":"Ada","age":36}}""",
-                """{"id":"1","status":"next","data":null}""",
-                """{"id":"1","status":"next","data":{"name":"Bob"}}""",
+                """{"type":"event","id":"1","status":"next","data":{"name":"Ada","age":36}}""",
+                """{"type":"event","id":"1","status":"next","data":null}""",
+                """{"type":"event","id":"1","status":"next","data":{"name":"Bob"}}""",
             ),
             client.received
         )
@@ -422,21 +424,21 @@ class RpcTest {
         val client = app.connect()
         assertEquals(0, count.subscriptionCount.value)
 
-        client.send("""{"id":"1","subscribe":"count$"}""")
-        client.send("""{"id":"2","subscribe":"count$"}""")
+        client.send("""{"type":"subscribe","id":"1","observable":"count$"}""")
+        client.send("""{"type":"subscribe","id":"2","observable":"count$"}""")
         assertEquals(2, count.subscriptionCount.value)
 
-        client.send("""{"id":"1","unsubscribe":true}""")
-        client.send("""{"id":"unknown","unsubscribe":true}""")
+        client.send("""{"type":"unsubscribe","id":"1"}""")
+        client.send("""{"type":"unsubscribe","id":"unknown"}""")
         assertEquals(1, count.subscriptionCount.value)
 
         count.value = 6
         app.idle()
         assertMessages(
             listOf(
-                """{"id":"1","status":"next","data":5}""",
-                """{"id":"2","status":"next","data":5}""",
-                """{"id":"2","status":"next","data":6}""",
+                """{"type":"event","id":"1","status":"next","data":5}""",
+                """{"type":"event","id":"2","status":"next","data":5}""",
+                """{"type":"event","id":"2","status":"next","data":6}""",
             ),
             client.received
         )
@@ -452,21 +454,21 @@ class RpcTest {
         )
         val client = app.connect()
 
-        client.send("""{"id":"1","subscribe":"state$"}""")
-        client.send("""{"id":"2","subscribe":"replayed$"}""")
-        client.send("""{"id":"3","subscribe":"cold$"}""")
-        client.send("""{"id":"4","subscribe":"cold$"}""")
+        client.send("""{"type":"subscribe","id":"1","observable":"state$"}""")
+        client.send("""{"type":"subscribe","id":"2","observable":"replayed$"}""")
+        client.send("""{"type":"subscribe","id":"3","observable":"cold$"}""")
+        client.send("""{"type":"subscribe","id":"4","observable":"cold$"}""")
 
         assertMessages(
             listOf(
-                """{"id":"1","status":"next","data":1}""",
-                """{"id":"2","status":"next","data":1}""",
-                """{"id":"3","status":"next","data":1}""",
-                """{"id":"3","status":"next","data":2}""",
-                """{"id":"3","status":"done","data":null}""",
-                """{"id":"4","status":"next","data":1}""",
-                """{"id":"4","status":"next","data":2}""",
-                """{"id":"4","status":"done","data":null}""",
+                """{"type":"event","id":"1","status":"next","data":1}""",
+                """{"type":"event","id":"2","status":"next","data":1}""",
+                """{"type":"event","id":"3","status":"next","data":1}""",
+                """{"type":"event","id":"3","status":"next","data":2}""",
+                """{"type":"event","id":"3","status":"done","data":null}""",
+                """{"type":"event","id":"4","status":"next","data":1}""",
+                """{"type":"event","id":"4","status":"next","data":2}""",
+                """{"type":"event","id":"4","status":"done","data":null}""",
             ),
             client.received
         )
@@ -481,12 +483,12 @@ class RpcTest {
         )
         val client = app.connect()
 
-        client.send("""{"id":"1","subscribe":"scans$"}""", """{"id":"2","function":"scan"}""")
+        client.send("""{"type":"subscribe","id":"1","observable":"scans$"}""", """{"type":"invoke","id":"2","function":"scan"}""")
 
         assertMessages(
             listOf(
-                """{"id":"2","status":"success","data":null}""",
-                """{"id":"1","status":"next","data":"code"}""",
+                """{"type":"response","id":"2","status":"success","data":null}""",
+                """{"type":"event","id":"1","status":"next","data":"code"}""",
             ),
             client.received
         )
@@ -501,12 +503,12 @@ class RpcTest {
         val client = TestApp(observables = mapOf("events$" to failing)).connect()
         ShadowLog.clear()
 
-        client.send("""{"id":"1","subscribe":"events$"}""")
+        client.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
 
         assertMessages(
             listOf(
-                """{"id":"1","status":"next","data":1}""",
-                """{"id":"1","status":"error","error":{"message":"Broken","code":null}}""",
+                """{"type":"event","id":"1","status":"next","data":1}""",
+                """{"type":"event","id":"1","status":"error","error":{"message":"Broken","code":null}}""",
             ),
             client.received
         )
@@ -517,12 +519,12 @@ class RpcTest {
     fun `subscribing to an unknown observable fails`() {
         val client = TestApp().connect()
 
-        client.send("""{"id":"1","subscribe":"nope$"}""")
+        client.send("""{"type":"subscribe","id":"1","observable":"nope$"}""")
 
         assertMessages(
             listOf(
                 """
-                {"id":"1","status":"error",
+                {"type":"event","id":"1","status":"error",
                  "error":{"message":"Observable not found: 'nope$'","code":"OBSERVABLE_NOT_FOUND"}}
                 """
             ),
@@ -535,16 +537,16 @@ class RpcTest {
         val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
         val app = TestApp(observables = mapOf("events$" to events))
         val oldClient = app.connect()
-        oldClient.send("""{"id":"1","subscribe":"events$"}""")
+        oldClient.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
         val newClient = app.connect()
         assertEquals(0, events.subscriptionCount.value)
 
-        newClient.send("""{"id":"2","subscribe":"events$"}""")
+        newClient.send("""{"type":"subscribe","id":"2","observable":"events$"}""")
         events.tryEmit(Event(1))
         app.idle()
 
         assertMessages(emptyList(), oldClient.received)
-        assertMessages(listOf("""{"id":"2","status":"next","data":1}"""), newClient.received)
+        assertMessages(listOf("""{"type":"event","id":"2","status":"next","data":1}"""), newClient.received)
     }
 
     @Test
@@ -553,8 +555,8 @@ class RpcTest {
         val events = listOf(Event(1)).asFlow().onEach { suspendCoroutine { waiting += it } }
         val app = TestApp(observables = mapOf("events$" to events))
         val client = app.connect()
-        client.send("""{"id":"1","subscribe":"events$"}""")
-        client.send("""{"id":"1","unsubscribe":true}""")
+        client.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
+        client.send("""{"type":"unsubscribe","id":"1"}""")
 
         waiting.single().resume(Unit)
         app.idle()
@@ -566,7 +568,7 @@ class RpcTest {
     fun `observables are no longer collected once the activity is destroyed`() {
         val events = MutableSharedFlow<Event>()
         val app = TestApp(observables = mapOf("events$" to events))
-        app.connect().send("""{"id":"1","subscribe":"events$"}""")
+        app.connect().send("""{"type":"subscribe","id":"1","observable":"events$"}""")
         assertEquals(1, events.subscriptionCount.value)
 
         app.controller.pause().stop().destroy()

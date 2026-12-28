@@ -48,17 +48,24 @@ export default class iOSConnection implements Connection {
   send(data: SendableData): void {
     assert(this.connected, ErrorMessages.NOT_CONNECTED)
 
-    if ('subscribe' in data) {
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      this.subscribe(data.id, data.subscribe)
-    } else if ('unsubscribe' in data) {
-      this.subscriptions.get(data.id)?.abort()
-      this.subscriptions.delete(data.id)
-    } else {
-      // Throw here, so that the caller gets this error and not an error response.
-      const invokeURL = this.getURL('invoke', data.function)
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      this.sendRemoteFunctionRequest(data, invokeURL)
+    switch (data.type) {
+      case 'invoke': {
+        // Throw here, so that the caller gets this error and not an error response.
+        const invokeURL = this.getURL('invoke', data.function)
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises
+        this.sendRemoteFunctionRequest(data, invokeURL)
+        break
+      }
+      case 'subscribe': {
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises
+        this.subscribe(data.id, data.observable)
+        break
+      }
+      case 'unsubscribe': {
+        this.subscriptions.get(data.id)?.abort()
+        this.subscriptions.delete(data.id)
+        break
+      }
     }
   }
 
@@ -110,22 +117,23 @@ export default class iOSConnection implements Connection {
 
         if (!response.ok) {
           const error = await this.getErrorFromFetchResponse(response)
-          this.receive({ id, status: 'error', error })
+          this.receive({ type: 'event', id, status: 'error', error })
           return
         }
 
         if (!events) {
-          this.receive({ id, status: 'done' })
+          this.receive({ type: 'event', id, status: 'done' })
           return
         }
 
         for (const data of JSON.parse(events) as unknown[]) {
-          this.receive({ id, status: 'next', data })
+          this.receive({ type: 'event', id, status: 'next', data })
         }
       }
     } catch (error) {
       if (!signal.aborted) {
         this.receive({
+          type: 'event',
           id,
           status: 'error',
           error: { message: String(error), code: null },
@@ -184,6 +192,7 @@ export default class iOSConnection implements Connection {
         const data = await this.getDataFromFetchResponse(response)
 
         this.receive({
+          type: 'response',
           id: request.id,
           status: 'success',
           data,
@@ -192,6 +201,7 @@ export default class iOSConnection implements Connection {
         const error = await this.getErrorFromFetchResponse(response)
 
         this.receive({
+          type: 'response',
           id: request.id,
           status: 'error',
           error,
@@ -199,6 +209,7 @@ export default class iOSConnection implements Connection {
       }
     } catch (error) {
       this.receive({
+        type: 'response',
         id: request.id,
         status: 'error',
         error: { message: String(error), code: null },

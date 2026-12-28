@@ -56,23 +56,25 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         val observable = frame.configuration.observables[name]
 
         if (observable == null) {
-            sendError(id, CallError("Observable not found: '$name'", "OBSERVABLE_NOT_FOUND"))
+            val error = CallError("Observable not found: '$name'", "OBSERVABLE_NOT_FOUND")
+            sendEvent(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error))
             return
         }
 
         subscriptions[id] = observable
             .cancellable() // not every flow stops by itself when its collector is cancelled
-            .onEach { event -> send(Response(id, ResponseStatus.NEXT, event.serialize())) }
-            .onCompletion { e -> if (e == null) send(Response(id, ResponseStatus.DONE, JsonNull)) }
+            .onEach { event -> sendEvent(id, ResponseStatus.NEXT, event.serialize()) }
+            .onCompletion { e -> if (e == null) sendEvent(id, ResponseStatus.DONE, JsonNull) }
             .catch { e ->
                 Log.e("Peregrine", "Observable '$name' failed", e)
-                sendError(id, CallError(e.message ?: "Error", code = null))
+                val error = CallError(e.message ?: "Error", code = null)
+                sendEvent(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error))
             }
             .launchIn(frame.scope)
     }
 
-    private fun sendError(id: String, error: CallError) {
-        send(Response(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error)))
+    private fun sendEvent(id: String, status: ResponseStatus, data: JsonElement) {
+        send(Response(id, status, data, ResponseType.EVENT))
     }
 
     private fun send(response: Response) {
@@ -88,11 +90,9 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
             return
         }
 
-        val observable = json.string("subscribe")
-
-        when {
-            observable != null -> subscribe(id, observable)
-            "unsubscribe" in json -> subscriptions.remove(id)?.cancel()
+        when (json.string("type")) {
+            "subscribe" -> subscribe(id, json.string("observable").orEmpty())
+            "unsubscribe" -> subscriptions.remove(id)?.cancel()
             else -> invoke(id, json)
         }
     }
@@ -101,7 +101,8 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         val request = Request.deserialize(json)
 
         if (request == null) {
-            sendError(id, CallError("Received a malformed request.", code = null))
+            val error = CallError("Received a malformed request.", code = null)
+            send(Response(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error)))
             return
         }
 

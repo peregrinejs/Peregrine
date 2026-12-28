@@ -16,7 +16,12 @@ class FakePort extends EventTarget {
   close = vi.fn<() => void>()
 }
 
-const request = { id: '1', function: 'echo', data: { name: 'hi' } }
+const request = {
+  type: 'invoke' as const,
+  id: '1',
+  function: 'echo',
+  data: { name: 'hi' },
+}
 
 const createConnection = () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
@@ -166,12 +171,23 @@ it.each([
 })
 
 it.each([
-  ['a response', { id: '1', status: 'success', data: { name: 'hi' } }],
+  [
+    'a response',
+    { type: 'response', id: '1', status: 'success', data: { name: 'hi' } },
+  ],
   [
     'an error response',
-    { id: '1', status: 'error', error: { message: 'No', code: null } },
+    {
+      type: 'response',
+      id: '1',
+      status: 'error',
+      error: { message: 'No', code: null },
+    },
   ],
-  ['a response with null', { id: '1', status: 'success', data: null }],
+  [
+    'a response with null',
+    { type: 'response', id: '1', status: 'success', data: null },
+  ],
 ])('should receive %s', async (_, data) => {
   const { onReceive, port } = await connect()
   port.onmessage?.({ data: JSON.stringify(data) })
@@ -194,36 +210,56 @@ it.each([
   expect(onReceive).not.toHaveBeenCalled()
   expect(logError).toHaveBeenCalledTimes(1)
 
-  const response = { id: '1', status: 'success', data: 1 }
+  const response = { type: 'response', id: '1', status: 'success', data: 1 }
   port.onmessage?.({ data: JSON.stringify(response) })
   expect(onReceive.mock.calls).toEqual([[response]])
 })
 
 it.each([
-  ['no status', { data: 1 }, ErrorMessages.BAD_RESPONSE, null],
+  ['no type', { status: 'success', data: 1 }, ErrorMessages.BAD_RESPONSE, null],
   [
-    'an unknown status',
-    { status: 'other', data: 1 },
+    'no status',
+    { type: 'response', data: 1 },
     ErrorMessages.BAD_RESPONSE,
     null,
   ],
-  ['no data', { status: 'success' }, ErrorMessages.BAD_RESPONSE, null],
-  ['no error', { status: 'error' }, ErrorMessages.BAD_RESPONSE, null],
+  [
+    'an unknown status',
+    { type: 'response', status: 'other', data: 1 },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  [
+    'no data',
+    { type: 'response', status: 'success' },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
+  [
+    'no error',
+    { type: 'response', status: 'error' },
+    ErrorMessages.BAD_RESPONSE,
+    null,
+  ],
   [
     'an error that is null',
-    { status: 'error', error: null },
+    { type: 'response', status: 'error', error: null },
     ErrorMessages.BAD_RESPONSE,
     null,
   ],
   [
     'an error with a message of the wrong type',
-    { status: 'error', error: { message: 1, code: 'DENIED' } },
+    {
+      type: 'response',
+      status: 'error',
+      error: { message: 1, code: 'DENIED' },
+    },
     ErrorMessages.BAD_RESPONSE,
     'DENIED',
   ],
   [
     'an error with a code of the wrong type',
-    { status: 'error', error: { message: 'No', code: 1 } },
+    { type: 'response', status: 'error', error: { message: 'No', code: 1 } },
     'No',
     null,
   ],
@@ -284,8 +320,11 @@ it.each([
 )
 
 it.each([
-  ['a response', { status: 'success', data: 1 }],
-  ['an error response', { status: 'error', error: { message: 'No' } }],
+  ['a response', { type: 'response', status: 'success', data: 1 }],
+  [
+    'an error response',
+    { type: 'response', status: 'error', error: { message: 'No' } },
+  ],
 ])(
   'should not keep a call after %s, and ignore a second one',
   async (_, response) => {
@@ -355,7 +394,7 @@ it('should reject waiting calls when the client disconnects', async () => {
   const [[json]] = newPort.postMessage.mock.calls
   const { id } = JSON.parse(json) as RemoteFunctionRequest
   newPort.onmessage?.({
-    data: JSON.stringify({ id, status: 'success', data: 1 }),
+    data: JSON.stringify({ type: 'response', id, status: 'success', data: 1 }),
   })
   expect(await newCall).toBe(1)
 })
@@ -382,7 +421,7 @@ it('should stop receiving after it disconnects', async () => {
   )
   await connected
 
-  const response = { id: '1', status: 'success', data: 1 }
+  const response = { type: 'response', id: '1', status: 'success', data: 1 }
   nativePort.postMessage(JSON.stringify(response))
   await vi.waitFor(() => {
     expect(onReceive.mock.calls).toEqual([[response]])
@@ -403,7 +442,7 @@ it('should receive each message once after it connects again', async () => {
   const newPort = postToWindow('peregrine:connect')
   await connected
 
-  const response = { id: '1', status: 'success', data: 1 }
+  const response = { type: 'response', id: '1', status: 'success', data: 1 }
   port.onmessage?.({ data: JSON.stringify(response) })
   expect(onReceive).not.toHaveBeenCalled()
 
@@ -438,7 +477,12 @@ const createClient = () => {
         const { id, data } = JSON.parse(json) as RemoteFunctionRequest
         if (port === ports.at(-1)) {
           port.onmessage?.({
-            data: JSON.stringify({ id, status: 'success', data }),
+            data: JSON.stringify({
+              type: 'response',
+              id,
+              status: 'success',
+              data,
+            }),
           })
         }
       })
@@ -537,11 +581,11 @@ const connectClient = async (
 }
 
 it('should get the current value when reading right after connecting', async () => {
-  const { client, received } = await connectClient(({ subscribe }) =>
-    subscribe
+  const { client, received } = await connectClient(({ type }) =>
+    type === 'subscribe'
       ? [
-          { status: 'next', data: 5 },
-          { status: 'next', data: null },
+          { type: 'event', status: 'next', data: 5 },
+          { type: 'event', status: 'next', data: null },
         ]
       : [],
   )
@@ -550,13 +594,13 @@ it('should get the current value when reading right after connecting', async () 
   expect(await reader.next()).toEqual({ value: 5, done: false })
   expect(await reader.next()).toEqual({ value: null, done: false })
   const [{ id }] = received
-  expect(received).toEqual([{ id, subscribe: 'count$' }])
+  expect(received).toEqual([{ type: 'subscribe', id, observable: 'count$' }])
 
   await reader.return?.()
   await vi.waitFor(() => {
     expect(received).toEqual([
-      { id, subscribe: 'count$' },
-      { id, unsubscribe: true },
+      { type: 'subscribe', id, observable: 'count$' },
+      { type: 'unsubscribe', id },
     ])
   })
   await client.disconnect()
@@ -564,8 +608,10 @@ it('should get the current value when reading right after connecting', async () 
 
 it('should send events only to their own reader', async () => {
   let count = 0
-  const { client } = await connectClient(({ subscribe }) =>
-    subscribe ? [{ status: 'next', data: ++count }] : [],
+  const { client } = await connectClient(({ type }) =>
+    type === 'subscribe'
+      ? [{ type: 'event', status: 'next', data: ++count }]
+      : [],
   )
   const readers = [1, 2].map(() => client.get('count$')[Symbol.asyncIterator]())
 
@@ -577,8 +623,13 @@ it('should send events only to their own reader', async () => {
 })
 
 it('should end a loop when the observable is done', async () => {
-  const { client } = await connectClient(({ subscribe }) =>
-    subscribe ? [{ status: 'next', data: 1 }, { status: 'done' }] : [],
+  const { client } = await connectClient(({ type }) =>
+    type === 'subscribe'
+      ? [
+          { type: 'event', status: 'next', data: 1 },
+          { type: 'event', status: 'done' },
+        ]
+      : [],
   )
   const values: number[] = []
 
@@ -592,8 +643,8 @@ it('should end a loop when the observable is done', async () => {
 
 it('should throw a ClientError when an observable fails', async () => {
   const error = { message: 'No', code: 'OBSERVABLE_NOT_FOUND' }
-  const { client } = await connectClient(({ subscribe }) =>
-    subscribe ? [{ status: 'error', error }] : [],
+  const { client } = await connectClient(({ type }) =>
+    type === 'subscribe' ? [{ type: 'event', status: 'error', error }] : [],
   )
   const reader = client.get('count$')[Symbol.asyncIterator]()
 
@@ -606,10 +657,13 @@ it('should throw a ClientError when an observable fails', async () => {
 
 it('should ignore events that arrive after unsubscribing', async () => {
   const logDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
-  const { client } = await connectClient(({ unsubscribe }) =>
-    unsubscribe
-      ? [{ status: 'next', data: 1 }, { status: 'done' }]
-      : [{ status: 'success', data: 'pong' }],
+  const { client } = await connectClient(({ type }) =>
+    type === 'unsubscribe'
+      ? [
+          { type: 'event', status: 'next', data: 1 },
+          { type: 'event', status: 'done' },
+        ]
+      : [{ type: 'response', status: 'success', data: 'pong' }],
   )
   const reader = client.get('count$')[Symbol.asyncIterator]()
   await reader.return?.()

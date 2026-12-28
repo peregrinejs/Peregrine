@@ -26,7 +26,12 @@ const createAndroidWindow = (error: NativeError): Window => {
     onmessage: null as ((event: { data: string }) => void) | null,
     postMessage: (request: string) => {
       const { id } = JSON.parse(request) as { id: string }
-      const data = JSON.stringify({ id, status: 'error', error })
+      const data = JSON.stringify({
+        type: 'response',
+        id,
+        status: 'error',
+        error,
+      })
       queueMicrotask(() => port.onmessage?.({ data }))
     },
   }

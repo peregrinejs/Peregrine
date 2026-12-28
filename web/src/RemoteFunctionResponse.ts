@@ -5,8 +5,7 @@ import { ErrorMessages } from './Client'
 
 export const isRemoteFunctionResponse = (
   data: ReceivableData,
-): data is RemoteFunctionResponse =>
-  data.status === 'success' || data.status === 'error'
+): data is RemoteFunctionResponse => data.type === 'response'
 
 export interface RemoteFunctionError {
   readonly message: string
@@ -29,11 +28,13 @@ export const toRemoteFunctionError = (value: unknown): RemoteFunctionError => {
 
 type RemoteFunctionResponse =
   | {
+      readonly type: 'response'
       readonly id: string
       readonly status: 'success'
       readonly data: Data
     }
   | {
+      readonly type: 'response'
       readonly id: string
       readonly status: 'error'
       readonly error: RemoteFunctionError

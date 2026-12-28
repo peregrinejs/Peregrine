@@ -2,6 +2,7 @@ import type { BaseConnectorConfig } from './BaseConnector'
 
 import AndroidConnection from './AndroidConnection'
 import BaseConnector from './BaseConnector'
+import { isRemoteFunctionResponse } from './RemoteFunctionResponse'
 
 export interface AndroidConnectorConfig extends BaseConnectorConfig {
   readonly rpcURL?: URL
@@ -23,7 +24,11 @@ export default class AndroidConnector extends BaseConnector {
       rpcURL: this.rpcURL,
       context: this.context,
       onReceive: (data) => {
-        this.handleReceivedData(data)
+        if (isRemoteFunctionResponse(data)) {
+          this.handleRemoteFunctionResponse(data)
+        } else {
+          this.handleRemoteObservableEvent(data)
+        }
       },
     })
   }

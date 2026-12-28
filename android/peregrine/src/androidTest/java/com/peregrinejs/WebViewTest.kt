@@ -66,12 +66,12 @@ class WebViewTest {
     @Test
     fun connectsAndExchangesMessages() {
         connect()
-        run("port.postMessage(JSON.stringify({ id: '1', subscribe: 'count$' }))")
+        run("port.postMessage(JSON.stringify({ type: 'subscribe', id: '1', observable: 'count$' }))")
         run("port.postMessage(JSON.stringify({ id: '2', function: 'greet', data: 'wörld 🤌' }))")
         await("received.length === 2")
 
         assertEquals(
-            """[{"id":"1","status":"next","data":5},{"id":"2","status":"success","data":"Hello, wörld 🤌!"}]""",
+            """[{"type":"event","id":"1","status":"next","data":5},{"type":"response","id":"2","status":"success","data":"Hello, wörld 🤌!"}]""",
             run("return JSON.stringify(received)")
         )
     }

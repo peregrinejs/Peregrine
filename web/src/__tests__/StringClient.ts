@@ -19,9 +19,9 @@ class TestConnector extends BaseConnector {
       connect: async () => undefined,
       disconnect: async () => undefined,
       send: (data: SendableData) => {
-        if ('subscribe' in data) {
-          this.observers.push({ id: data.id, name: data.subscribe })
-        } else if ('unsubscribe' in data) {
+        if (data.type === 'subscribe') {
+          this.observers.push({ id: data.id, name: data.observable })
+        } else if (data.type === 'unsubscribe') {
           const index = this.observers.findIndex(({ id }) => id === data.id)
           this.observers.splice(index, 1)
         }
@@ -41,7 +41,11 @@ class TestConnector extends BaseConnector {
       | { status: 'done' }
       | { status: 'error'; error: { message: string; code: string | null } },
   ): void {
-    this.handleReceivedData({ id: this.observers[index].id, ...event })
+    this.handleRemoteObservableEvent({
+      type: 'event',
+      id: this.observers[index].id,
+      ...event,
+    })
   }
 
   /**
@@ -50,7 +54,12 @@ class TestConnector extends BaseConnector {
   emit(name: string, data: unknown): void {
     for (const entry of this.observers) {
       if (entry.name === name) {
-        this.handleReceivedData({ id: entry.id, status: 'next', data })
+        this.handleRemoteObservableEvent({
+          type: 'event',
+          id: entry.id,
+          status: 'next',
+          data,
+        })
       }
     }
   }
@@ -240,7 +249,7 @@ it('should subscribe before a function call that follows', async () => {
   })
   vi.spyOn(connector, 'invoke').mockImplementation(async ({ id }) => {
     order.push('call')
-    return { id, status: 'success', data: '' }
+    return { type: 'response', id, status: 'success', data: '' }
   })
 
   void collect(client.get('a$'))
@@ -342,6 +351,7 @@ const createPendingClient = () => {
   vi.spyOn(connector, 'disconnect').mockResolvedValue()
   vi.spyOn(connector, 'url').mockResolvedValue(new URL('test://file'))
   vi.spyOn(connector, 'invoke').mockImplementation(async ({ id, data }) => ({
+    type: 'response',
     id,
     status: 'success',
     data,

@@ -100,6 +100,7 @@ export default class StringClient<T extends RemoteInterface> implements Client {
         assert(isNonNull(this._connectorPromise), ErrorMessages.NOT_CONNECTED)
         const connector = await this._connectorPromise
         const response = await connector.invoke({
+          type: 'invoke',
           id: generateId(),
           function: name,
           data: data as Data, // FIXME: `data` should be validated
