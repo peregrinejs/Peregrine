@@ -61,6 +61,8 @@ some platforms, because all three are always released together.
   the app.
 - **Android:** Files in your web app with `%` or `#` in their name now load with
   the right type. A `#` could also crash the app on older Android versions.
+- **Android:** Skipping forward and back now works in audio and video, both in your
+  web app and from path handlers. Before, playback went back to the start.
 - **iOS:** The app no longer crashes when it responds to a request that the page
   has cancelled, such as when a function responds after a reload.
 - **Web:** If `connect()` fails, function calls, `url()` and `disconnect()` now
