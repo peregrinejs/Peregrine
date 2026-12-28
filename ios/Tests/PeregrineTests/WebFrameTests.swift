@@ -168,9 +168,23 @@ final class WebFrameTests: XCTestCase {
         waitUntilFreed { frame }
 
         XCTAssertTrue(webView(in: window) === shown)
-        XCTAssertNotNil(shown.navigationDelegate)
-        XCTAssertNotNil(shown.uiDelegate)
         waitForPage { shown.reload() }
+
+        // An external link must not replace the page.
+        waitForPage {
+            shown.evaluateJavaScript(
+                "location = 'about:blank'; setTimeout(() => invoke('page'), 200); null"
+            )
+        }
+
+        shown.evaluateJavaScript("setTimeout(() => alert('Hi')); null")
+        let alerted = expectation(
+            for: NSPredicate { [host] _, _ in
+                (host?.presentedViewController as? UIAlertController)?.message == "Hi"
+            },
+            evaluatedWith: nil
+        )
+        wait(for: [alerted], timeout: timeout)
     }
 
     func testViewWorksWithoutFrame() throws {
