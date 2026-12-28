@@ -369,12 +369,15 @@ it('should fail when the platform is not recognized', async () => {
   )
 })
 
-it('should look up the global window when it connects', async () => {
+it('should fail without a window', async () => {
   const client = new StringClient<EchoInterface>()
   await expect(client.url('file')).rejects.toThrow(
     'Cannot connect without a `window`.',
   )
+})
 
+it('should look up the global window on the first use', async () => {
+  const client = new StringClient<EchoInterface>()
   vi.stubGlobal('window', { navigator: { userAgent: 'Android' } })
   expect(await client.url('file')).toEqual(
     new URL('https://peregrine/__user__/file'),

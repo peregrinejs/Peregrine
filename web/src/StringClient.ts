@@ -152,22 +152,9 @@ export default class StringClient<T extends RemoteInterface> implements Client {
     }
   }
 
-  /**
-   * Load the connector on the first use. Uses that overlap share one attempt,
-   * and the next use after a failed attempt tries again.
-   */
   private _getConnector(): Promise<Connector> {
-    this._connectorPromise ??= this._createConnector()
+    this._connectorPromise ??= this._loadConnector()
     return this._connectorPromise
-  }
-
-  private async _createConnector(): Promise<Connector> {
-    try {
-      return await this._loadConnector()
-    } catch (error) {
-      this._connectorPromise = null
-      throw error
-    }
   }
 
   private async _loadConnector(): Promise<Connector> {
