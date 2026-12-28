@@ -13,7 +13,7 @@ internal class MessageChannelConnection(
     private val url: Uri,
     private val didReceiveMessage: (message: String?) -> Unit
 ) {
-    private lateinit var port: WebMessagePortCompat
+    private var port: WebMessagePortCompat? = null
 
     private val callback = object : WebMessagePortCompat.WebMessageCallbackCompat() {
         override fun onMessage(port: WebMessagePortCompat, message: WebMessageCompat?) {
@@ -40,13 +40,14 @@ internal class MessageChannelConnection(
 
     fun send(message: String) {
         webView.post {
-            port.postMessage(WebMessageCompat(message))
+            port?.postMessage(WebMessageCompat(message))
         }
     }
 
     fun close() {
         webView.post {
-            port.close()
+            port?.close()
+            port = null
         }
     }
 
