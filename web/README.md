@@ -46,7 +46,7 @@ The package exports two clients:
 - `invoke(name, arg)` calls a remote function.
 - `url(path)` resolves to the `URL` of a file served by the native app.
 
-`ProxyClient` cannot use every name as a property. Call a native function with `client.invoke(name)` if it is named `then`, `toJSON`, `get`, `invoke`, `url` or like a member of every JavaScript object, such as `toString`, or if its name ends in `.then`, `.toJSON`, `.name`, `.length`, `.call`, `.apply`, `.bind` or, for example, `.toString`.
+If JavaScript or the client itself uses the name of a native function, such as `then`, `get`, `toString` or `device.name`, call it with `client.invoke(name)`.
 
 If a native function fails, its promise rejects with an error that has a `message` and a `code` (a string or `null`).
 
