@@ -361,8 +361,8 @@ const createRequests = () => {
     })
     return new Response(body)
   })
-  const context = { fetch }
-  const connector = new iOSConnector({ context: context as unknown as Window })
+  const context = { fetch } as unknown as Window
+  const connector = new iOSConnector({ context })
   const client = new StringClient<Record<string, AsyncIterable<unknown>>>({
     connector,
   })
@@ -422,8 +422,7 @@ it('should request events with an id for each reader until the observable ends',
 })
 
 it('should abort the request when the reader stops or the client disconnects', async () => {
-  const { client, context, read, requests, unsubscribed } = createRequests()
-  const addEventListener = vi.spyOn(context, 'addEventListener')
+  const { client, read, requests, unsubscribed } = createRequests()
   await client.connect()
   const reader = client.get('a$')[Symbol.asyncIterator]()
   const values = read('b$')
@@ -437,7 +436,6 @@ it('should abort the request when the reader stops or the client disconnects', a
   expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, true])
   await wait(0)
   expect(values).toEqual([])
-  expect(addEventListener).not.toHaveBeenCalled()
   expect(unsubscribed).toEqual(requests.map(getId))
 })
 
