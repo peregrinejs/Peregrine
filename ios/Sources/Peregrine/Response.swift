@@ -30,4 +30,8 @@ internal struct Response: Transferable {
         data = try encoder.encode(json)
         self.status = status
     }
+
+    internal init(_ error: CallError) {
+        try! self.init(error, status: .error) // swiftlint:disable:this force_try
+    }
 }

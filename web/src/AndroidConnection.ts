@@ -88,11 +88,11 @@ export default class AndroidConnection implements Connection {
 
     this.connected = connected
 
-    const subscribeURL = new URL('subscribe', this.rpcURL)
-    const response = await this.context.fetch(subscribeURL.href)
+    const connectURL = new URL('connect', this.rpcURL)
+    const response = await this.context.fetch(connectURL.href)
 
-    log.debug('Initiating subscription...')
-    assert(response.ok, 'Error occurred while subscribing.')
+    log.debug('Waiting for message port...')
+    assert(response.ok, 'Error occurred while connecting.')
     await connected.promise
     log.debug('Connection established!')
   }

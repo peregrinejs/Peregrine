@@ -2,23 +2,23 @@ package com.peregrinejs
 
 import kotlinx.serialization.json.*
 
-internal enum class ResponseStatus {
+internal enum class MessageStatus {
     SUCCESS, ERROR, NEXT, DONE
 }
 
-internal enum class ResponseType {
+internal enum class MessageType {
     RESPONSE, EVENT
 }
 
-internal data class Response(
+internal data class Message(
+    val type: MessageType,
     val id: String,
-    val status: ResponseStatus,
+    val status: MessageStatus,
     val data: JsonElement,
-    val type: ResponseType = ResponseType.RESPONSE,
 ) {
     fun serialize(): JsonObject {
         val dataKey = when (status) {
-            ResponseStatus.ERROR -> "error"
+            MessageStatus.ERROR -> "error"
             else -> "data"
         }
 

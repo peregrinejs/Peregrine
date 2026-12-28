@@ -77,7 +77,7 @@ class WebViewTest {
     }
 
     @Test
-    fun keepsConnectionWhenIframeSubscribes() {
+    fun keepsConnectionWhenIframeConnects() {
         connect()
 
         val message = run(
@@ -86,8 +86,8 @@ class WebViewTest {
             const iframe = document.createElement('iframe');
             iframe.sandbox = 'allow-scripts';
             iframe.srcdoc = `<script>
-                const subscribe = mode => fetch('https://peregrine/__rpc__/subscribe', { mode }).catch(() => {});
-                Promise.all([subscribe('cors'), subscribe('no-cors')])
+                const connect = mode => fetch('https://peregrine/__rpc__/connect', { mode }).catch(() => {});
+                Promise.all([connect('cors'), connect('no-cors')])
                     .then(() => parent.postMessage('done', '*'));
             </script>`;
             document.body.append(iframe);
@@ -263,7 +263,7 @@ class WebViewTest {
                     resolve(event.data);
                 }, { once: true });
             });
-            const response = await fetch('https://peregrine/__rpc__/subscribe');
+            const response = await fetch('https://peregrine/__rpc__/connect');
             if (!response.ok || await connected !== 'peregrine:connect') throw 'Not connected';
             """
         )

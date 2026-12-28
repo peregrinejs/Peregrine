@@ -19,8 +19,8 @@ extension RPCServer {
                 let operation = components.next() ?? ""
                 switch operation {
                 case "invoke":
-                    let method = components.next() ?? ""
-                    self = .invoke(method, request.httpBody)
+                    let function = components.next() ?? ""
+                    self = .invoke(function, request.httpBody)
                 case "subscribe":
                     let observable = components.next() ?? ""
                     let id = components.next() ?? ""

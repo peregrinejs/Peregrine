@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -55,10 +56,10 @@ class RpcTest {
     // Connecting
 
     @Test
-    fun `subscribing sends a port to the app`() {
+    fun `connecting sends a port to the app`() {
         val app = TestApp()
 
-        val response = app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")!!
+        val response = app.request("https://peregrine/__rpc__/connect", origin = "https://app")!!
         app.idle()
 
         assertEquals(200, response.statusCode)
@@ -71,11 +72,11 @@ class RpcTest {
     }
 
     @Test
-    fun `subscribing only allows the origin of a remote app`() {
+    fun `connecting only allows the origin of a remote app`() {
         val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
 
         val response = app.request(
-            "https://peregrine/__rpc__/subscribe",
+            "https://peregrine/__rpc__/connect",
             origin = "https://example.com:8080"
         )!!
         app.idle()
@@ -91,7 +92,7 @@ class RpcTest {
     }
 
     @Test
-    fun `subscribing again replaces the port`() {
+    fun `connecting again replaces the port`() {
         val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
 
         val oldClient = app.connect()
@@ -105,12 +106,12 @@ class RpcTest {
     }
 
     @Test
-    fun `subscribing from another origin keeps the port`() {
+    fun `connecting from another origin keeps the port`() {
         val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
         val client = app.connect()
 
         for (origin in listOf(null, "null", "https://example.com", "http://app", "https://app:8080")) {
-            val response = app.request("https://peregrine/__rpc__/subscribe", origin)!!
+            val response = app.request("https://peregrine/__rpc__/connect", origin)!!
             app.idle()
 
             assertEquals("$origin", 400, response.statusCode)
@@ -123,11 +124,11 @@ class RpcTest {
     }
 
     @Test
-    fun `subscribing to a remote app from another origin sends no port`() {
+    fun `connecting to a remote app from another origin sends no port`() {
         val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
 
         for (origin in listOf(null, "null", "https://app", "https://example.com")) {
-            val response = app.request("https://peregrine/__rpc__/subscribe", origin)!!
+            val response = app.request("https://peregrine/__rpc__/connect", origin)!!
             app.idle()
 
             assertEquals("$origin", 400, response.statusCode)
@@ -260,7 +261,7 @@ class RpcTest {
             "status": "error",
             "error": {
                 "message": "Remote function not found: 'missing'",
-                "code": "PEREGRINE_UNKNOWN_METHOD"
+                "code": "PEREGRINE_UNKNOWN_FUNCTION"
             }
         }
         """,
@@ -516,6 +517,27 @@ class RpcTest {
     }
 
     @Test
+    fun `an observable that times out or fails without a message sends an error`() {
+        val client = TestApp(
+            observables = mapOf(
+                "slow$" to flow { withTimeout(0) { emit(Event(1)) } },
+                "failing$" to flow { throw IllegalStateException() },
+            )
+        ).connect()
+
+        client.send("""{"type":"subscribe","id":"1","observable":"slow$"}""")
+        client.send("""{"type":"subscribe","id":"2","observable":"failing$"}""")
+
+        assertMessages(
+            listOf(
+                """{"type":"event","id":"1","status":"error","error":{"message":"Timed out immediately","code":null}}""",
+                """{"type":"event","id":"2","status":"error","error":{"message":"Error","code":null}}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
     fun `subscribing to an unknown observable fails`() {
         val client = TestApp().connect()
 
@@ -605,7 +627,7 @@ class RpcTest {
         val app = TestApp(observables = mapOf("count" to MutableSharedFlow()))
 
         assertThrows(IllegalArgumentException::class.java) {
-            app.request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+            app.request("https://peregrine/__rpc__/connect", origin = "https://app")
         }
     }
 }

@@ -74,8 +74,8 @@ internal final class RPCServer: Server, ServerProtocol {
         }
 
         switch operation {
-        case let .invoke(method, body):
-            invoke(method: method, with: body) { response in
+        case let .invoke(function, body):
+            invoke(function: function, with: body) { response in
                 self.respond(
                     to: request,
                     with: response,
@@ -168,7 +168,7 @@ internal final class RPCServer: Server, ServerProtocol {
     }
 
     private func invoke(
-        method methodKey: String,
+        function functionKey: String,
         with body: Data?,
         didReceive: @escaping (Response) -> Void
     ) {
@@ -176,16 +176,16 @@ internal final class RPCServer: Server, ServerProtocol {
             didReceive(response)
         }
 
-        guard let functions = configuration.functions, let method = functions[methodKey] else {
+        guard let functions = configuration.functions, let function = functions[functionKey] else {
             call.fail(
-                "Unknown function: \(methodKey)",
-                code: RPCError.unknownMethod.description
+                "Unknown function: \(functionKey)",
+                code: RPCError.unknownFunction.description
             )
 
             return
         }
 
-        method(call)
+        function(call)
     }
 
     private func subscribe(
@@ -195,14 +195,12 @@ internal final class RPCServer: Server, ServerProtocol {
         usingHandler handler: ServerResponseHandler
     ) {
         guard let observable = configuration.observables?[observableKey] else {
-            let call = Call(request: Request(data: nil)) { response in
-                self.respond(to: request, with: response, usingHandler: handler)
-            }
-
-            call.fail(
+            let error = CallError(
                 "Observable not found: '\(observableKey)'",
                 code: RPCError.unknownObservable.description
             )
+
+            respond(to: request, with: Response(error), usingHandler: handler)
 
             return
         }

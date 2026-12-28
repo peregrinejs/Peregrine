@@ -75,7 +75,7 @@ internal class TestApp(
 
     /** Connects like the web client does. */
     fun connect(): TestClient {
-        val response = request("https://peregrine/__rpc__/subscribe", origin = "https://app")
+        val response = request("https://peregrine/__rpc__/connect", origin = "https://app")
         assertEquals(200, response?.statusCode)
         idle()
 

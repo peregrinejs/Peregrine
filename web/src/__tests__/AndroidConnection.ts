@@ -72,7 +72,7 @@ afterEach(() => {
 it('should connect once the port arrives and ignore other messages', async () => {
   const { connection, fetch, postToWindow } = createConnection()
   const connected = connection.connect()
-  expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/subscribe']])
+  expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/connect']])
 
   const otherPort = postToWindow({ type: 'unrelated' })
   await wait(0)

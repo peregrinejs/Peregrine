@@ -130,7 +130,7 @@ final class RPCServerTests: XCTestCase {
             )
             XCTAssertEqual(
                 error,
-                ["message": "Unknown function: ", "code": "PEREGRINE_UNKNOWN_METHOD"],
+                ["message": "Unknown function: ", "code": "PEREGRINE_UNKNOWN_FUNCTION"],
                 url
             )
         }

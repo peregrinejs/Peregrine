@@ -24,12 +24,12 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         val operation = path.segments.getOrNull(1)
 
         return when (operation) {
-            "subscribe" -> handleSubscribe()
+            "connect" -> handleConnect()
             else -> WebResourceResponses.BadRequest(headers = defaultHeaders)
         }
     }
 
-    private fun handleSubscribe(): WebResourceResponse {
+    private fun handleConnect(): WebResourceResponse {
         for (observableName in frame.configuration.observables.keys) {
             require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
         }
@@ -57,28 +57,28 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
 
         if (observable == null) {
             val error = CallError("Observable not found: '$name'", "PEREGRINE_UNKNOWN_OBSERVABLE")
-            sendEvent(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error))
+            sendEvent(id, MessageStatus.ERROR, Json.encodeToJsonElement(error))
             return
         }
 
         subscriptions[id] = observable
             .cancellable() // not every flow stops by itself when its collector is cancelled
-            .onEach { event -> sendEvent(id, ResponseStatus.NEXT, event.serialize()) }
-            .onCompletion { e -> if (e == null) sendEvent(id, ResponseStatus.DONE, JsonNull) }
+            .onEach { event -> sendEvent(id, MessageStatus.NEXT, event.serialize()) }
+            .onCompletion { e -> if (e == null) sendEvent(id, MessageStatus.DONE, JsonNull) }
             .catch { e ->
                 Log.e("Peregrine", "Observable '$name' failed", e)
                 val error = CallError(e.message ?: "Error", code = null)
-                sendEvent(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error))
+                sendEvent(id, MessageStatus.ERROR, Json.encodeToJsonElement(error))
             }
             .launchIn(frame.scope)
     }
 
-    private fun sendEvent(id: String, status: ResponseStatus, data: JsonElement) {
-        send(Response(id, status, data, ResponseType.EVENT))
+    private fun sendEvent(id: String, status: MessageStatus, data: JsonElement) {
+        send(Message(MessageType.EVENT, id, status, data))
     }
 
-    private fun send(response: Response) {
-        connection?.send(Json.encodeToString(response.serialize()))
+    private fun send(message: Message) {
+        connection?.send(Json.encodeToString(message.serialize()))
     }
 
     private fun receiveWebMessage(message: String?) {
@@ -102,7 +102,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
 
         if (request == null) {
             val error = CallError("Received a malformed request.", code = null)
-            send(Response(id, ResponseStatus.ERROR, Json.encodeToJsonElement(error)))
+            send(Message(MessageType.RESPONSE, id, MessageStatus.ERROR, Json.encodeToJsonElement(error)))
             return
         }
 
@@ -113,7 +113,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         if (function == null) {
             call.fail(
                 "Remote function not found: '${request.function}'",
-                "PEREGRINE_UNKNOWN_METHOD"
+                "PEREGRINE_UNKNOWN_FUNCTION"
             )
         } else {
             frame.scope.launch {
