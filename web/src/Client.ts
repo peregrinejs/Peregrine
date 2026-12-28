@@ -1,6 +1,7 @@
 export const ErrorMessages = {
   NOT_CONNECTED: 'Client is not connected.',
-  MISSING_CONTEXT: 'There is no `window`. Pass one as `context`.',
+  MISSING_CONTEXT:
+    'Cannot connect without a `window`. Pass one as the `context` option.',
   BAD_ENDPOINT_NAME: 'Endpoint name is invalid.',
   BAD_INVOCATION: 'Bad remote function invocation.',
   BAD_RESPONSE: 'Received a malformed response.',
