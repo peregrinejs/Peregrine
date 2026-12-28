@@ -46,7 +46,7 @@ The package exports two clients:
 - `invoke(name, arg)` calls a remote function.
 - `url(path)` resolves to the `URL` of a file served by the native app.
 
-If a function has a name that JavaScript or the client already uses, such as `then`, `get`, `toString` or `device.name`, call it with `client.invoke(name)`.
+If a name clashes with a built-in property, such as `device.name` or `then`, use `client.invoke('device.name')` instead.
 
 If a native function fails, its promise rejects with an error that has a `message` and a `code` (a string or `null`).
 
