@@ -2,7 +2,7 @@
 import type DottedToNested from './lib/DottedToNested'
 import type RemoteInterface from './RemoteInterface'
 
-import { ErrorMessages } from './Client'
+import ErrorMessages from './ErrorMessages'
 import assert from './lib/assert'
 import getPropertyNames from './lib/getPropertyNames'
 import isNonNull from './lib/isNonNull'

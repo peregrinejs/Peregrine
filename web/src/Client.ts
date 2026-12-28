@@ -1,14 +1,6 @@
 import type RemoteFunctions from './RemoteFunctions'
 import type RemoteInterface from './RemoteInterface'
 
-export const ErrorMessages = {
-  MISSING_CONTEXT: 'Cannot connect without a `window`.',
-  BAD_ENDPOINT_NAME: 'Endpoint name is invalid.',
-  BAD_INVOCATION: 'Bad remote function invocation.',
-  BAD_RESPONSE: 'Received a malformed response.',
-  UNKNOWN_PLATFORM: 'Unknown platform.',
-}
-
 export default interface Client<T extends RemoteInterface> {
   /**
    * Get a remote interface endpoint by name.

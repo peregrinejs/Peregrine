@@ -5,7 +5,7 @@ import type RemoteFunctionRequest from './RemoteFunctionRequest'
 import type RemoteFunctionResponse from './RemoteFunctionResponse'
 import type RemoteObservable from './RemoteObservable'
 
-import { ErrorMessages } from './Client'
+import ErrorMessages from './ErrorMessages'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
 

@@ -1,5 +1,6 @@
 import type Data from './Data'
-import type { ReceivableData, SendableData } from './Transport'
+import type IncomingMessage from './IncomingMessage'
+import type OutgoingMessage from './OutgoingMessage'
 import type Transport from './Transport'
 
 import assert from './lib/assert'
@@ -10,7 +11,7 @@ import { toRemoteError } from './RemoteError'
 export interface AndroidTransportConfig {
   readonly rpcURL: URL
   readonly context: Window
-  readonly onReceive: (data: ReceivableData) => void
+  readonly onReceive: (message: IncomingMessage) => void
 }
 
 /**
@@ -21,7 +22,7 @@ export interface AndroidTransportConfig {
  *
  * @returns null if the message is malformed and has no `id`.
  */
-const parseMessage = (json: unknown): ReceivableData | null => {
+const parseMessage = (json: unknown): IncomingMessage | null => {
   let message: unknown
 
   try {
@@ -62,13 +63,13 @@ const parseMessage = (json: unknown): ReceivableData | null => {
 export default class AndroidTransport implements Transport {
   protected rpcURL: URL
   protected context: Window
-  protected onReceive: (data: ReceivableData) => void
+  protected onReceive: (message: IncomingMessage) => void
 
   protected port: MessagePort | null = null
   protected portReceived: Deferred<void> | null = null
   protected connecting = false
 
-  protected readonly waiting: { data: SendableData; message: string }[] = []
+  protected readonly waiting: { message: OutgoingMessage; json: string }[] = []
 
   constructor({ rpcURL, context, onReceive }: AndroidTransportConfig) {
     this.rpcURL = rpcURL
@@ -76,28 +77,32 @@ export default class AndroidTransport implements Transport {
     this.onReceive = onReceive
   }
 
-  send(data: SendableData): void {
-    if (data.type === 'invoke') {
+  send(message: OutgoingMessage): void {
+    if (message.type === 'invoke') {
       assert(
-        !(data.data instanceof ArrayBuffer || ArrayBuffer.isView(data.data)),
+        !(
+          message.data instanceof ArrayBuffer ||
+          ArrayBuffer.isView(message.data)
+        ),
         'Binary data is not supported on Android.',
       )
     }
 
-    const message = JSON.stringify(data)
+    const json = JSON.stringify(message)
 
     // A port can arrive before its attempt is over. Messages then still wait,
     // so that they keep their order.
     if (this.port && !this.connecting) {
-      this.port.postMessage(message)
+      this.port.postMessage(json)
       return
     }
 
-    if (data.type === 'unsubscribe') {
+    if (message.type === 'unsubscribe') {
       // Its loop was left before the port arrived, or could not subscribe.
       const index = this.waiting.findIndex(
         (waiting) =>
-          waiting.data.type === 'subscribe' && waiting.data.id === data.id,
+          waiting.message.type === 'subscribe' &&
+          waiting.message.id === message.id,
       )
 
       if (index !== -1) {
@@ -107,7 +112,7 @@ export default class AndroidTransport implements Transport {
       return
     }
 
-    this.waiting.push({ data, message })
+    this.waiting.push({ message, json })
 
     if (!this.connecting) {
       void this.connect()
@@ -122,8 +127,8 @@ export default class AndroidTransport implements Transport {
     } catch (error) {
       this.connecting = false
 
-      for (const { data } of this.waiting.splice(0)) {
-        this.fail(data, error)
+      for (const { message } of this.waiting.splice(0)) {
+        this.fail(message, error)
       }
 
       return
@@ -131,18 +136,18 @@ export default class AndroidTransport implements Transport {
 
     this.connecting = false
 
-    for (const { message } of this.waiting.splice(0)) {
-      this.port?.postMessage(message)
+    for (const { json } of this.waiting.splice(0)) {
+      this.port?.postMessage(json)
     }
   }
 
-  private fail(data: SendableData, reason: unknown): void {
+  private fail(message: OutgoingMessage, reason: unknown): void {
     const error = { message: String(reason), code: null }
 
-    if (data.type === 'invoke') {
-      this.receive({ type: 'response', id: data.id, status: 'error', error })
-    } else if (data.type === 'subscribe') {
-      this.receive({ type: 'event', id: data.id, status: 'error', error })
+    if (message.type === 'invoke') {
+      this.receive({ type: 'response', id: message.id, status: 'error', error })
+    } else if (message.type === 'subscribe') {
+      this.receive({ type: 'event', id: message.id, status: 'error', error })
     }
   }
 
@@ -190,8 +195,8 @@ export default class AndroidTransport implements Transport {
     }
   }
 
-  receive(data: ReceivableData): void {
-    this.onReceive(data)
+  receive(message: IncomingMessage): void {
+    this.onReceive(message)
   }
 
   private getConnectURL(): URL {

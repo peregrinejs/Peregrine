@@ -1,12 +1,12 @@
 import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import type IncomingMessage from '../IncomingMessage'
 import type RemoteFunctionRequest from '../RemoteFunctionRequest'
-import type { ReceivableData } from '../Transport'
 
 import AndroidConnector from '../AndroidConnector'
 import AndroidTransport from '../AndroidTransport'
-import { ErrorMessages } from '../Client'
+import ErrorMessages from '../ErrorMessages'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
 
@@ -29,7 +29,7 @@ const createTransport = () => {
     fetch,
     navigator: { userAgent: 'Android' },
   })
-  const onReceive = vi.fn<(data: ReceivableData) => void>()
+  const onReceive = vi.fn<(message: IncomingMessage) => void>()
   const transport = new AndroidTransport({
     rpcURL: new URL('https://peregrine/__rpc__/'),
     context: context as unknown as Window,

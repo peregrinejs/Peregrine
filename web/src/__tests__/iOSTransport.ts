@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
-import type { ReceivableData } from '../Transport'
+import type IncomingMessage from '../IncomingMessage'
 
-import { ErrorMessages } from '../Client'
+import ErrorMessages from '../ErrorMessages'
 import iOSConnector from '../iOSConnector'
 import iOSTransport from '../iOSTransport'
 import wait from '../lib/wait'
@@ -17,7 +17,7 @@ const request = {
 
 const createTransport = () => {
   const fetch = vi.fn<Window['fetch']>(async () => new Response())
-  const onReceive = vi.fn<(data: ReceivableData) => void>()
+  const onReceive = vi.fn<(message: IncomingMessage) => void>()
   const transport = new iOSTransport({
     rpcURL: new URL('peregrine:///__rpc__/'),
     context: { fetch } as unknown as Window,

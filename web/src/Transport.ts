@@ -1,23 +1,18 @@
-import type RemoteFunctionRequest from './RemoteFunctionRequest'
-import type RemoteFunctionResponse from './RemoteFunctionResponse'
-import type RemoteObservableEvent from './RemoteObservableEvent'
-import type RemoteObservableRequest from './RemoteObservableRequest'
-
-export type SendableData = RemoteFunctionRequest | RemoteObservableRequest
-export type ReceivableData = RemoteFunctionResponse | RemoteObservableEvent
+import type IncomingMessage from './IncomingMessage'
+import type OutgoingMessage from './OutgoingMessage'
 
 export default interface Transport {
   /**
-   * Send data to the remote interface.
+   * Send a message to the remote interface.
    *
-   * @param data - The data to send.
+   * @param message - The message to send.
    */
-  send(data: SendableData): void
+  send(message: OutgoingMessage): void
 
   /**
-   * Receive data from the remote interface.
+   * Receive a message from the remote interface.
    *
-   * @param data - The received data.
+   * @param message - The received message.
    */
-  receive(data: ReceivableData): void
+  receive(message: IncomingMessage): void
 }

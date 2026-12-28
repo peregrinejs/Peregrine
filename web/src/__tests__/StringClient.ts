@@ -1,11 +1,11 @@
 import { from } from 'rxjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import type OutgoingMessage from '../OutgoingMessage'
 import type Transport from '../Transport'
-import type { SendableData } from '../Transport'
 
 import BaseConnector from '../BaseConnector'
-import { ErrorMessages } from '../Client'
+import ErrorMessages from '../ErrorMessages'
 import assert from '../lib/assert'
 import wait from '../lib/wait'
 import StringClient from '../StringClient'
@@ -14,11 +14,11 @@ class TestConnector extends BaseConnector {
   readonly observers: { id: string; name: string }[] = []
 
   protected readonly transport: Transport = {
-    send: (data: SendableData) => {
-      if (data.type === 'subscribe') {
-        this.observers.push({ id: data.id, name: data.observable })
-      } else if (data.type === 'unsubscribe') {
-        const index = this.observers.findIndex(({ id }) => id === data.id)
+    send: (message: OutgoingMessage) => {
+      if (message.type === 'subscribe') {
+        this.observers.push({ id: message.id, name: message.observable })
+      } else if (message.type === 'unsubscribe') {
+        const index = this.observers.findIndex(({ id }) => id === message.id)
         assert(index !== -1, 'Not subscribed.')
         this.observers.splice(index, 1)
       }
