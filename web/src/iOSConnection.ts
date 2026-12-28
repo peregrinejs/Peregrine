@@ -47,7 +47,7 @@ export default class iOSConnection implements Connection {
     switch (data.type) {
       case 'invoke': {
         // Throw here, so that the caller gets this error and not an error response.
-        const invokeURL = this.getURL('invoke', data.function)
+        const invokeURL = this.getInvokeURL(data.function)
         // eslint-disable-next-line @typescript-eslint/no-floating-promises
         this.sendRemoteFunctionRequest(data, invokeURL)
         break
@@ -83,7 +83,7 @@ export default class iOSConnection implements Connection {
 
     try {
       while (!signal.aborted) {
-        const url = this.getURL('subscribe', name, nativeId)
+        const url = this.getSubscribeURL(name, nativeId)
         let response: Response
         let events = ''
 
@@ -136,27 +136,37 @@ export default class iOSConnection implements Connection {
 
   private async unsubscribe(nativeId: string): Promise<void> {
     try {
-      await this.context.fetch(this.getURL('unsubscribe', nativeId).href)
+      await this.context.fetch(this.getUnsubscribeURL(nativeId).href)
     } catch {
       // The native side ends the subscription of a page that is gone.
     }
   }
 
-  private getURL(
-    operation: SendableData['type'],
-    name: string,
-    id?: string,
-  ): URL {
+  private getInvokeURL(name: string): URL {
+    return new URL(`invoke/${this.encodeName('Function', name)}`, this.rpcURL)
+  }
+
+  private getSubscribeURL(name: string, id: string): URL {
+    return new URL(
+      `subscribe/${this.encodeName('Observable', name)}/${id}`,
+      this.rpcURL,
+    )
+  }
+
+  private getUnsubscribeURL(id: string): URL {
+    return new URL(`unsubscribe/${id}`, this.rpcURL)
+  }
+
+  private encodeName(kind: 'Function' | 'Observable', name: string): string {
     // The native side reads the name from one path component. URL parsing
     // removes `.` and `..` even when they are escaped, and iOS splits the path
     // at an escaped slash too, which would use another name.
     assert(
       !['', '.', '..'].includes(name) && !name.includes('/'),
-      `${operation === 'invoke' ? 'Function' : 'Observable'} name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
+      `${kind} name is not supported on iOS: '${name}'. It must not be empty, '.' or '..', or contain '/'.`,
     )
 
-    const path = `${operation}/${encodeURIComponent(name)}`
-    return new URL(id ? `${path}/${id}` : path, this.rpcURL)
+    return encodeURIComponent(name)
   }
 
   private async sendRemoteFunctionRequest(
