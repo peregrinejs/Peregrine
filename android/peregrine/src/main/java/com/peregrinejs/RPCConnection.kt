@@ -9,7 +9,10 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.serialization.*
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 
 internal class RPCConnection(private val frame: WebFrame, id: String) {
     // As a child of the view's job, this keeps the connection alive until one of them ends.
@@ -36,7 +39,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
 
         if (observable == null) {
             val error = CallError("Observable not found: '$name'", "PEREGRINE_UNKNOWN_OBSERVABLE")
-            sendEvent(id, MessageStatus.ERROR, Json.encodeToJsonElement(error))
+            sendEvent(id, MessageStatus.ERROR, PeregrineJson.encodeToJsonElement(error))
             return
         }
 
@@ -47,7 +50,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
             .catch { e ->
                 Log.e("Peregrine", "Observable '$name' failed", e)
                 val error = CallError(e.message ?: "Error", code = null)
-                sendEvent(id, MessageStatus.ERROR, Json.encodeToJsonElement(error))
+                sendEvent(id, MessageStatus.ERROR, PeregrineJson.encodeToJsonElement(error))
             }
             .launchIn(frame.scope + job)
     }
@@ -57,7 +60,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
     }
 
     private fun send(message: Message) {
-        val json = Json.encodeToString(message.serialize())
+        val json = PeregrineJson.encodeToString(message.serialize())
         frame.webView.post { if (isActive) channel.send(json) }
     }
 
@@ -83,7 +86,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
 
         if (request == null) {
             val error = CallError("Received a malformed request.", code = null)
-            send(Message(MessageType.RESPONSE, id, MessageStatus.ERROR, Json.encodeToJsonElement(error)))
+            send(Message(MessageType.RESPONSE, id, MessageStatus.ERROR, PeregrineJson.encodeToJsonElement(error)))
             return
         }
 
@@ -105,7 +108,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
 
     private fun parseJsonObject(message: String): JsonObject? =
         try {
-            Json.parseToJsonElement(message) as? JsonObject
+            PeregrineJson.parseToJsonElement(message) as? JsonObject
         } catch (e: SerializationException) {
             null
         } catch (e: StackOverflowError) {

@@ -37,6 +37,15 @@ class RpcTest {
     @Serializable
     data class Person(val name: String, val age: Int? = null)
 
+    @Serializable
+    data class Trip(val name: String, val stops: List<Stop>)
+
+    @Serializable
+    data class Stop(val city: String)
+
+    @Serializable
+    data class Settings(val name: String?, val volume: Int = 5, val levels: List<Int?> = listOf(1, null))
+
     private fun assertMessages(expected: List<String>, actual: List<String>) {
         val parse = { message: String -> Json.decodeFromString(JsonElement.serializer(), message) }
 
@@ -259,6 +268,93 @@ class RpcTest {
     )
 
     @Test
+    fun `a function receives and responds with a nested object`() {
+        val json = """{"name":"Alps","stops":[{"city":"Bern"}]}"""
+        var received: Trip? = null
+
+        assertReply(
+            """{"type":"response","id":"1","status":"success","data":$json}""",
+            """{"type":"invoke","id":"1","function":"echo","data":$json}""",
+            mapOf("echo" to { call ->
+                val trip = call.request.json<Trip>()
+                received = trip
+                call.respond(trip)
+            })
+        )
+
+        assertEquals(Trip("Alps", listOf(Stop("Bern"))), received)
+    }
+
+    @Test
+    fun `reading JSON ignores unknown fields and reads missing optional fields as null`() {
+        var settings: Settings? = null
+
+        assertReply(
+            """{"type":"response","id":"1","status":"success","data":null}""",
+            """{"type":"invoke","id":"1","function":"save","data":{"theme":{"dark":true},"volume":3,"levels":[]}}""",
+            mapOf("save" to { call ->
+                settings = call.request.json()
+                call.respond()
+            })
+        )
+
+        assertEquals(Settings(name = null, volume = 3, levels = emptyList()), settings)
+    }
+
+    @Test
+    fun `reading JSON accepts null`() {
+        var settings: Settings? = null
+
+        assertReply(
+            """{"type":"response","id":"1","status":"success","data":null}""",
+            """{"type":"invoke","id":"1","function":"save","data":{"name":null,"volume":3,"levels":[null]}}""",
+            mapOf("save" to { call ->
+                settings = call.request.json()
+                call.respond()
+            })
+        )
+
+        assertEquals(Settings(name = null, volume = 3, levels = listOf(null)), settings)
+    }
+
+    @Test
+    fun `writing JSON keeps null in maps and in JSON of the app`() {
+        val values = listOf<(Call) -> Unit>(
+            { call -> call.respond(mapOf("left" to 1, "right" to null)) },
+            { call -> call.respond(Json.parseToJsonElement("""{"left":1,"right":null}""")) },
+        )
+
+        for (respond in values) {
+            assertReply(
+                """{"type":"response","id":"1","status":"success","data":{"left":1,"right":null}}""",
+                """{"type":"invoke","id":"1","function":"load"}""",
+                mapOf("load" to respond)
+            )
+        }
+    }
+
+    @Test
+    fun `writing JSON includes default values and leaves out null fields`() {
+        val app = TestApp(
+            functions = mapOf("load" to { call -> call.respond(Settings(name = null)) }),
+            observables = mapOf("settings$" to flowOf(Event(Settings(name = null)))),
+        )
+        val client = app.connect()
+
+        client.send("""{"type":"invoke","id":"1","function":"load"}""")
+        client.send("""{"type":"subscribe","id":"2","observable":"settings$"}""")
+
+        assertMessages(
+            listOf(
+                """{"type":"response","id":"1","status":"success","data":{"volume":5,"levels":[1,null]}}""",
+                """{"type":"event","id":"2","status":"next","data":{"volume":5,"levels":[1,null]}}""",
+                """{"type":"event","id":"2","status":"done","data":null}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
     fun `a function can be called without data and respond without data`() {
         var data: JsonElement? = null
 
@@ -325,7 +421,7 @@ class RpcTest {
 
     @Test
     fun `a function can fail without a message and code`() = assertReply(
-        """{"type":"response","id":"1","status":"error","error":{"message":"Error","code":null}}""",
+        """{"type":"response","id":"1","status":"error","error":{"message":"Error"}}""",
         """{"type":"invoke","id":"1","function":"takePhoto"}""",
         mapOf("takePhoto" to { call -> call.fail() })
     )
@@ -371,7 +467,7 @@ class RpcTest {
                         "type": "response",
                         "id": "1",
                         "status": "error",
-                        "error": { "message": "Received a malformed request.", "code": null }
+                        "error": { "message": "Received a malformed request." }
                     }
                     """,
                     """{"type":"response","id":"2","status":"success","data":"pong"}""",
@@ -587,7 +683,7 @@ class RpcTest {
         assertMessages(
             listOf(
                 """{"type":"event","id":"1","status":"next","data":1}""",
-                """{"type":"event","id":"1","status":"error","error":{"message":"Broken","code":null}}""",
+                """{"type":"event","id":"1","status":"error","error":{"message":"Broken"}}""",
             ),
             client.received
         )
@@ -608,8 +704,8 @@ class RpcTest {
 
         assertMessages(
             listOf(
-                """{"type":"event","id":"1","status":"error","error":{"message":"Timed out immediately","code":null}}""",
-                """{"type":"event","id":"2","status":"error","error":{"message":"Error","code":null}}""",
+                """{"type":"event","id":"1","status":"error","error":{"message":"Timed out immediately"}}""",
+                """{"type":"event","id":"2","status":"error","error":{"message":"Error"}}""",
             ),
             client.received
         )
