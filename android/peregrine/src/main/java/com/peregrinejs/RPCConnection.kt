@@ -11,7 +11,7 @@ import kotlinx.coroutines.plus
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 
-internal class RPCConnection(private val frame: WebFrame, id: String) {
+internal class RPCConnection(private val frame: WebFrame, id: String, val page: Int) {
     // As a child of the view's job, this keeps the connection alive until one of them ends.
     private val job = SupervisorJob(frame.scope.coroutineContext.job)
     private val subscriptions = mutableMapOf<String, Job>()
@@ -22,9 +22,14 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
         didReceiveMessage = ::receiveWebMessage
     )
 
+    val isActive: Boolean
+        get() = job.isActive
+
     init {
         job.invokeOnCompletion { channel.close() }
     }
+
+    fun end() = job.cancel()
 
     private fun subscribe(id: String, name: String) {
         val observable = frame.configuration.observables[name]
@@ -53,7 +58,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
 
     private fun send(message: Message) {
         val json = Json.encodeToString(message.serialize())
-        frame.webView.post { if (job.isActive) channel.send(json) }
+        frame.webView.post { if (isActive) channel.send(json) }
     }
 
     private fun receiveWebMessage(message: String?) {
@@ -68,7 +73,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
         when (json.string("type")) {
             "subscribe" -> subscribe(id, json.string("observable").orEmpty())
             "unsubscribe" -> subscriptions.remove(id)?.cancel()
-            "disconnect" -> job.cancel()
+            "disconnect" -> end()
             else -> invoke(id, json)
         }
     }

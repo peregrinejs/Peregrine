@@ -147,6 +147,64 @@ class EndToEndTest {
         awaitNoSubscribers()
     }
 
+    @Test
+    fun leavingPageThatWroteItsDocumentAgainEndsItsSubscriptions() {
+        assertEquals("0", run("return (await client.event$[Symbol.asyncIterator]().next()).value"))
+
+        // This removes the listeners of the web package.
+        evaluate("document.open(); document.write('New'); document.close()")
+        evaluate("window.isOldPage = true; location.href = '/'")
+        awaitPage()
+
+        assertEquals("0,1,2,3", readEventsWhileSending())
+        awaitNoSubscribers()
+    }
+
+    @Test
+    fun changingOnlyTheHashOrStateKeepsSubscriptions() {
+        assertEquals(
+            "0,1,2,3",
+            run(
+                """
+                const loop = client.event$[Symbol.asyncIterator]();
+                const events = [(await loop.next()).value];
+                const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+                location.hash = 'hash';
+                await wait();
+                history.pushState(null, '', '#state');
+                await wait();
+                await client.send();
+                while (events.length < 4) events.push((await loop.next()).value);
+                return events.join();
+                """
+            )
+        )
+        assertEquals(1, events.subscriptionCount.value)
+    }
+
+    @Test
+    fun navigationThatStaysOnPageKeepsItsLoops() {
+        assertEquals(
+            "0,1,2,3",
+            run(
+                """
+                const loop = client.event$[Symbol.asyncIterator]();
+                const events = [(await loop.next()).value];
+                const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+                location.href = 'empty.html';
+                stop();
+                await wait();
+                location.href = 'download.zip';
+                await wait();
+                await client.send();
+                while (events.length < 4) events.push((await loop.next()).value);
+                return events.join();
+                """
+            )
+        )
+        assertEquals(1, events.subscriptionCount.value)
+    }
+
     private fun readEventsWhileSending() = run(
         """
         const events = [];

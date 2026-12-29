@@ -44,6 +44,7 @@ final class EndToEndTests: XCTestCase {
         </script>
         """, to: "index.html")
         try write("<title>A page without a client</title>", to: "empty.html")
+        try write("A file that is not shown", to: "download.zip")
         try showFrame()
     }
 
@@ -223,5 +224,66 @@ final class EndToEndTests: XCTestCase {
 
         _ = run("location.href = 'empty.html'")
         waitForSubscribers(0)
+    }
+
+    func testLeavingPageThatWroteItsDocumentAgainEndsItsSubscriptions() {
+        XCTAssertEqual(
+            run("return String((await client.event$[Symbol.asyncIterator]().next()).value)"),
+            "0"
+        )
+
+        // This removes the listeners of the web package.
+        _ = run("document.open(); document.write('New'); document.close()")
+        waitForPage { _ = run("location.href = 'index.html'") }
+        waitForSubscribers(0)
+
+        XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
+        waitForSubscribers(0)
+    }
+
+    func testChangingOnlyTheHashOrStateKeepsSubscriptions() {
+        XCTAssertEqual(
+            run("""
+            const loop = client.event$[Symbol.asyncIterator]();
+            const events = [(await loop.next()).value];
+            const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+            location.hash = 'hash';
+            await wait();
+            history.pushState(null, '', '#state');
+            await wait();
+            await client.send();
+            while (events.length < 4) events.push((await loop.next()).value);
+            return events.join();
+            """),
+            "0,1,2,3"
+        )
+        XCTAssertEqual(subscribers, 1)
+    }
+
+    func testNavigationThatStaysOnPageKeepsItsLoops() {
+        // WebKit breaks requests during a navigation. Calls then fail, and loops subscribe again.
+        XCTAssertEqual(
+            run("""
+            const events = [];
+            (async () => { for await (const event of client.event$) events.push(event); })();
+            const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+            await wait();
+            for (const navigate of [
+                () => { location.href = 'empty.html'; stop(); },
+                () => { location.href = 'download.zip'; },
+            ]) {
+                navigate();
+                await wait();
+                events.length = 0;
+                while (!events.includes(3)) {
+                    await client.send().catch(() => {});
+                    await wait();
+                }
+            }
+            return 'still here';
+            """),
+            "still here"
+        )
+        waitForSubscribers(1)
     }
 }

@@ -95,6 +95,14 @@ internal class TestApp(
         }
     }
 
+    /** Requests a page of the app like the web view does, which does not show it yet. */
+    fun requestPage() {
+        val request = TestRequest("https://app/", isForMainFrame = true)
+        thread { webView.webViewClient.shouldInterceptRequest(webView, request) }.join()
+    }
+
+    fun showPage() = webView.webViewClient.onPageStarted(webView, "https://app/", null)
+
     /** Connects like the web client does. */
     fun connect(id: String = "client"): TestClient {
         val response = request("https://peregrine/__rpc__/connect/$id", origin = "https://app")

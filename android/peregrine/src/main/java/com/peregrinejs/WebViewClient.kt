@@ -2,6 +2,7 @@ package com.peregrinejs
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import android.webkit.WebResourceRequest
@@ -33,6 +34,11 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
         open(request.url)
 
         return true
+    }
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        server.pageStarted()
+        super.onPageStarted(view, url, favicon)
     }
 
     // Iframes navigate as usual. Only the app's own page may open other apps.

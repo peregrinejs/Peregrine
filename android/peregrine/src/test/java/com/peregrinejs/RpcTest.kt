@@ -139,6 +139,36 @@ class RpcTest {
     }
 
     @Test
+    fun `a new page ends the connections of the old page but not its own`() {
+        val app = TestApp()
+        val old = app.connect("old")
+        app.requestPage()
+        val new = app.connect("new")
+        assertFalse(old.isDisconnected)
+
+        app.showPage()
+
+        assertTrue(old.isDisconnected)
+        assertFalse(new.isDisconnected)
+    }
+
+    @Test
+    fun `a page that is requested but not shown ends no connections`() {
+        val app = TestApp()
+        val first = app.connect("first")
+        app.requestPage()
+        val second = app.connect("second")
+        app.idle()
+        assertFalse(first.isDisconnected)
+
+        app.requestPage()
+        app.showPage()
+
+        assertTrue(first.isDisconnected)
+        assertTrue(second.isDisconnected)
+    }
+
+    @Test
     fun `connecting from another origin keeps the port`() {
         val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
         val client = app.connect()
