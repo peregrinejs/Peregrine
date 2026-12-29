@@ -41,15 +41,14 @@ internal class WebResourceResponses {
     )
 
     class NotFound(
-        mimeType: String? = null,
+        message: String = "Not Found",
         headers: Map<String, String>? = null,
-        data: InputStream? = "Not Found".byteInputStream()
     ) : WebResourceResponse(
-        mimeType,
+        "text/plain",
         "UTF-8",
         404,
         404.reasonPhrase,
         headers,
-        data
+        message.byteInputStream()
     )
 }

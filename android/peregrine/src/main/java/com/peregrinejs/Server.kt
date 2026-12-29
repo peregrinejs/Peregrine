@@ -9,12 +9,6 @@ internal class Server(private val frame: WebFrame) {
     private val appHandler = AppPathHandler(frame.context, frame.configuration.baseUrl)
     private val rpcHandler = RPCPathHandler(frame)
 
-    private val defaultHeaders = mapOf(
-        "Access-Control-Allow-Origin" to frame.configuration.allowedOrigin,
-        "Cache-Control" to "no-cache",
-        "Server" to "Peregrine",
-    )
-
     fun handle(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
 
@@ -70,7 +64,7 @@ internal class Server(private val frame: WebFrame) {
     }
 
     private fun notFound(message: String) =
-        WebResourceResponses.NotFound("text/plain", defaultHeaders, message.byteInputStream())
+        WebResourceResponses.NotFound(message, frame.configuration.peregrineHeaders)
 
     private fun allowAppOrigin(response: WebResourceResponse) {
         val name = "Access-Control-Allow-Origin"
