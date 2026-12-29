@@ -26,14 +26,14 @@ internal class Server(private val frame: WebFrame) {
             null
     }
 
-    private fun handlePeregrineRequest(request: WebResourceRequest): WebResourceResponse? {
+    private fun handlePeregrineRequest(request: WebResourceRequest): WebResourceResponse {
         val url = request.url
-        val segments = url.pathSegments
+        val namespace = url.pathSegments.firstOrNull().orEmpty()
 
-        return when (segments.firstOrNull()) {
+        return when (namespace) {
             PEREGRINE_RPC_DIRECTIVE -> handleRpcDirective(request)
             PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
-            else -> null
+            else -> notFound("Unknown namespace: $namespace")
         }
     }
 
@@ -48,7 +48,9 @@ internal class Server(private val frame: WebFrame) {
             WebResourceResponses.BadRequest()
     }
 
-    private fun handleUserDirective(url: Uri): WebResourceResponse? {
+    private fun handleUserDirective(url: Uri): WebResourceResponse {
+        if (frame.configuration.pathHandlers.isEmpty()) return notFound("No path handlers registered.")
+
         val segments = url.pathSegments
         val path = "/${segments.drop(1).joinToString("/")}"
         val handlerPath = "$path/"
@@ -58,7 +60,11 @@ internal class Server(private val frame: WebFrame) {
             .build()
 
         return frame.assetLoader.shouldInterceptRequest(directiveUrl)?.also(::allowAppOrigin)
+            ?: notFound("No path handler found for URL: $url.")
     }
+
+    private fun notFound(message: String) =
+        WebResourceResponses.NotFound(message, frame.configuration.defaultHeaders)
 
     private fun allowAppOrigin(response: WebResourceResponse) {
         val name = "Access-Control-Allow-Origin"

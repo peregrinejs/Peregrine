@@ -150,6 +150,10 @@ class WebViewTest {
         assertEquals("200 image/svg+xml", run(
             "const response = await fetch('$url'); return response.status + ' ' + (await response.blob()).type"
         ))
+        val missingUrl = "https://peregrine/__user__/other/a.txt"
+        assertEquals("404 No path handler found for URL: $missingUrl.", run(
+            "const response = await fetch('$missingUrl'); return response.status + ' ' + await response.text()"
+        ))
         assertEquals("TypeError", run(
             """
             const message = new Promise(resolve => addEventListener('message', resolve, { once: true }));

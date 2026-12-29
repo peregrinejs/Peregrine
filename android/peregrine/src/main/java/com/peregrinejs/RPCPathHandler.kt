@@ -14,18 +14,15 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
     private var connection: MessageChannelConnection? = null
     private val subscriptions = mutableMapOf<String, Job>()
 
-    private val defaultHeaders = mapOf(
-        "Access-Control-Allow-Origin" to frame.configuration.allowedOrigin,
-        "Cache-Control" to "no-cache",
-        "Server" to "Peregrine",
-    )
-
     override fun handle(path: Path): WebResourceResponse {
-        val operation = path.segments.getOrNull(1)
+        val operation = path.segments.getOrNull(1).orEmpty()
 
         return when (operation) {
             "connect" -> handleConnect()
-            else -> WebResourceResponses.BadRequest(headers = defaultHeaders)
+            else -> WebResourceResponses.NotFound(
+                "Unknown RPC operation: $operation",
+                frame.configuration.defaultHeaders
+            )
         }
     }
 
@@ -38,7 +35,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         // thread, so replacing the connection there means that none is sent halfway through.
         frame.webView.post(::replaceConnection)
 
-        return WebResourceResponses.OK(headers = defaultHeaders)
+        return WebResourceResponses.OK(headers = frame.configuration.defaultHeaders)
     }
 
     private fun replaceConnection() {
