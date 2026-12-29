@@ -11,7 +11,6 @@ import kotlinx.coroutines.plus
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 
-/** The connection of one web client, with its subscriptions. */
 internal class RPCConnection(private val frame: WebFrame, id: String) {
     // As a child of the view's job, this keeps the connection alive until one of them ends.
     private val job = SupervisorJob(frame.scope.coroutineContext.job)

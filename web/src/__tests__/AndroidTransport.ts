@@ -60,9 +60,6 @@ const createTransport = () => {
     return port
   }
 
-  /**
-   * Send the port for a connect request, by default the newest one.
-   */
   const sendPort = (url = fetch.mock.lastCall?.[0]): FakePort =>
     postToWindow(`peregrine:connect:${getClientId(url)}`)
 
@@ -533,9 +530,6 @@ it('should fail a call from an iframe of another origin', async () => {
   ])
 })
 
-/**
- * Create a client for a native side that echoes.
- */
 const createClient = () => {
   const { context, fetch, sendPort } = createTransport()
   const ports: FakePort[] = []
