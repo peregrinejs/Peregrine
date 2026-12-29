@@ -34,8 +34,9 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
         withError error: Error
     ) {
         let message = "WebFrame navigation failed: \(String(describing: error))"
+        let isCancelled = (error as? URLError)?.code == .cancelled
 
-        if navigation == initialNavigation {
+        if navigation == initialNavigation, !isCancelled {
             fatalError(message)
         } else {
             log(message, level: .error)
