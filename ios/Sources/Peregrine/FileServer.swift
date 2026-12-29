@@ -23,14 +23,11 @@ internal final class FileServer: Server, ServerProtocol {
     internal func stopResponding(to _: ServerResponseHandler) {}
 
     private func path(of url: URL) -> String {
-        // `URL.path` leaves out a slash at the end.
         let path = URLComponents(url: url, resolvingAgainstBaseURL: true)?.path ?? url.path
 
         return path.isEmpty || path.hasSuffix("/") ? "\(path)index.html" : path
     }
 
-    /// The file system also finds files by names such as `a//b` and `a/../b`,
-    /// unlike Android, where only the exact name of a file works.
     private func isExact(_ path: String) -> Bool {
         return path.trimmingCharacters(in: ["/"])
             .split(separator: "/", omittingEmptySubsequences: false)
