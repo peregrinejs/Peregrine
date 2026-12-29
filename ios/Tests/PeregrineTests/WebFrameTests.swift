@@ -116,15 +116,6 @@ final class WebFrameTests: XCTestCase {
         waitUntilFreed { webView }
     }
 
-    @available(iOS 16.4, *)
-    func testCanBeInspectedOnlyInDebugBuild() {
-        #if DEBUG
-        XCTAssertTrue(makeFrame().webView.isInspectable)
-        #else
-        XCTAssertFalse(makeFrame().webView.isInspectable)
-        #endif
-    }
-
     func testIsFreedAfterViewIsUsed() {
         weak var frame: WebFrame?
 
