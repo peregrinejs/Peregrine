@@ -1,0 +1,6 @@
+<script src="https://peregrine/__user__/assets/peregrine.bundle.min.js"></script>
+<script>
+    const client = new Peregrine.ProxyClient();
+    const events = [];
+    (async () => { for await (const event of client.event$) events.push(event); })();
+</script>

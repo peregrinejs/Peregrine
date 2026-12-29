@@ -161,6 +161,28 @@ class EndToEndTest {
     }
 
     @Test
+    fun newPageKeepsSubscriptionThatItStartsAtOnce() {
+        assertEquals("0", run("return (await client.event$[Symbol.asyncIterator]().next()).value"))
+
+        evaluate("window.isOldPage = true; location.href = '/subscribed.html'")
+        awaitPage()
+
+        assertEquals(
+            "0,1,2,3",
+            run(
+                """
+                const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+                while (events.length < 1) await wait();
+                await client.send();
+                while (events.length < 4) await wait();
+                return events.join();
+                """
+            )
+        )
+        await("The old subscription did not end") { events.subscriptionCount.value == 1 }
+    }
+
+    @Test
     fun changingOnlyTheHashOrStateKeepsSubscriptions() {
         assertEquals(
             "0,1,2,3",

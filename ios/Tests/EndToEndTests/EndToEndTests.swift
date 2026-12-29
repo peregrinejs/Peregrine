@@ -43,6 +43,15 @@ final class EndToEndTests: XCTestCase {
             onload = () => fetch('peregrine:///__rpc__/invoke/loaded', { method: 'POST' });
         </script>
         """, to: "index.html")
+        try write("""
+        <script src="peregrine.js"></script>
+        <script>
+            const client = new Peregrine.ProxyClient();
+            const events = [];
+            (async () => { for await (const event of client.event$) events.push(event); })();
+            onload = () => fetch('peregrine:///__rpc__/invoke/loaded', { method: 'POST' });
+        </script>
+        """, to: "subscribed.html")
         try write("<title>A page without a client</title>", to: "empty.html")
         try write("A file that is not shown", to: "download.zip")
         try showFrame()
@@ -214,7 +223,10 @@ final class EndToEndTests: XCTestCase {
         waitForSubscribers(1)
         XCTAssertEqual(run("return await client.greet('page')"), "Hello, page!")
     }
+}
 
+// Leaving a page or staying on it
+extension EndToEndTests {
     func testLeavingPageEndsItsSubscriptions() {
         XCTAssertEqual(
             run("return String((await client.event$[Symbol.asyncIterator]().next()).value)"),
@@ -239,6 +251,27 @@ final class EndToEndTests: XCTestCase {
 
         XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
         waitForSubscribers(0)
+    }
+
+    func testNewPageKeepsSubscriptionThatItStartsAtOnce() {
+        XCTAssertEqual(
+            run("return String((await client.event$[Symbol.asyncIterator]().next()).value)"),
+            "0"
+        )
+
+        waitForPage { _ = run("location.href = 'subscribed.html'") }
+
+        XCTAssertEqual(
+            run("""
+            const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+            while (events.length < 1) await wait();
+            await client.send();
+            while (events.length < 4) await wait();
+            return events.join();
+            """),
+            "0,1,2,3"
+        )
+        waitForSubscribers(1)
     }
 
     func testChangingOnlyTheHashOrStateKeepsSubscriptions() {
