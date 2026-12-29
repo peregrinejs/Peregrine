@@ -495,7 +495,7 @@ class WebViewTest {
     }
 
     @Test
-    fun backButtonLeavesAppAfterIframeWentBack() {
+    fun passesBackButtonOnAfterIframeWentBack() {
         run(
             """
             window.iframe = document.createElement('iframe');
@@ -514,8 +514,22 @@ class WebViewTest {
         await("iframe.contentWindow.location.hash === ''")
         assertEquals("/", run("return location.pathname"))
 
-        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        awaitTrue("App is left") { scenario.state != Lifecycle.State.RESUMED }
+        val nextCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                isEnabled = false
+            }
+        }
+        scenario.onActivity { it.onBackPressedDispatcher.addCallback(nextCallback) }
+        // The fragment adds its callback again, which puts it before the other one.
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        awaitBackButton(taken = true)
+        scenario.onActivity { nextCallback.isEnabled = true }
+
+        pressBack()
+        awaitBackButton(taken = false)
+
+        openRoute("/settings")
     }
 
     @Test

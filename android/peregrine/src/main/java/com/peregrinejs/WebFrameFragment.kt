@@ -8,6 +8,8 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.peregrinejs.ext.isOnTop
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -70,12 +72,17 @@ class WebFrameFragment() : Fragment() {
 
     private fun handleBackButton(view: View) {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val callback = WebFrameBackCallback(frame, view, dispatcher)
+        val callback = WebFrameBackCallback(frame, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                callback.enableWhileFrameCanGoBack()
+                try {
+                    combine(frame.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
+                        .collect { callback.isEnabled = it }
+                } finally {
+                    callback.isEnabled = false
+                }
             }
         }
     }
