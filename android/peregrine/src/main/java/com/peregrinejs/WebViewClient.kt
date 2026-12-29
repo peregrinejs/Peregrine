@@ -41,6 +41,11 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
         super.onPageStarted(view, url, favicon)
     }
 
+    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+        frame.canGoBack.value = view.canGoBack()
+        super.doUpdateVisitedHistory(view, url, isReload)
+    }
+
     // Iframes navigate as usual. Only the app's own page may open other apps.
     private fun isExternal(request: WebResourceRequest): Boolean =
         request.isForMainFrame && request.url.origin != frame.configuration.appUrl.origin

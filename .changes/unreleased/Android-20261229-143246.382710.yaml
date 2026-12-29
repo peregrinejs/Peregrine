@@ -1,0 +1,4 @@
+body: The system back button now goes back in the history of your web app, including routes that it added with `history.pushState()`. It leaves the app only from the first page. Before, it always left the app.
+time: 2026-12-29T14:32:46.38271-07:00
+custom:
+    Platforms: Android
