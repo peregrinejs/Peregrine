@@ -43,6 +43,7 @@ final class EndToEndTests: XCTestCase {
             onload = () => fetch('peregrine:///__rpc__/invoke/loaded', { method: 'POST' });
         </script>
         """, to: "index.html")
+        try write("<title>A page without a client</title>", to: "empty.html")
         try showFrame()
     }
 
@@ -118,9 +119,9 @@ final class EndToEndTests: XCTestCase {
         return value
     }
 
-    private func waitForNoSubscribers() {
+    private func waitForSubscribers(_ count: Int) {
         let changed = expectation(
-            for: NSPredicate { [weak self] _, _ in self?.subscribers == 0 },
+            for: NSPredicate { [weak self] _, _ in self?.subscribers == count },
             evaluatedWith: nil
         )
         wait(for: [changed], timeout: timeout)
@@ -150,7 +151,7 @@ final class EndToEndTests: XCTestCase {
 
     func testLoopGetsEventsFromFunctionCalledAfterIt() {
         XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
-        waitForNoSubscribers()
+        waitForSubscribers(0)
     }
 
     func testWorksAgainAfterReload() {
@@ -161,10 +162,66 @@ final class EndToEndTests: XCTestCase {
         XCTAssertEqual(subscribers, 1)
 
         waitForPage { webView.reload() }
-        waitForNoSubscribers()
+        waitForSubscribers(0)
 
         XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
         XCTAssertEqual(run("return await client.greet('again')"), "Hello, again!")
-        waitForNoSubscribers()
+        waitForSubscribers(0)
+    }
+
+    func testSeveralClientsWorkAtTheSameTime() {
+        XCTAssertEqual(
+            run("""
+            const clients = [client, new Peregrine.ProxyClient()];
+            const reads = clients.map(async ({ event$ }) => {
+                const events = [];
+                for await (const event of event$) {
+                    if (events.push(event) === 4) return events.join();
+                }
+            });
+            await Promise.all(clients.map(({ greet }) => greet('both')));
+            await clients[1].send();
+            return [
+                ...await Promise.all(reads),
+                await clients[0].greet('first'),
+                await clients[1].greet('second'),
+            ].join(' ');
+            """),
+            "0,1,2,3 0,1,2,3 Hello, first! Hello, second!"
+        )
+        waitForSubscribers(0)
+    }
+
+    func testIframeOfAppHasItsOwnClient() {
+        XCTAssertEqual(
+            run("""
+            window.iframe = document.createElement('iframe');
+            iframe.src = 'index.html';
+            const loaded = new Promise(resolve => { iframe.onload = resolve });
+            document.body.append(iframe);
+            await loaded;
+            const other = iframe.contentWindow.eval('client');
+            window.loops = [client, other].map(({ event$ }) => event$[Symbol.asyncIterator]());
+            const events = await Promise.all(loops.map(loop => loop.next()));
+            return [...events.map(({ value }) => value), await other.greet('iframe')].join(' ');
+            """),
+            "0 0 Hello, iframe!"
+        )
+        XCTAssertEqual(subscribers, 2)
+
+        _ = run("iframe.remove()")
+        waitForSubscribers(1)
+        XCTAssertEqual(run("return await client.greet('page')"), "Hello, page!")
+    }
+
+    func testLeavingPageEndsItsSubscriptions() {
+        XCTAssertEqual(
+            run("return String((await client.event$[Symbol.asyncIterator]().next()).value)"),
+            "0"
+        )
+        XCTAssertEqual(subscribers, 1)
+
+        _ = run("location.href = 'empty.html'")
+        waitForSubscribers(0)
     }
 }

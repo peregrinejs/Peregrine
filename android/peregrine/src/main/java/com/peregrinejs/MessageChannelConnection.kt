@@ -13,6 +13,7 @@ import androidx.webkit.WebViewCompat
 internal class MessageChannelConnection(
     webView: WebView,
     url: Uri,
+    id: String,
     private val didReceiveMessage: (message: String?) -> Unit
 ) {
     private val port: WebMessagePortCompat
@@ -32,7 +33,7 @@ internal class MessageChannelConnection(
         // Transfers `port2` to the WebView by sending a 'message' event to `window`
         WebViewCompat.postWebMessage(
             webView,
-            WebMessageCompat("peregrine:connect", arrayOf(port2)),
+            WebMessageCompat("peregrine:connect:$id", arrayOf(port2)),
             url
         )
     }

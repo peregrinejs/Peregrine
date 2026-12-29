@@ -37,9 +37,9 @@ const createAndroidWindow = (error: NativeError): Window => {
 
   return Object.assign(context, {
     navigator: { userAgent: 'Android' },
-    fetch: async () => {
+    fetch: async (url: string) => {
       const event = Object.assign(new Event('message'), {
-        data: 'peregrine:connect',
+        data: `peregrine:connect:${url.slice(url.lastIndexOf('/') + 1)}`,
         source: null,
         origin: '',
         ports: [port],
