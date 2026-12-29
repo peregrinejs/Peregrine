@@ -79,11 +79,9 @@ final class FileServerTests: XCTestCase {
     }
 
     func testDoesNotServeMissingFilesOrFolders() throws {
-        try folder.write("nested index", to: "www/nested/index.html")
         try folder.write("text", to: "www/no-index/a.txt")
 
-        for path in ["missing.txt", "missing/", "nested", "nested?query#hash", "no-index/",
-                     "no-index", "index.html/"] {
+        for path in ["missing.txt", "missing/", "no-index/", "no-index", "index.html/"] {
             try assertResponse(to: "app:///\(path)", is: 404, "Not Found")
         }
     }

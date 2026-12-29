@@ -1,0 +1,4 @@
+body: 'Pages in subfolders now open like on most web servers: `/about/` shows `about/index.html`, and `/about` goes to `/about/`. Before, `/about/` was "Not Found" on iOS, and `/about` on both platforms.'
+time: 2026-12-29T12:57:21.69292-07:00
+custom:
+    Platforms: iOS, Android

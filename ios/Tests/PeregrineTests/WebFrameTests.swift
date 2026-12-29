@@ -116,6 +116,57 @@ final class WebFrameTests: XCTestCase {
         waitUntilFreed { webView }
     }
 
+    private func run(_ body: String, in frame: WebFrame) throws -> String? {
+        let done = expectation(description: "Script finished")
+        var result: Result<Any, Error>?
+        frame.webView.callAsyncJavaScript(body, in: nil, in: .page) {
+            result = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: timeout)
+
+        return try result?.get() as? String
+    }
+
+    private func waitForURL(_ url: String, in frame: WebFrame) {
+        let isShown = NSPredicate { _, _ in
+            frame.webView.url?.absoluteString == url && !frame.webView.isLoading
+        }
+        wait(for: [expectation(for: isShown, evaluatedWith: nil)], timeout: timeout)
+    }
+
+    func testAddsMissingSlashToFolder() throws {
+        try folder.write("nested index", to: "www/nested/index.html")
+        let frame = makeFrame()
+        waitForPage { show(frame.view) }
+
+        XCTAssertEqual(try run("return String((await fetch('/nested')).status)", in: frame), "404")
+        XCTAssertEqual(
+            try run(
+                """
+                const iframe = document.createElement('iframe');
+                iframe.src = '/nested?query#hash';
+                document.body.append(iframe);
+                const { contentWindow } = iframe;
+                while (!contentWindow.location.pathname.endsWith('/nested/') ||
+                    contentWindow.document.readyState !== 'complete') {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
+                return contentWindow.location.href + ' ' + contentWindow.document.body.innerText;
+                """,
+                in: frame
+            ),
+            "app:///nested/?query#hash nested index"
+        )
+
+        frame.webView.evaluateJavaScript("location.href = '/nested?query#hash'; null")
+        waitForURL("app:///nested/?query#hash", in: frame)
+        XCTAssertEqual(try run("return document.body.innerText", in: frame), "nested index")
+
+        frame.webView.evaluateJavaScript("history.back(); null")
+        waitForURL("app:///", in: frame)
+    }
+
     func testIsFreedAfterViewIsUsed() {
         weak var frame: WebFrame?
 

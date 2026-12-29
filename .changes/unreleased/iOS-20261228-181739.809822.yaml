@@ -1,5 +1,0 @@
-body: |-
-    Pages in subfolders now open on iOS, like on Android: `/about/` shows `about/index.html`. Before, it was "Not Found".
-time: 2026-12-28T18:17:39.809822-07:00
-custom:
-    Platforms: iOS

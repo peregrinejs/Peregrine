@@ -93,8 +93,6 @@ class AppAssetsTest {
     fun `does not serve missing files or folders`() {
         assertNotFound("https://app/missing.txt")
         assertNotFound("https://app/missing/")
-        assertNotFound("https://app/nested")
-        assertNotFound("https://app/nested?query#hash")
         assertNotFound("https://app/no-index/")
         assertNotFound("https://app/no-index")
         assertNotFound("https://app/index.html/")

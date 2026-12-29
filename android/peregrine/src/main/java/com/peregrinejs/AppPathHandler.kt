@@ -11,6 +11,16 @@ internal class AppPathHandler(
     context: Context,
     private val baseUrl: Uri
 ) : WebViewAssetLoader.PathHandler {
+    companion object {
+        private const val ADD_SLASH_PAGE = """
+            <script>
+                const url = new URL(location);
+                url.pathname += '/';
+                location.replace(url);
+            </script>
+        """
+    }
+
     private val loader = AssetLoader(context.assets)
 
     private val defaultHeaders = mapOf(
@@ -25,7 +35,10 @@ internal class AppPathHandler(
         val stream = try {
             loader.open(filePath)
         } catch (e: IOException) {
-            return WebResourceResponses.NotFound(headers = defaultHeaders)
+            return if (exists("$filePath/index.html"))
+                WebResourceResponses.NotFound(ADD_SLASH_PAGE, defaultHeaders, "text/html")
+            else
+                WebResourceResponses.NotFound(headers = defaultHeaders)
         }
 
         val mimeType = loader.guessMimeType(filePath)
@@ -35,6 +48,13 @@ internal class AppPathHandler(
             headers = defaultHeaders,
             data = stream
         )
+    }
+
+    private fun exists(filePath: Path): Boolean = try {
+        loader.open(filePath).close()
+        true
+    } catch (e: IOException) {
+        false
     }
 
     private fun resolve(path: Path): Uri {

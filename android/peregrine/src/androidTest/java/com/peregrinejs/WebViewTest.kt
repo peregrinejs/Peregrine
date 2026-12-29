@@ -122,7 +122,6 @@ class WebViewTest {
         assertEquals("200 escape", fetch("/a%2541.txt"))
         assertEquals("200 symbols", fetch("/a+b%20%231.txt"))
         assertEquals("200 nested index", fetch("/nested/"))
-        assertEquals("404 Not Found", fetch("/nested"))
         assertEquals("404 Not Found", fetch("/no-index/"))
         assertEquals("404 Not Found", fetch("/secret.txt"))
         assertEquals("404 Not Found", fetch("/..%2Fsecret.txt"))
@@ -170,6 +169,34 @@ class WebViewTest {
             return (await message).data;
             """
         ))
+    }
+
+    @Test
+    fun addsMissingSlashToFolder() {
+        assertEquals("404", run("return (await fetch('/nested')).status"))
+        assertEquals(
+            "https://app/nested/?query#hash nested index",
+            run(
+                """
+                const iframe = document.createElement('iframe');
+                iframe.src = '/nested?query#hash';
+                document.body.append(iframe);
+                const { contentWindow } = iframe;
+                while (!contentWindow.location.pathname.endsWith('/nested/') ||
+                    contentWindow.document.readyState !== 'complete') {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
+                return contentWindow.location.href + ' ' + contentWindow.document.body.innerText;
+                """
+            )
+        )
+
+        evaluate("setTimeout(() => location.href = '/nested?query#hash')")
+        await("location.href === 'https://app/nested/?query#hash' && document.readyState === 'complete'")
+        assertEquals("nested index", run("return document.body.innerText"))
+
+        evaluate("setTimeout(() => history.back())")
+        await("location.href === 'https://app/' && document.readyState === 'complete'")
     }
 
     @Test

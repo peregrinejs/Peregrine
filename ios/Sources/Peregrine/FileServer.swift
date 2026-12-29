@@ -1,6 +1,14 @@
 import Foundation
 
 internal final class FileServer: Server, ServerProtocol {
+    private static let addSlashPage = """
+    <script>
+        const url = new URL(location);
+        url.pathname += '/';
+        location.replace(url);
+    </script>
+    """
+
     internal let configuration: Configuration
 
     internal init(configuration: Configuration) {
@@ -50,6 +58,20 @@ internal final class FileServer: Server, ServerProtocol {
             let file = fileURL.resolved(inside: configuration.baseURL),
             let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
         else {
+            let indexURL = fileURL.appendingPathComponent("index.html")
+
+            if indexURL.resolved(inside: configuration.baseURL) != nil {
+                respondWithMessage(
+                    to: request,
+                    message: FileServer.addSlashPage,
+                    statusCode: 404,
+                    usingHandler: handler,
+                    mimeType: .text("text/html")
+                )
+
+                return
+            }
+
             log(
                 """
                 File not found at '\(fileURL.absoluteString)'. Server will \

@@ -43,8 +43,9 @@ internal class WebResourceResponses {
     class NotFound(
         message: String = "Not Found",
         headers: Map<String, String>? = null,
+        mimeType: String = "text/plain",
     ) : WebResourceResponse(
-        "text/plain",
+        mimeType,
         "UTF-8",
         404,
         404.reasonPhrase,

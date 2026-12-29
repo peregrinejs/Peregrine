@@ -12,13 +12,14 @@ internal class Server {
         to request: URLRequest,
         message: String,
         statusCode: Int,
-        usingHandler handler: ServerResponseHandler
+        usingHandler handler: ServerResponseHandler,
+        mimeType: MimeType = .text(nil)
     ) {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let bytes = Data(message.utf8)
         let httpHeaders = headers()
             .merging(bytes.headers) { $1 }
-            .merging(MimeType.text(nil).headers) { $1 }
+            .merging(mimeType.headers) { $1 }
 
         let httpResponse = HTTPURLResponse(
             url: url,
