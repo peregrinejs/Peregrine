@@ -34,13 +34,7 @@ internal final class RPCServer: Server, ServerProtocol {
         usingHandler handler: ServerResponseHandler
     ) -> Operation? {
         do {
-            return try Operation(request: request, allowedOrigin: configuration.allowedOrigin)
-        } catch OperationError.originNotAllowed {
-            respondWithBadRequest(
-                to: request,
-                message: "Bad Request",
-                usingHandler: handler
-            )
+            return try Operation(request: request)
         } catch let OperationError.unknownNamespace(namespace) {
             respondWithNotFound(
                 to: request,
@@ -71,11 +65,28 @@ internal final class RPCServer: Server, ServerProtocol {
         return nil
     }
 
+    private func isAllowed(_ operation: Operation, from request: URLRequest) -> Bool {
+        switch operation {
+        case .invoke, .subscribe, .unsubscribe:
+            // CORS only hides the response from other origins. Requests without CORS
+            // have no origin.
+            return request.value(forHTTPHeaderField: "Origin") == configuration.allowedOrigin
+        case .user:
+            return true
+        }
+    }
+
     internal func respond(
         to request: URLRequest,
         usingHandler handler: ServerResponseHandler
     ) {
         guard let operation = operation(fromRequest: request, usingHandler: handler) else {
+            return
+        }
+
+        guard isAllowed(operation, from: request) else {
+            respondWithBadRequest(to: request, message: "Bad Request", usingHandler: handler)
+
             return
         }
 

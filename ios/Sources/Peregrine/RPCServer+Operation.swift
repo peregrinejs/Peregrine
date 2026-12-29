@@ -7,7 +7,7 @@ extension RPCServer {
         case unsubscribe(id: String)
         case user(URL)
 
-        internal init(request: URLRequest, allowedOrigin: String) throws {
+        internal init(request: URLRequest) throws {
             let url = request.url! // swiftlint:disable:this force_unwrapping
             // Skip the leading slash. A missing component becomes an empty string,
             // which is handled like any other unknown name.
@@ -16,12 +16,6 @@ extension RPCServer {
 
             switch namespace {
             case RPCServer.rpcNamespace:
-                // CORS only hides the response from other origins. Requests without CORS
-                // have no origin.
-                guard request.value(forHTTPHeaderField: "Origin") == allowedOrigin else {
-                    throw OperationError.originNotAllowed
-                }
-
                 let operation = components.next() ?? ""
                 switch operation {
                 case "invoke":
