@@ -31,6 +31,14 @@ private struct NamedPathHandler: PathHandler {
     }
 }
 
+private struct HeadersPathHandler: PathHandler {
+    let headers: [String: String]
+
+    func handle(path _: String) -> PathHandlerResponse {
+        PathHandlerResponse(statusCode: 200, responseHeaders: headers, data: Data())
+    }
+}
+
 final class RPCServerTests: XCTestCase {
     private let folders = ["a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/e", "a/b/c/d/e/f"]
 
@@ -79,6 +87,40 @@ final class RPCServerTests: XCTestCase {
 
     func testInvokesFunction() throws {
         try assertResponse(to: "peregrine:///__rpc__/invoke/greet", is: 200, "Hello!")
+    }
+
+    func testPathHandlerCanReplaceDefaultHeaders() throws {
+        let defaults = [
+            "Access-Control-Allow-Origin": "app://",
+            "Cache-Control": "no-cache",
+            "Server": "Peregrine"
+        ]
+        let own = ["access-control-allow-origin": "*", "cache-control": "max-age=60"]
+
+        for (headers, expected) in [
+            ([:], defaults),
+            (["ETag": "1"], defaults.merging(["ETag": "1"]) { $1 }),
+            (own, own.merging(["Server": "Peregrine"]) { $1 })
+        ] {
+            let server = RPCServer(
+                configuration: RPCServer.Configuration(
+                    scheme: "peregrine",
+                    allowedOrigin: "app://",
+                    functions: nil,
+                    observables: nil,
+                    pathHandlers: ["photos": HeadersPathHandler(headers: headers)]
+                )
+            )
+            let recorder = ResponseRecorder()
+            let url = try XCTUnwrap(URL(string: "peregrine:///__user__/photos/a.txt"))
+
+            server.respond(to: URLRequest(url: url), usingHandler: recorder)
+
+            for (name, value) in expected {
+                XCTAssertEqual(recorder.response?.value(forHTTPHeaderField: name), value, name)
+            }
+            XCTAssertEqual(recorder.response?.allHeaderFields.count, expected.count)
+        }
     }
 
     func testAllowsOnlyOriginOfApp() throws {

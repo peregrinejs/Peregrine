@@ -23,15 +23,12 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
 
         return when (operation) {
             "connect" -> handleConnect(id = path.segments.getOrNull(2))
-            else -> WebResourceResponses.NotFound(
-                "Unknown RPC operation: $operation",
-                frame.configuration.defaultHeaders
-            )
+            else -> WebResourceResponses.NotFound("Unknown RPC operation: $operation")
         }
     }
 
     private fun handleConnect(id: String?): WebResourceResponse {
-        if (id == null) return WebResourceResponses.BadRequest(headers = frame.configuration.defaultHeaders)
+        if (id == null) return WebResourceResponses.BadRequest()
 
         for (observableName in frame.configuration.observables.keys) {
             require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
@@ -41,6 +38,6 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
             connections = connections.filter { it.isActive } + RPCConnection(frame, id)
         }
 
-        return WebResourceResponses.OK(headers = frame.configuration.defaultHeaders)
+        return WebResourceResponses.OK()
     }
 }

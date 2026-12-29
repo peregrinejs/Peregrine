@@ -37,8 +37,8 @@ internal class Server(private val frame: WebFrame) {
         return when (namespace) {
             PEREGRINE_RPC_DIRECTIVE -> handleRpcDirective(request)
             PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
-            else -> notFound("Unknown namespace: $namespace")
-        }
+            else -> WebResourceResponses.NotFound("Unknown namespace: $namespace")
+        }.also { addDefaultHeaders(it) }
     }
 
     private fun handleRpcDirective(request: WebResourceRequest): WebResourceResponse {
@@ -53,7 +53,7 @@ internal class Server(private val frame: WebFrame) {
     }
 
     private fun handleUserDirective(url: Uri): WebResourceResponse {
-        if (frame.configuration.pathHandlers.isEmpty()) return notFound("No path handlers registered.")
+        if (frame.configuration.pathHandlers.isEmpty()) return WebResourceResponses.NotFound("No path handlers registered.")
 
         val segments = url.pathSegments
         val path = "/${segments.drop(1).joinToString("/")}"
@@ -63,20 +63,16 @@ internal class Server(private val frame: WebFrame) {
             .path(directivePath)
             .build()
 
-        return frame.assetLoader.shouldInterceptRequest(directiveUrl)?.also(::allowAppOrigin)
-            ?: notFound("No path handler found for URL: $url.")
+        return frame.assetLoader.shouldInterceptRequest(directiveUrl)
+            ?: WebResourceResponses.NotFound("No path handler found for URL: $url.")
     }
 
-    private fun notFound(message: String) =
-        WebResourceResponses.NotFound(message, frame.configuration.defaultHeaders)
-
-    private fun allowAppOrigin(response: WebResourceResponse) {
-        val name = "Access-Control-Allow-Origin"
+    private fun addDefaultHeaders(response: WebResourceResponse) {
         val headers = response.responseHeaders.orEmpty()
+        val missingHeaders = frame.configuration.defaultHeaders
+            .filterKeys { name -> headers.keys.none { it.equals(name, ignoreCase = true) } }
 
-        if (headers.keys.none { it.equals(name, ignoreCase = true) }) {
-            response.responseHeaders = headers + (name to frame.configuration.allowedOrigin)
-        }
+        response.responseHeaders = headers + missingHeaders
     }
 
     private fun allowSkipping(request: WebResourceRequest, response: WebResourceResponse) {

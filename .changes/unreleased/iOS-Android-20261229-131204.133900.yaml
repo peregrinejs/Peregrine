@@ -1,0 +1,4 @@
+body: 'Path handlers now get the same default headers on iOS and Android. A header that your path handler sets always replaces the default, however its name is capitalized. On Android, `Cache-Control: no-cache` is now a default too, so set `Cache-Control` yourself if the web view may cache a response.'
+time: 2026-12-29T13:12:04.1339-07:00
+custom:
+    Platforms: iOS, Android
