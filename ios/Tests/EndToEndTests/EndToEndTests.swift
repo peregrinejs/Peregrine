@@ -170,6 +170,10 @@ final class EndToEndTests: XCTestCase {
         )
     }
 
+    func testFunctionThatRespondsWithoutValueReturnsNull() {
+        XCTAssertEqual(run("return String(await client.send())"), "null")
+    }
+
     func testFunctionThatThrowsFailsItsCall() {
         XCTAssertEqual(
             run("""
