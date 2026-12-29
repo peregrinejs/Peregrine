@@ -72,8 +72,6 @@ Debug builds of your app let you inspect the web content with Chrome DevTools; r
 
 Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
 
-`<input type="file">` opens the system's file picker. Your app needs no permission or manifest entry for it.
-
 ## Development
 
 Run these from the `android/` directory with `ANDROID_HOME` set:
