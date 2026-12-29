@@ -167,6 +167,23 @@ final class WebFrameTests: XCTestCase {
         waitForURL("app:///", in: frame)
     }
 
+    func testStreamsWebAssembly() throws {
+        try folder.write("\u{0}asm\u{1}\u{0}\u{0}\u{0}", to: "www/module.wasm")
+        let frame = makeFrame()
+        waitForPage { show(frame.view) }
+
+        XCTAssertEqual(
+            try run(
+                """
+                const { module } = await WebAssembly.instantiateStreaming(fetch('/module.wasm'));
+                return String(module);
+                """,
+                in: frame
+            ),
+            "[object WebAssembly.Module]"
+        )
+    }
+
     func testIsFreedAfterViewIsUsed() {
         weak var frame: WebFrame?
 

@@ -101,7 +101,12 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
             )
         } else {
             frame.scope.launch {
-                function(call)
+                try {
+                    function(call)
+                } catch (e: Throwable) {
+                    Log.e("Peregrine", "Function '${request.function}' failed", e)
+                    call.fail(e.message ?: "Error")
+                }
             }
         }
     }

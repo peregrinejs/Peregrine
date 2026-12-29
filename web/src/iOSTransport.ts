@@ -62,7 +62,11 @@ export default class iOSTransport implements Transport {
     const { signal } = controller
     let nativeId = id
     let subscribed = false
+    const handlePageHide = () => {
+      void this.unsubscribe(nativeId)
+    }
 
+    this.context.addEventListener('pagehide', handlePageHide)
     this.subscriptions.set(id, controller)
 
     try {
@@ -114,6 +118,7 @@ export default class iOSTransport implements Transport {
         error: { message: String(error), code: null },
       })
     } finally {
+      this.context.removeEventListener('pagehide', handlePageHide)
       await this.unsubscribe(nativeId)
     }
   }

@@ -200,6 +200,19 @@ class WebViewTest {
     }
 
     @Test
+    fun streamsWebAssembly() {
+        assertEquals(
+            "[object WebAssembly.Module]",
+            run(
+                """
+                const { module } = await WebAssembly.instantiateStreaming(fetch('/module.wasm'));
+                return String(module);
+                """
+            )
+        )
+    }
+
+    @Test
     fun skipsInAudio() {
         for (url in listOf("/silence.mp3", "https://peregrine/__user__/assets/www/silence.mp3")) {
             assertEquals(url, "50 10", run(

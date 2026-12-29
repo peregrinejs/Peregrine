@@ -47,6 +47,8 @@ internal final class RPCServer: Server, ServerProtocol {
                 message: "Unknown RPC operation: \(operation)",
                 usingHandler: handler
             )
+        } catch OperationError.missingSubscriptionID {
+            respondWithBadRequest(to: request, message: "Bad Request", usingHandler: handler)
         } catch {
             log(
                 """
@@ -148,11 +150,7 @@ internal final class RPCServer: Server, ServerProtocol {
             headerFields: httpHeaders
         )! // swiftlint:disable:this force_unwrapping
 
-        respond(
-            response: httpResponse,
-            body: response.data,
-            usingHandler: handler
-        )
+        handler.respond(with: httpResponse, body: response.data)
     }
 
     private func respond(
@@ -163,19 +161,17 @@ internal final class RPCServer: Server, ServerProtocol {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let response = matcher.handle(url: url)
             .part(request.value(forHTTPHeaderField: "Range"))
+        let names = Set(response.responseHeaders.keys.map { $0.lowercased() })
+        let missingHeaders = headers().filter { !names.contains($0.key.lowercased()) }
 
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: response.statusCode,
             httpVersion: nil,
-            headerFields: headers().merging(response.responseHeaders) { $1 }
+            headerFields: response.responseHeaders.merging(missingHeaders) { $1 }
         )! // swiftlint:disable:this force_unwrapping
 
-        respond(
-            response: httpResponse,
-            body: response.data,
-            usingHandler: handler
-        )
+        handler.respond(with: httpResponse, body: response.data)
     }
 
     internal func stopResponding(to handler: ServerResponseHandler) {
@@ -205,7 +201,12 @@ internal final class RPCServer: Server, ServerProtocol {
             return
         }
 
-        function(call)
+        do {
+            try function(call)
+        } catch {
+            log("Function '\(functionKey)' failed: \(String(reflecting: error))", level: .error)
+            call.fail(error.message)
+        }
     }
 
     private func subscribe(

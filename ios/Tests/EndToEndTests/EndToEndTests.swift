@@ -72,9 +72,26 @@ final class EndToEndTests: XCTestCase {
                     },
                     "greet": { $0.respond(with: "Hello, \($0.request.text ?? "")!") },
                     "fail": { $0.fail("It is broken", code: "BROKEN") },
+                    "throwError": { _ in
+                        throw NSError(
+                            domain: "test",
+                            code: 1,
+                            userInfo: [NSLocalizedDescriptionKey: "It is broken"]
+                        )
+                    },
+                    "respondAndThrow": { call in
+                        call.respond(with: "First")
+                        throw URLError(.unknown)
+                    },
                     "send": { [events] call in
                         for number in 1...3 { events.send(Event(number)) }
                         call.respond()
+                    },
+                    "sendSoon": { [events] call in
+                        call.respond()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            events.send(Event(1))
+                        }
                     }
                 ],
                 observables: [
@@ -159,6 +176,27 @@ final class EndToEndTests: XCTestCase {
         )
     }
 
+    func testFunctionThatRespondsWithoutValueReturnsNull() {
+        XCTAssertEqual(run("return String(await client.send())"), "null")
+    }
+
+    func testFunctionThatThrowsFailsItsCall() {
+        XCTAssertEqual(
+            run("""
+            const error = await client.throwError().catch(error => error);
+            return [error.code, error.message, await client.greet('again')].map(String).join();
+            """),
+            "null,It is broken,Hello, again!"
+        )
+    }
+
+    func testFunctionThatRespondsAndThenThrowsKeepsItsResponse() {
+        XCTAssertEqual(
+            run("return [await client.respondAndThrow(), await client.greet('again')].join()"),
+            "First,Hello, again!"
+        )
+    }
+
     func testLoopGetsEventsFromFunctionCalledAfterIt() {
         XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
         waitForSubscribers(0)
@@ -219,7 +257,13 @@ final class EndToEndTests: XCTestCase {
         )
         XCTAssertEqual(subscribers, 2)
 
-        _ = run("iframe.remove()")
+        // The iframe gets an event, but has no time to ask for the next one.
+        _ = run("""
+        await client.sendSoon();
+        const end = performance.now() + 1000;
+        while (performance.now() < end);
+        iframe.remove();
+        """)
         waitForSubscribers(1)
         XCTAssertEqual(run("return await client.greet('page')"), "Hello, page!")
     }

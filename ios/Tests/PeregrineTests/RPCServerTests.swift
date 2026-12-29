@@ -31,6 +31,14 @@ private struct NamedPathHandler: PathHandler {
     }
 }
 
+private struct HeadersPathHandler: PathHandler {
+    let headers: [String: String]
+
+    func handle(path _: String) -> PathHandlerResponse {
+        PathHandlerResponse(statusCode: 200, responseHeaders: headers, data: Data())
+    }
+}
+
 final class RPCServerTests: XCTestCase {
     private let folders = ["a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/e", "a/b/c/d/e/f"]
 
@@ -79,6 +87,40 @@ final class RPCServerTests: XCTestCase {
 
     func testInvokesFunction() throws {
         try assertResponse(to: "peregrine:///__rpc__/invoke/greet", is: 200, "Hello!")
+    }
+
+    func testPathHandlerCanReplaceDefaultHeaders() throws {
+        let defaults = [
+            "Access-Control-Allow-Origin": "app://",
+            "Cache-Control": "no-cache",
+            "Server": "Peregrine"
+        ]
+        let own = ["access-control-allow-origin": "*", "cache-control": "max-age=60"]
+
+        for (headers, expected) in [
+            ([:], defaults),
+            (["ETag": "1"], defaults.merging(["ETag": "1"]) { $1 }),
+            (own, own.merging(["Server": "Peregrine"]) { $1 })
+        ] {
+            let server = RPCServer(
+                configuration: RPCServer.Configuration(
+                    scheme: "peregrine",
+                    allowedOrigin: "app://",
+                    functions: nil,
+                    observables: nil,
+                    pathHandlers: ["photos": HeadersPathHandler(headers: headers)]
+                )
+            )
+            let recorder = ResponseRecorder()
+            let url = try XCTUnwrap(URL(string: "peregrine:///__user__/photos/a.txt"))
+
+            server.respond(to: URLRequest(url: url), usingHandler: recorder)
+
+            for (name, value) in expected {
+                XCTAssertEqual(recorder.response?.value(forHTTPHeaderField: name), value, name)
+            }
+            XCTAssertEqual(recorder.response?.allHeaderFields.count, expected.count)
+        }
     }
 
     func testAllowsOnlyOriginOfApp() throws {
@@ -207,22 +249,22 @@ final class RPCServerTests: XCTestCase {
     }
 
     func testRespondsWithErrorForUnknownObservable() throws {
-        for (url, name) in [
-            ("peregrine:///__rpc__/subscribe/a%3Fb%24", "a?b$"),
-            ("peregrine:///__rpc__/subscribe", "")
-        ] {
-            let recorder = try response(to: url)
-            let error = try JSONDecoder().decode([String: String].self, from: recorder.body)
+        let recorder = try response(to: "peregrine:///__rpc__/subscribe/a%3Fb%24/1")
+        let error = try JSONDecoder().decode([String: String].self, from: recorder.body)
 
-            XCTAssertEqual(recorder.response?.statusCode, 400, url)
-            XCTAssertEqual(
-                error,
-                [
-                    "message": "Observable not found: '\(name)'",
-                    "code": "PEREGRINE_UNKNOWN_OBSERVABLE"
-                ],
-                url
-            )
+        XCTAssertEqual(recorder.response?.statusCode, 400)
+        XCTAssertEqual(
+            error,
+            [
+                "message": "Observable not found: 'a?b$'",
+                "code": "PEREGRINE_UNKNOWN_OBSERVABLE"
+            ]
+        )
+    }
+
+    func testRespondsWithErrorWithoutSubscriptionID() throws {
+        for path in ["subscribe", "subscribe/event$", "subscribe/event$/", "unsubscribe"] {
+            try assertResponse(to: "peregrine:///__rpc__/\(path)", is: 400, "Bad Request")
         }
     }
 

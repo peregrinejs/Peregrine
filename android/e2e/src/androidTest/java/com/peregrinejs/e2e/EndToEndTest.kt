@@ -1,5 +1,7 @@
 package com.peregrinejs.e2e
 
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebView
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
@@ -39,9 +41,18 @@ class EndToEndTest {
                 functions = mapOf(
                     "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
                     "fail" to { call -> call.fail("It is broken", "BROKEN") },
+                    "throwError" to { _ -> error("It is broken") },
+                    "respondAndThrow" to { call ->
+                        call.respond("First")
+                        error("Too late")
+                    },
                     "send" to { call ->
                         for (number in 1..3) events.tryEmit(Event(number))
                         call.respond()
+                    },
+                    "sendSoon" to { call ->
+                        call.respond()
+                        Handler(Looper.getMainLooper()).postDelayed({ events.tryEmit(Event(1)) }, 200)
                     },
                 ),
                 observables = mapOf("event$" to events),
@@ -65,6 +76,32 @@ class EndToEndTest {
         assertEquals(
             "BROKEN: It is broken",
             run("return await client.fail().catch(({ code, message }) => code + ': ' + message)")
+        )
+    }
+
+    @Test
+    fun functionThatRespondsWithoutValueReturnsNull() {
+        assertEquals("null", run("return String(await client.send())"))
+    }
+
+    @Test
+    fun functionThatThrowsFailsItsCall() {
+        assertEquals(
+            "null,It is broken,Hello, again!",
+            run(
+                """
+                const error = await client.throwError().catch(error => error);
+                return [error.code, error.message, await client.greet('again')].map(String).join();
+                """
+            )
+        )
+    }
+
+    @Test
+    fun functionThatRespondsAndThenThrowsKeepsItsResponse() {
+        assertEquals(
+            "First,Hello, again!",
+            run("return [await client.respondAndThrow(), await client.greet('again')].join()")
         )
     }
 
@@ -133,7 +170,14 @@ class EndToEndTest {
         )
         assertEquals(2, events.subscriptionCount.value)
 
-        evaluate("iframe.remove()")
+        run(
+            """
+            await client.sendSoon();
+            const end = performance.now() + 1000;
+            while (performance.now() < end);
+            iframe.remove();
+            """
+        )
         await("The subscription of the iframe did not end") { events.subscriptionCount.value == 1 }
         assertEquals("Hello, page!", run("return await client.greet('page')"))
     }

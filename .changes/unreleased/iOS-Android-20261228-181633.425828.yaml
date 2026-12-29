@@ -1,0 +1,6 @@
+body: |-
+    **Breaking:** If a native function throws, its call now fails with the message of the error, and the error is logged. Before, an exception closed the app on Android, and functions could not throw on iOS.
+      - This is a safety net. Keep using `call.fail` to report errors.
+time: 2026-12-28T18:16:33.425828-07:00
+custom:
+    Platforms: iOS, Android

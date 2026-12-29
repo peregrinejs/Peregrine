@@ -10,7 +10,7 @@ public struct Call {
     }
 
     public func respond() {
-        respond(with: Data())
+        respond(.null)
     }
 
     public func respond(with data: Data) {

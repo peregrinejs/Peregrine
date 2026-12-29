@@ -1,7 +1,7 @@
 import Combine
 
 /// The signature for remote functions.
-public typealias RemoteFunction = (_: Call) -> Void
+public typealias RemoteFunction = (_: Call) throws -> Void
 
 /// A dictionary of function names -> functions.
 public typealias RemoteFunctions = [String: RemoteFunction]

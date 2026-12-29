@@ -20,7 +20,7 @@ const createTransport = () => {
   const onReceive = vi.fn<(message: IncomingMessage) => void>()
   const transport = new iOSTransport({
     rpcURL: new URL('peregrine:///__rpc__/'),
-    context: { fetch } as unknown as Window,
+    context: Object.assign(new EventTarget(), { fetch }) as unknown as Window,
     onReceive,
   })
 
@@ -294,8 +294,10 @@ const createRequests = () => {
     })
     return new Response(body)
   })
-  const context = { fetch } as unknown as Window
-  const connector = new iOSConnector({ context })
+  const context = Object.assign(new EventTarget(), { fetch })
+  const connector = new iOSConnector({
+    context: context as unknown as Window,
+  })
   const client = new StringClient<Record<string, AsyncIterable<unknown>>>({
     connector,
   })
@@ -316,7 +318,7 @@ const createRequests = () => {
     return values
   }
 
-  return { client, fetch, read, requests, unsubscribed }
+  return { client, context, fetch, read, requests, unsubscribed }
 }
 
 const getId = ({ url }: { url: string }) => url.split('/').pop()
@@ -437,6 +439,15 @@ it('should not subscribe again after the reader has stopped', async () => {
 
   await wait(150)
   expect(requests).toHaveLength(1)
+})
+
+it('should unsubscribe when its window goes away', async () => {
+  const { context, read, requests, unsubscribed } = createRequests()
+  read('count$')
+  await wait(0)
+
+  context.dispatchEvent(new Event('pagehide'))
+  expect(unsubscribed).toEqual([getId(requests[0])])
 })
 
 it('should ignore a request to unsubscribe that fails', async () => {
