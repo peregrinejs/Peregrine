@@ -38,6 +38,7 @@ internal class WebViewClient(val session: WebFrameSession) : WebViewClientCompat
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         server.pageShown()
+        session.fileRequests.cancel()
         super.onPageStarted(view, url, favicon)
     }
 

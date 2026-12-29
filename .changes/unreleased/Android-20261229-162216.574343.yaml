@@ -1,0 +1,4 @@
+body: A file input now keeps waiting when the activity is recreated while the file picker or the camera is open, for example when the user turns the phone to take a photo. The page then gets the file or the photo. Before, it got `cancel` and the photo was lost.
+time: 2026-12-29T16:22:16.574343-07:00
+custom:
+    Platforms: Android

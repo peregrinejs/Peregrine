@@ -55,6 +55,12 @@ class WebFrameFragment() : Fragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         _frame?.let(viewModel::serve)
+        fileChooser.isWaiting = savedInstanceState?.getBoolean(IS_WAITING_FOR_FILES) ?: false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(IS_WAITING_FOR_FILES, fileChooser.isWaiting)
     }
 
     override fun onCreateView(
@@ -80,7 +86,6 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onDestroyView() {
-        fileChooser.cancel()
         viewModel.session.hide()
         super.onDestroyView()
     }
@@ -103,3 +108,5 @@ class WebFrameFragment() : Fragment() {
         }
     }
 }
+
+private const val IS_WAITING_FOR_FILES = "com.peregrinejs.isWaitingForFiles"

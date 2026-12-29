@@ -31,23 +31,24 @@ internal class WebFrameSession(frame: WebFrame) {
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    var fileChooser: FileChooser? = null
+    val fileRequests = FileRequests(this)
 
     val webView = WebView(this)
 
     fun show(fragment: WebFrameFragment) {
-        fileChooser = fragment.fileChooser
+        fileRequests.show(fragment.fileChooser)
         webView.show(fragment.requireView() as ViewGroup)
     }
 
     fun hide() {
-        fileChooser = null
+        fileRequests.hide()
         webView.hide()
     }
 
     fun close() {
         canGoBack.value = false
         scope.cancel()
+        fileRequests.cancel()
         webView.hide()
         webView.destroy()
     }

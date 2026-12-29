@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.webkit.WebChromeClient.FileChooserParams
 import androidx.core.content.FileProvider
+import androidx.fragment.app.Fragment
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +82,11 @@ class FileInputTest {
         assertTrue(isHandled)
 
         return shadowOf(app.controller.get()).nextStartedActivity
+    }
+
+    private fun recreate() {
+        app.controller.recreate()
+        app.idle()
     }
 
     private fun pick(picker: Intent?, resultCode: Int, result: Intent?) {
@@ -363,19 +369,20 @@ class FileInputTest {
     }
 
     @Test
-    fun `answers when the view goes away while the user is asked for the camera`() {
+    fun `opens the camera when the activity is recreated while the user is asked for it`() {
         declareCamera()
-        val manager = app.controller.get().supportFragmentManager
-        val fragment = manager.fragments.single()
 
-        assertEquals(permissionRequest, tap()?.action)
-        manager.beginTransaction().detach(fragment).commitNow()
-        assertEquals(listOf<List<Uri>?>(null), answers)
+        assertEquals(permissionRequest, tap(isCaptureEnabled = true)?.action)
+        val request = shadowOf(app.controller.get()).lastRequestedPermission
+        recreate()
+        app.controller.get().onRequestPermissionsResult(
+            request.requestCode,
+            request.requestedPermissions,
+            intArrayOf(PackageManager.PERMISSION_GRANTED),
+        )
 
-        manager.beginTransaction().attach(fragment).commitNow()
-        answerPermission(PackageManager.PERMISSION_GRANTED)
-        assertNull(shadowOf(app.controller.get()).nextStartedActivity)
-        assertEquals(listOf<List<Uri>?>(null), answers)
+        assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, shadowOf(app.controller.get()).nextStartedActivity.action)
+        assertEquals(emptyList<List<Uri>?>(), answers)
     }
 
     @Test
@@ -409,25 +416,65 @@ class FileInputTest {
     }
 
     @Test
-    fun `lets go of the fragment when its view goes away`() {
+    fun `opens nothing while the page is not shown`() {
         val manager = app.controller.get().supportFragmentManager
-        val session = app.fragment.viewModel.session
+        val webView = app.webView
 
         manager.beginTransaction().detach(manager.fragments.single()).commitNow()
+        val isHandled = shadowOf(webView).webChromeClient.onShowFileChooser(
+            webView,
+            { uris -> answers += uris?.toList() },
+            TestFileChooserParams(FileChooserParams.MODE_OPEN, listOf(""), false),
+        )
 
-        assertNull(session.fileChooser)
+        assertFalse(isHandled)
+        assertNull(shadowOf(app.controller.get()).nextStartedActivity)
     }
 
     @Test
-    fun `picks files when another fragment showed the frame first`() {
+    fun `cancels when the answer came before the page was shown again`() {
         val manager = app.controller.get().supportFragmentManager
-        val oldFragment = manager.fragments.single()
+        val requests = app.fragment.viewModel.session.fileRequests
+        val late = Fragment()
+        val chooser = FileChooser(late)
+        manager.beginTransaction().add(late, null).commitNow()
+        tap()
+        requests.hide()
 
-        manager.beginTransaction().add(android.R.id.content, WebFrameFragment(app.controller.get().frame)).commitNow()
-        manager.beginTransaction().remove(oldFragment).commitNow()
+        val picker = Intent(Intent.ACTION_GET_CONTENT)
+        chooser.launch(picker)
+        pick(picker, Activity.RESULT_OK, Intent().setData(file))
+        assertEquals(emptyList<List<Uri>?>(), answers)
 
-        pick(tap(), Activity.RESULT_OK, Intent().setData(file))
-        assertEquals(listOf(listOf(file)), answers)
+        requests.show(chooser)
+        assertEquals(listOf<List<Uri>?>(null), answers)
+    }
+
+    @Test
+    fun `cancels when the fragment is removed`() {
+        val manager = app.controller.get().supportFragmentManager
+        val picker = tap()
+
+        manager.beginTransaction().remove(app.fragment).commitNow()
+        assertEquals(listOf<List<Uri>?>(null), answers)
+
+        pick(picker, Activity.RESULT_OK, Intent().setData(file))
+        assertEquals(listOf<List<Uri>?>(null), answers)
+    }
+
+    @Test
+    fun `cancels when the page is left, but not when it changes its address`() {
+        val picker = tap()
+        val webView = app.webView
+
+        webView.webViewClient.doUpdateVisitedHistory(webView, "https://app/settings", false)
+        assertEquals(emptyList<List<Uri>?>(), answers)
+
+        webView.webViewClient.onPageStarted(webView, "https://app/", null)
+        assertEquals(listOf<List<Uri>?>(null), answers)
+
+        pick(picker, Activity.RESULT_OK, Intent().setData(file))
+        assertEquals(listOf<List<Uri>?>(null), answers)
     }
 
     @Test
@@ -440,38 +487,47 @@ class FileInputTest {
     }
 
     @Test
-    fun `answers when the view goes away while the picker is open`() {
+    fun `gives the page the file when the view comes back while the picker is open`() {
         val picker = tap()
         val manager = app.controller.get().supportFragmentManager
         val fragment = manager.fragments.single()
 
         manager.beginTransaction().detach(fragment).commitNow()
-        assertEquals(listOf<List<Uri>?>(null), answers)
-
         manager.beginTransaction().attach(fragment).commitNow()
-        pick(picker, Activity.RESULT_OK, Intent().setData(file))
-        assertEquals(listOf<List<Uri>?>(null), answers)
+        assertEquals(emptyList<List<Uri>?>(), answers)
 
-        pick(tap(), Activity.RESULT_OK, Intent().setData(otherFile))
-        assertEquals(listOf(null, listOf(otherFile)), answers)
+        pick(picker, Activity.RESULT_OK, Intent().setData(file))
+        assertEquals(listOf(listOf(file)), answers)
     }
 
     @Test
-    fun `answers when the activity is recreated while the picker is open`() {
+    fun `gives the page the file when the activity is recreated while the picker is open`() {
         tap()
         val requestCode = shadowOf(app.controller.get()).nextStartedActivityForResult.requestCode
 
-        app.controller.recreate()
-        app.idle()
-        assertEquals(listOf<List<Uri>?>(null), answers)
+        recreate()
+        assertEquals(emptyList<List<Uri>?>(), answers)
 
         val isDelivered = app.controller.get().activityResultRegistry
             .dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(file))
         assertTrue(isDelivered)
-        assertEquals(listOf<List<Uri>?>(null), answers)
+        assertEquals(listOf(listOf(file)), answers)
 
         pick(tap(), Activity.RESULT_OK, Intent().setData(otherFile))
-        assertEquals(listOf(null, listOf(otherFile)), answers)
+        assertEquals(listOf(listOf(file), listOf(otherFile)), answers)
+    }
+
+    @Test
+    fun `gives the page the photo when the activity is recreated while the camera is open`() {
+        val photo = tap(isCaptureEnabled = true)!!.capture
+        val requestCode = shadowOf(app.controller.get()).nextStartedActivityForResult.requestCode
+
+        recreate()
+        photo.file.writeText("photo")
+        app.controller.get().activityResultRegistry.dispatchResult(requestCode, Activity.RESULT_OK, null)
+
+        assertEquals(listOf(listOf(photo)), answers)
+        assertEquals("photo", photo.file.readText())
     }
 }
 

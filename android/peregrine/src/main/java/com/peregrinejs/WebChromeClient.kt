@@ -10,9 +10,6 @@ internal class WebChromeClient(private val session: WebFrameSession) : android.w
         filePathCallback: ValueCallback<Array<Uri>>,
         fileChooserParams: FileChooserParams,
     ): Boolean {
-        val fileChooser = session.fileChooser ?: return false
-        fileChooser.show(fileChooserParams, filePathCallback)
-
-        return true
+        return session.fileRequests.open(fileChooserParams, filePathCallback)
     }
 }
