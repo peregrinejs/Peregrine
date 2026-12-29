@@ -43,6 +43,17 @@ final class EndToEndTests: XCTestCase {
             onload = () => fetch('peregrine:///__rpc__/invoke/loaded', { method: 'POST' });
         </script>
         """, to: "index.html")
+        try write("""
+        <script src="peregrine.js"></script>
+        <script>
+            const client = new Peregrine.ProxyClient();
+            const events = [];
+            (async () => { for await (const event of client.event$) events.push(event); })();
+            onload = () => fetch('peregrine:///__rpc__/invoke/loaded', { method: 'POST' });
+        </script>
+        """, to: "subscribed.html")
+        try write("<title>A page without a client</title>", to: "empty.html")
+        try write("A file that is not shown", to: "download.zip")
         try showFrame()
     }
 
@@ -118,9 +129,9 @@ final class EndToEndTests: XCTestCase {
         return value
     }
 
-    private func waitForNoSubscribers() {
+    private func waitForSubscribers(_ count: Int) {
         let changed = expectation(
-            for: NSPredicate { [weak self] _, _ in self?.subscribers == 0 },
+            for: NSPredicate { [weak self] _, _ in self?.subscribers == count },
             evaluatedWith: nil
         )
         wait(for: [changed], timeout: timeout)
@@ -150,7 +161,7 @@ final class EndToEndTests: XCTestCase {
 
     func testLoopGetsEventsFromFunctionCalledAfterIt() {
         XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
-        waitForNoSubscribers()
+        waitForSubscribers(0)
     }
 
     func testWorksAgainAfterReload() {
@@ -161,10 +172,151 @@ final class EndToEndTests: XCTestCase {
         XCTAssertEqual(subscribers, 1)
 
         waitForPage { webView.reload() }
-        waitForNoSubscribers()
+        waitForSubscribers(0)
 
         XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
         XCTAssertEqual(run("return await client.greet('again')"), "Hello, again!")
-        waitForNoSubscribers()
+        waitForSubscribers(0)
+    }
+
+    func testSeveralClientsWorkAtTheSameTime() {
+        XCTAssertEqual(
+            run("""
+            const clients = [client, new Peregrine.ProxyClient()];
+            const reads = clients.map(async ({ event$ }) => {
+                const events = [];
+                for await (const event of event$) {
+                    if (events.push(event) === 4) return events.join();
+                }
+            });
+            await Promise.all(clients.map(({ greet }) => greet('both')));
+            await clients[1].send();
+            return [
+                ...await Promise.all(reads),
+                await clients[0].greet('first'),
+                await clients[1].greet('second'),
+            ].join(' ');
+            """),
+            "0,1,2,3 0,1,2,3 Hello, first! Hello, second!"
+        )
+        waitForSubscribers(0)
+    }
+
+    func testIframeOfAppHasItsOwnClient() {
+        XCTAssertEqual(
+            run("""
+            window.iframe = document.createElement('iframe');
+            iframe.src = 'index.html';
+            const loaded = new Promise(resolve => { iframe.onload = resolve });
+            document.body.append(iframe);
+            await loaded;
+            const other = iframe.contentWindow.eval('client');
+            window.loops = [client, other].map(({ event$ }) => event$[Symbol.asyncIterator]());
+            const events = await Promise.all(loops.map(loop => loop.next()));
+            return [...events.map(({ value }) => value), await other.greet('iframe')].join(' ');
+            """),
+            "0 0 Hello, iframe!"
+        )
+        XCTAssertEqual(subscribers, 2)
+
+        _ = run("iframe.remove()")
+        waitForSubscribers(1)
+        XCTAssertEqual(run("return await client.greet('page')"), "Hello, page!")
+    }
+}
+
+// Leaving a page or staying on it
+extension EndToEndTests {
+    func testLeavingPageEndsItsSubscriptions() {
+        XCTAssertEqual(
+            run("return String((await client.event$[Symbol.asyncIterator]().next()).value)"),
+            "0"
+        )
+        XCTAssertEqual(subscribers, 1)
+
+        _ = run("location.href = 'empty.html'")
+        waitForSubscribers(0)
+    }
+
+    func testLeavingPageThatWroteItsDocumentAgainEndsItsSubscriptions() {
+        XCTAssertEqual(
+            run("return String((await client.event$[Symbol.asyncIterator]().next()).value)"),
+            "0"
+        )
+
+        // This removes the listeners of the web package.
+        _ = run("document.open(); document.write('New'); document.close()")
+        waitForPage { _ = run("location.href = 'index.html'") }
+        waitForSubscribers(0)
+
+        XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
+        waitForSubscribers(0)
+    }
+
+    func testNewPageKeepsSubscriptionThatItStartsAtOnce() {
+        XCTAssertEqual(
+            run("return String((await client.event$[Symbol.asyncIterator]().next()).value)"),
+            "0"
+        )
+
+        waitForPage { _ = run("location.href = 'subscribed.html'") }
+
+        XCTAssertEqual(
+            run("""
+            const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+            while (events.length < 1) await wait();
+            await client.send();
+            while (events.length < 4) await wait();
+            return events.join();
+            """),
+            "0,1,2,3"
+        )
+        waitForSubscribers(1)
+    }
+
+    func testChangingOnlyTheHashOrStateKeepsSubscriptions() {
+        XCTAssertEqual(
+            run("""
+            const loop = client.event$[Symbol.asyncIterator]();
+            const events = [(await loop.next()).value];
+            const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+            location.hash = 'hash';
+            await wait();
+            history.pushState(null, '', '#state');
+            await wait();
+            await client.send();
+            while (events.length < 4) events.push((await loop.next()).value);
+            return events.join();
+            """),
+            "0,1,2,3"
+        )
+        XCTAssertEqual(subscribers, 1)
+    }
+
+    func testNavigationThatStaysOnPageKeepsItsLoops() {
+        // WebKit breaks requests during a navigation. Calls then fail, and loops subscribe again.
+        XCTAssertEqual(
+            run("""
+            const events = [];
+            (async () => { for await (const event of client.event$) events.push(event); })();
+            const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+            await wait();
+            for (const navigate of [
+                () => { location.href = 'empty.html'; stop(); },
+                () => { location.href = 'download.zip'; },
+            ]) {
+                navigate();
+                await wait();
+                events.length = 0;
+                while (!events.includes(3)) {
+                    await client.send().catch(() => {});
+                    await wait();
+                }
+            }
+            return 'still here';
+            """),
+            "still here"
+        )
+        waitForSubscribers(1)
     }
 }

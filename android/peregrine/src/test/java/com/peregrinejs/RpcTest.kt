@@ -59,14 +59,14 @@ class RpcTest {
     fun `connecting sends a port to the app`() {
         val app = TestApp()
 
-        val response = app.request("https://peregrine/__rpc__/connect", origin = "https://app")!!
+        val response = app.request("https://peregrine/__rpc__/connect/client", origin = "https://app")!!
         app.idle()
 
         assertEquals(200, response.statusCode)
         assertEquals("https://app", response.responseHeaders["Access-Control-Allow-Origin"])
 
         val posted = app.shadowWebView.postedMessages.single()
-        assertEquals("peregrine:connect", posted.message.data)
+        assertEquals("peregrine:connect:client", posted.message.data)
         assertEquals(1, posted.message.ports?.size)
         assertEquals("https://app/", posted.targetOrigin.toString())
     }
@@ -76,7 +76,7 @@ class RpcTest {
         val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
 
         val response = app.request(
-            "https://peregrine/__rpc__/connect",
+            "https://peregrine/__rpc__/connect/client",
             origin = "https://example.com:8080"
         )!!
         app.idle()
@@ -92,17 +92,80 @@ class RpcTest {
     }
 
     @Test
-    fun `connecting again replaces the port`() {
-        val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
+    fun `each client gets only its own responses and events`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+        val app = TestApp(
+            functions = mapOf("ping" to { call -> call.respond("pong") }),
+            observables = mapOf("events$" to events),
+        )
+        val first = app.connect("first")
+        val second = app.connect("second")
 
-        val oldClient = app.connect()
-        val newClient = app.connect()
-        newClient.send("""{"type":"invoke","id":"1","function":"ping"}""")
+        first.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
+        second.send("""{"type":"invoke","id":"1","function":"ping"}""")
+        second.send("""{"type":"unsubscribe","id":"1"}""")
+        events.tryEmit(Event(1))
+        app.idle()
 
-        assertTrue(oldClient.isDisconnected)
-        assertFalse(newClient.isDisconnected)
-        assertMessages(emptyList(), oldClient.received)
-        assertMessages(listOf("""{"type":"response","id":"1","status":"success","data":"pong"}"""), newClient.received)
+        assertMessages(listOf("""{"type":"event","id":"1","status":"next","data":1}"""), first.received)
+        assertMessages(listOf("""{"type":"response","id":"1","status":"success","data":"pong"}"""), second.received)
+    }
+
+    @Test
+    fun `disconnecting ends only the subscriptions of that client`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+        val calls = mutableListOf<Call>()
+        val app = TestApp(
+            functions = mapOf("wait" to { call -> calls += call }),
+            observables = mapOf("events$" to events),
+        )
+        val first = app.connect("first")
+        val second = app.connect("second")
+        for (client in listOf(first, second)) {
+            client.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
+        }
+        first.send("""{"type":"invoke","id":"2","function":"wait"}""")
+
+        first.send("""{"type":"disconnect","id":"first"}""")
+        calls.single().respond()
+        events.tryEmit(Event(1))
+        app.idle()
+
+        assertEquals(1, events.subscriptionCount.value)
+        assertTrue(first.isDisconnected)
+        assertFalse(second.isDisconnected)
+        assertMessages(emptyList(), first.received)
+        assertMessages(listOf("""{"type":"event","id":"1","status":"next","data":1}"""), second.received)
+    }
+
+    @Test
+    fun `a new page ends the connections of the old page but not its own`() {
+        val app = TestApp()
+        val old = app.connect("old")
+        app.requestPage()
+        val new = app.connect("new")
+        assertFalse(old.isDisconnected)
+
+        app.showPage()
+
+        assertTrue(old.isDisconnected)
+        assertFalse(new.isDisconnected)
+    }
+
+    @Test
+    fun `a page that is requested but not shown ends no connections`() {
+        val app = TestApp()
+        val first = app.connect("first")
+        app.requestPage()
+        val second = app.connect("second")
+        app.idle()
+        assertFalse(first.isDisconnected)
+
+        app.requestPage()
+        app.showPage()
+
+        assertTrue(first.isDisconnected)
+        assertTrue(second.isDisconnected)
     }
 
     @Test
@@ -111,7 +174,7 @@ class RpcTest {
         val client = app.connect()
 
         for (origin in listOf(null, "null", "https://example.com", "http://app", "https://app:8080")) {
-            val response = app.request("https://peregrine/__rpc__/connect", origin)!!
+            val response = app.request("https://peregrine/__rpc__/connect/client", origin)!!
             app.idle()
 
             assertEquals("$origin", 400, response.statusCode)
@@ -128,10 +191,25 @@ class RpcTest {
         val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
 
         for (origin in listOf(null, "null", "https://app", "https://example.com")) {
-            val response = app.request("https://peregrine/__rpc__/connect", origin)!!
+            val response = app.request("https://peregrine/__rpc__/connect/client", origin)!!
             app.idle()
 
             assertEquals("$origin", 400, response.statusCode)
+        }
+
+        assertEquals(0, app.shadowWebView.postedMessages.size)
+    }
+
+    @Test
+    fun `connecting without an id fails and sends no port`() {
+        val app = TestApp()
+
+        for (url in listOf("https://peregrine/__rpc__/connect", "https://peregrine/__rpc__/connect/")) {
+            val response = app.request(url, origin = "https://app")!!
+            app.idle()
+
+            assertEquals(url, 400, response.statusCode)
+            assertEquals(url, "https://app", response.responseHeaders["Access-Control-Allow-Origin"])
         }
 
         assertEquals(0, app.shadowWebView.postedMessages.size)
@@ -578,23 +656,6 @@ class RpcTest {
     }
 
     @Test
-    fun `connecting again ends the subscriptions of the old page`() {
-        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
-        val app = TestApp(observables = mapOf("events$" to events))
-        val oldClient = app.connect()
-        oldClient.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
-        val newClient = app.connect()
-        assertEquals(0, events.subscriptionCount.value)
-
-        newClient.send("""{"type":"subscribe","id":"2","observable":"events$"}""")
-        events.tryEmit(Event(1))
-        app.idle()
-
-        assertMessages(emptyList(), oldClient.received)
-        assertMessages(listOf("""{"type":"event","id":"2","status":"next","data":1}"""), newClient.received)
-    }
-
-    @Test
     fun `an observable that ignores cancellation sends nothing after unsubscribing`() {
         val waiting = mutableListOf<Continuation<Unit>>()
         val events = listOf(Event(1)).asFlow().onEach { suspendCoroutine { waiting += it } }
@@ -613,13 +674,15 @@ class RpcTest {
     fun `observables are no longer collected once the activity is destroyed`() {
         val events = MutableSharedFlow<Event>()
         val app = TestApp(observables = mapOf("events$" to events))
-        app.connect().send("""{"type":"subscribe","id":"1","observable":"events$"}""")
+        val client = app.connect()
+        client.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
         assertEquals(1, events.subscriptionCount.value)
 
         app.controller.pause().stop().destroy()
         app.idle()
 
         assertEquals(0, events.subscriptionCount.value)
+        assertTrue(client.isDisconnected)
     }
 
     @Test
@@ -627,7 +690,7 @@ class RpcTest {
         val app = TestApp(observables = mapOf("count" to MutableSharedFlow()))
 
         assertThrows(IllegalArgumentException::class.java) {
-            app.request("https://peregrine/__rpc__/connect", origin = "https://app")
+            app.request("https://peregrine/__rpc__/connect/client", origin = "https://app")
         }
     }
 }
