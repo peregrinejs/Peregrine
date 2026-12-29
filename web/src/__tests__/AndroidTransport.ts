@@ -23,7 +23,7 @@ const request = {
   data: { name: 'hi' },
 }
 
-const getConnectionId = (url = '') => url.slice(url.lastIndexOf('/') + 1)
+const getClientId = (url = '') => url.slice(url.lastIndexOf('/') + 1)
 
 const createTransport = () => {
   const fetch = vi.fn<(url: string) => Promise<Response>>(
@@ -64,7 +64,7 @@ const createTransport = () => {
    * Send the port for a connect request, by default the newest one.
    */
   const sendPort = (url = fetch.mock.lastCall?.[0]): FakePort =>
-    postToWindow(`peregrine:connect:${getConnectionId(url)}`)
+    postToWindow(`peregrine:connect:${getClientId(url)}`)
 
   return { transport, context, fetch, onReceive, postToWindow, sendPort }
 }
@@ -118,7 +118,7 @@ it.each([
     const { transport, fetch, postToWindow, sendPort } = createTransport()
     const connected = transport['requestPort']()
 
-    const id = getConnectionId(fetch.mock.lastCall?.[0])
+    const id = getClientId(fetch.mock.lastCall?.[0])
     const otherPort = postToWindow(`peregrine:connect:${id}`, sender)
     await wait(0)
     expect(await Promise.race([connected, Promise.resolve('pending')])).toBe(
@@ -457,27 +457,27 @@ it('should fail what waited for a connection that fails, and connect again for t
   expect(port.postMessage).toHaveBeenCalledTimes(1)
 })
 
-it('should ignore a port from a failed attempt that arrives late', async () => {
+it('should use the port of a failed attempt that arrives late', async () => {
   const { fetch, sendPort, transport } = createTransport()
   fetch.mockRejectedValueOnce(new TypeError('Load failed'))
   await expect(transport['requestPort']()).rejects.toThrow('Load failed')
 
-  const connected = transport['requestPort']()
-  const latePort = sendPort(fetch.mock.calls[0][0])
-  const port = sendPort()
-  await connected
   transport.send(request)
+  await wait(0)
+  const latePort = sendPort()
+  await wait(0)
+  const port = sendPort()
+  transport.send({ ...request, id: '2' })
 
-  expect(port.postMessage).toHaveBeenCalledTimes(1)
-  expect(latePort.onmessage).toBeNull()
-  expect(latePort.postMessage).not.toHaveBeenCalled()
+  expect(latePort.postMessage).toHaveBeenCalledTimes(2)
+  expect(port.postMessage).not.toHaveBeenCalled()
 })
 
 it('should disconnect when its window goes away, and connect again for the next call', async () => {
   const { context, fetch, port, sendPort, transport } = await connect()
   context.dispatchEvent(new Event('pagehide'))
 
-  const id = getConnectionId(fetch.mock.calls[0][0])
+  const id = getClientId(fetch.mock.calls[0][0])
   expect(port.postMessage.mock.calls).toEqual([
     [JSON.stringify({ type: 'disconnect', id })],
   ])
@@ -651,7 +651,7 @@ const createChannelClient = async (
     }
     context.dispatchEvent(
       Object.assign(new Event('message'), {
-        data: `peregrine:connect:${getConnectionId(url)}`,
+        data: `peregrine:connect:${getClientId(url)}`,
         origin: '',
         ports: [port1],
       }),

@@ -61,11 +61,11 @@ const parseMessage = (json: unknown): IncomingMessage | null => {
 }
 
 export default class AndroidTransport implements Transport {
+  protected readonly clientId = generateId()
   protected rpcURL: URL
   protected context: Window
   protected onReceive: (message: IncomingMessage) => void
 
-  protected connectionId = ''
   protected port: MessagePort | null = null
   protected portReceived: Deferred<void> | null = null
   protected connecting = false
@@ -157,7 +157,6 @@ export default class AndroidTransport implements Transport {
 
     const portReceived = new Deferred<void>()
     this.portReceived = portReceived
-    this.connectionId = generateId()
 
     // The native side can only send the port to the page, not to an iframe.
     const page = this.context.top ?? this.context
@@ -187,7 +186,7 @@ export default class AndroidTransport implements Transport {
     if (this.port) {
       // The native side does not notice when a port closes.
       this.port.postMessage(
-        JSON.stringify({ type: 'disconnect', id: this.connectionId }),
+        JSON.stringify({ type: 'disconnect', id: this.clientId }),
       )
       this.port.onmessage = null
       this.port.onmessageerror = null
@@ -201,11 +200,11 @@ export default class AndroidTransport implements Transport {
   }
 
   private getConnectURL(): URL {
-    return new URL(`connect/${this.connectionId}`, this.rpcURL)
+    return new URL(`connect/${this.clientId}`, this.rpcURL)
   }
 
   private handlePageMessage = (event: MessageEvent<unknown>): void => {
-    if (event.data !== `peregrine:connect:${this.connectionId}`) {
+    if (event.data !== `peregrine:connect:${this.clientId}`) {
       log.debug(
         `Received 'message' from page with unexpected data (event.data = %O)`,
         event.data,

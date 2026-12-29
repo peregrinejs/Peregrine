@@ -12,8 +12,8 @@ import androidx.webkit.WebViewCompat
 @SuppressLint("RequiresFeature")
 internal class MessageChannelConnection(
     webView: WebView,
-    url: Uri,
     id: String,
+    url: Uri,
     private val didReceiveMessage: (message: String?) -> Unit
 ) {
     private val port: WebMessagePortCompat

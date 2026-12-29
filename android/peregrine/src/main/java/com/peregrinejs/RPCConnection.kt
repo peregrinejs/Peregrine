@@ -22,8 +22,8 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
     private val subscriptions = mutableMapOf<String, Job>()
     private val channel = MessageChannelConnection(
         webView = frame.webView,
-        url = frame.configuration.appUrl,
         id = id,
+        url = frame.configuration.appUrl,
         didReceiveMessage = ::receiveWebMessage
     )
 
