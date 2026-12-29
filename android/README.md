@@ -72,7 +72,15 @@ Debug builds of your app let you inspect the web content with Chrome DevTools; r
 
 Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
 
-The system back button goes back in the history of your web app, and leaves the app from the first page. To handle it yourself, add an `OnBackPressedCallback` in `onCreate` with `onBackPressedDispatcher.addCallback(this, callback)`.
+The system back button goes back in the history of your web app, and leaves the app from the first page. To do something else, add your own callback in `onCreate`. While it is enabled, it gets every press instead of the web app:
+
+```kotlin
+onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+        // Close a native menu, for example, then set isEnabled = false
+    }
+})
+```
 
 ## Development
 
