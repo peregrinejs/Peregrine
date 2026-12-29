@@ -64,9 +64,9 @@ internal final class FileServer: Server, ServerProtocol {
                 respondWithMessage(
                     to: request,
                     message: FileServer.addSlashPage,
+                    mimeType: .text("text/html"),
                     statusCode: 404,
-                    usingHandler: handler,
-                    mimeType: .text("text/html")
+                    usingHandler: handler
                 )
 
                 return

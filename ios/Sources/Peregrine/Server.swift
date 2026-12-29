@@ -11,9 +11,9 @@ internal class Server {
     internal func respondWithMessage(
         to request: URLRequest,
         message: String,
+        mimeType: MimeType,
         statusCode: Int,
-        usingHandler handler: ServerResponseHandler,
-        mimeType: MimeType = .text(nil)
+        usingHandler handler: ServerResponseHandler
     ) {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let bytes = Data(message.utf8)
