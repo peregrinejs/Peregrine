@@ -1,0 +1,7 @@
+body: |-
+    `WebAssembly.instantiateStreaming()` now works on iOS, because `.wasm` files have the right type.
+      - On Android, a file of unknown type is now binary (`application/octet-stream`), like on iOS, instead of text.
+      - On Android, JavaScript files are now `text/javascript`, like on iOS, instead of `application/javascript`.
+time: 2026-12-28T18:29:04.169711-07:00
+custom:
+    Platforms: iOS, Android

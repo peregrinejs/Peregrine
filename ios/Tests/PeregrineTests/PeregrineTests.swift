@@ -134,6 +134,7 @@ final class PeregrineTests: XCTestCase {
 
     func testMimeTypeForBinaryExtension() {
         XCTAssertEqual(MimeType(forExtension: "png").contentType, "image/png")
+        XCTAssertEqual(MimeType(forExtension: "wasm").contentType, "application/wasm")
     }
 
     func testMimeTypeForUnknownExtension() {
