@@ -13,6 +13,63 @@ final class PeregrineTests: XCTestCase {
         XCTAssertEqual(Request(data: data).text, "a\u{FFFD}b")
     }
 
+    private func date(fromJSON json: String) throws -> Date {
+        try Request(data: Data(json.utf8)).json([Date].self)[0]
+    }
+
+    func testJSONReadsJavaScriptDate() throws {
+        XCTAssertEqual(
+            try date(fromJSON: #"["2026-12-28T10:20:30.123Z"]"#).timeIntervalSince1970,
+            1_798_453_230.123,
+            accuracy: 0.0001
+        )
+    }
+
+    func testJSONReadsDateThatPeregrineWrote() throws {
+        let date = Date(timeIntervalSince1970: 1_798_453_230)
+
+        XCTAssertEqual(try Response([date], status: .success).json([Date].self), [date])
+        XCTAssertEqual(try XCTUnwrap(Event([date])).json([Date].self), [date])
+    }
+
+    func testJavaScriptDateComesBackUnchanged() throws {
+        let json = #"["2026-12-28T10:20:30.001Z","2026-12-28T10:20:30.000Z"]"#
+        let dates = try Request(data: Data(json.utf8)).json([Date].self)
+        var response: Response?
+
+        try Call(request: Request(data: nil)) { response = $0 }.respond(with: dates)
+
+        XCTAssertEqual(response?.text, json)
+        XCTAssertEqual(Event(dates)?.text, json)
+    }
+
+    func testJSONReadsDateWithOffset() throws {
+        let expected = Date(timeIntervalSince1970: 1_798_453_230)
+
+        XCTAssertEqual(try date(fromJSON: #"["2026-12-28T12:20:30+02:00"]"#), expected)
+        XCTAssertEqual(try date(fromJSON: #"["2026-12-28T05:20:30.000-05:00"]"#), expected)
+    }
+
+    func testJSONDoesNotReadDateFromNumber() {
+        XCTAssertThrowsError(try date(fromJSON: "[1234.5]")) { error in
+            guard case DecodingError.typeMismatch = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testJSONNamesTextThatIsNotDate() {
+        for text in ["tomorrow", "", "2026-12-28"] {
+            XCTAssertThrowsError(try date(fromJSON: "[\"\(text)\"]"), text) { error in
+                guard case let DecodingError.dataCorrupted(context) = error else {
+                    return XCTFail("Unexpected error: \(error)")
+                }
+
+                XCTAssertEqual(context.debugDescription, "Expected an ISO 8601 date: '\(text)'")
+            }
+        }
+    }
+
     func testMimeTypeForTextExtension() {
         let mimeType = MimeType(forExtension: "html")
 
