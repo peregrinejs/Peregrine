@@ -72,6 +72,17 @@ final class EndToEndTests: XCTestCase {
                     },
                     "greet": { $0.respond(with: "Hello, \($0.request.text ?? "")!") },
                     "fail": { $0.fail("It is broken", code: "BROKEN") },
+                    "throwError": { _ in
+                        throw NSError(
+                            domain: "test",
+                            code: 1,
+                            userInfo: [NSLocalizedDescriptionKey: "It is broken"]
+                        )
+                    },
+                    "respondAndThrow": { call in
+                        call.respond(with: "First")
+                        throw URLError(.unknown)
+                    },
                     "send": { [events] call in
                         for number in 1...3 { events.send(Event(number)) }
                         call.respond()
@@ -156,6 +167,23 @@ final class EndToEndTests: XCTestCase {
         XCTAssertEqual(
             run("return await client.fail().catch(({ code, message }) => `${code}: ${message}`)"),
             "BROKEN: It is broken"
+        )
+    }
+
+    func testFunctionThatThrowsFailsItsCall() {
+        XCTAssertEqual(
+            run("""
+            const error = await client.throwError().catch(error => error);
+            return [error.code, error.message, await client.greet('again')].map(String).join();
+            """),
+            "null,It is broken,Hello, again!"
+        )
+    }
+
+    func testFunctionThatRespondsAndThenThrowsKeepsItsResponse() {
+        XCTAssertEqual(
+            run("return [await client.respondAndThrow(), await client.greet('again')].join()"),
+            "First,Hello, again!"
         )
     }
 
