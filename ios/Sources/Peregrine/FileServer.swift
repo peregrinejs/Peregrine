@@ -85,10 +85,6 @@ internal final class FileServer: Server, ServerProtocol {
             headerFields: response.responseHeaders
         )! // swiftlint:disable:this force_unwrapping
 
-        respond(
-            response: httpResponse,
-            body: response.data,
-            usingHandler: handler
-        )
+        handler.respond(with: httpResponse, body: response.data)
     }
 }

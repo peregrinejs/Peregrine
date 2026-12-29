@@ -27,18 +27,6 @@ internal class Server {
             headerFields: httpHeaders
         )! // swiftlint:disable:this force_unwrapping
 
-        respond(
-            response: httpResponse,
-            body: bytes,
-            usingHandler: handler
-        )
-    }
-
-    internal func respond(
-        response: URLResponse,
-        body bytes: Data,
-        usingHandler handler: ServerResponseHandler
-    ) {
-        handler.respond(with: response, body: bytes)
+        handler.respond(with: httpResponse, body: bytes)
     }
 }
