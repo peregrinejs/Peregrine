@@ -2,12 +2,12 @@ import Foundation
 
 public struct PathHandlerResponse {
     public let statusCode: Int
-    public let responseHeaders: [String: String]
+    public let responseHeaders: Headers
     public let data: Data
 
     /// `Content-Type` and `Content-Length` are not added for you. Include them
     /// in `responseHeaders`, with the length of `data` in bytes.
-    public init(statusCode: Int, responseHeaders: [String: String], data: Data) {
+    public init(statusCode: Int, responseHeaders: Headers, data: Data) {
         self.statusCode = statusCode
         self.responseHeaders = responseHeaders
         self.data = data
@@ -42,12 +42,9 @@ public class InternalStoragePathHandler: PathHandler {
             statusCode = 404
         }
 
-        let headers = mimeType.headers
-            .merging(bytes.headers) { $1 }
-
         return PathHandlerResponse(
             statusCode: statusCode,
-            responseHeaders: headers,
+            responseHeaders: mimeType.headers.merging(bytes.headers),
             data: bytes
         )
     }

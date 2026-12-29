@@ -35,7 +35,7 @@ private struct HeadersPathHandler: PathHandler {
     let headers: [String: String]
 
     func handle(path _: String) -> PathHandlerResponse {
-        PathHandlerResponse(statusCode: 200, responseHeaders: headers, data: Data())
+        PathHandlerResponse(statusCode: 200, responseHeaders: Headers(headers), data: Data())
     }
 }
 

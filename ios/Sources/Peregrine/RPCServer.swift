@@ -21,12 +21,8 @@ internal final class RPCServer: Server, ServerProtocol {
     }
 
     override internal func headers() -> Headers {
-        let baseHeaders = super.headers()
-        let headers = [
-            "Access-Control-Allow-Origin": configuration.allowedOrigin
-        ]
-
-        return headers.merging(baseHeaders) { $1 }
+        return super.headers()
+            .merging(["Access-Control-Allow-Origin": configuration.allowedOrigin])
     }
 
     private func operation(
@@ -140,14 +136,14 @@ internal final class RPCServer: Server, ServerProtocol {
     ) {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let httpHeaders = headers()
-            .merging(response.data.headers) { $1 }
-            .merging(response.mimeType.headers) { $1 }
+            .merging(response.data.headers)
+            .merging(response.mimeType.headers)
 
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: response.statusCode,
             httpVersion: nil,
-            headerFields: httpHeaders
+            headerFields: httpHeaders.fields
         )! // swiftlint:disable:this force_unwrapping
 
         handler.respond(with: httpResponse, body: response.data)
@@ -161,14 +157,12 @@ internal final class RPCServer: Server, ServerProtocol {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let response = matcher.handle(url: url)
             .part(request.value(forHTTPHeaderField: "Range"))
-        let names = Set(response.responseHeaders.keys.map { $0.lowercased() })
-        let missingHeaders = headers().filter { !names.contains($0.key.lowercased()) }
 
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: response.statusCode,
             httpVersion: nil,
-            headerFields: response.responseHeaders.merging(missingHeaders) { $1 }
+            headerFields: headers().merging(response.responseHeaders).fields
         )! // swiftlint:disable:this force_unwrapping
 
         handler.respond(with: httpResponse, body: response.data)
@@ -228,12 +222,12 @@ internal final class RPCServer: Server, ServerProtocol {
 
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let httpHeaders = headers()
-            .merging(["Content-Type": "application/json"]) { $1 }
+            .merging(["Content-Type": "application/json"])
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: 200,
             httpVersion: nil,
-            headerFields: httpHeaders
+            headerFields: httpHeaders.fields
         )! // swiftlint:disable:this force_unwrapping
 
         handler.didReceive(response: httpResponse)

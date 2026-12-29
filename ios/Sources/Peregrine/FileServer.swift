@@ -92,8 +92,8 @@ internal final class FileServer: Server, ServerProtocol {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let mimeType = MimeType(forExtension: fileURL.pathExtension)
         let httpHeaders = headers()
-            .merging(bytes.headers) { $1 }
-            .merging(mimeType.headers) { $1 }
+            .merging(bytes.headers)
+            .merging(mimeType.headers)
 
         let response = PathHandlerResponse(
             statusCode: 200,
@@ -105,7 +105,7 @@ internal final class FileServer: Server, ServerProtocol {
             url: url,
             statusCode: response.statusCode,
             httpVersion: nil,
-            headerFields: response.responseHeaders
+            headerFields: response.responseHeaders.fields
         )! // swiftlint:disable:this force_unwrapping
 
         handler.respond(with: httpResponse, body: response.data)

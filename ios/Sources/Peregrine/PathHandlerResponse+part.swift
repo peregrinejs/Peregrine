@@ -18,9 +18,8 @@ extension PathHandlerResponse {
         return PathHandlerResponse(
             statusCode: range.isEmpty ? 416 : 206,
             responseHeaders: responseHeaders
-                .filter { $0.key.lowercased() != "content-length" }
-                .merging(part.headers) { $1 }
-                .merging(["Content-Range": "bytes \(bounds)/\(data.count)"]) { $1 },
+                .merging(part.headers)
+                .merging(["Content-Range": "bytes \(bounds)/\(data.count)"]),
             data: part
         )
     }

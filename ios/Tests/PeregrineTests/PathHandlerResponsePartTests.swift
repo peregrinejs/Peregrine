@@ -2,7 +2,7 @@
 import XCTest
 
 final class PathHandlerResponsePartTests: XCTestCase {
-    private let headers = ["ETag": "1", "content-length": "10"]
+    private let headers: Headers = ["ETag": "1", "content-length": "10"]
 
     private func response(statusCode: Int) -> PathHandlerResponse {
         // A slice, whose indices do not start at 0.
@@ -17,7 +17,7 @@ final class PathHandlerResponsePartTests: XCTestCase {
         XCTAssertEqual(part.statusCode, 206)
         XCTAssertEqual(part.data, Data("456".utf8))
         XCTAssertEqual(
-            part.responseHeaders,
+            part.responseHeaders.fields,
             ["ETag": "1", "Content-Length": "3", "Content-Range": "bytes 4-6/10"]
         )
     }
@@ -28,7 +28,7 @@ final class PathHandlerResponsePartTests: XCTestCase {
 
             XCTAssertEqual(part.statusCode, statusCode)
             XCTAssertEqual(part.data, Data("0123456789".utf8))
-            XCTAssertEqual(part.responseHeaders, headers)
+            XCTAssertEqual(part.responseHeaders.fields, headers.fields)
         }
     }
 }

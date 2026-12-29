@@ -18,14 +18,14 @@ internal class Server {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let bytes = Data(message.utf8)
         let httpHeaders = headers()
-            .merging(bytes.headers) { $1 }
-            .merging(mimeType.headers) { $1 }
+            .merging(bytes.headers)
+            .merging(mimeType.headers)
 
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: statusCode,
             httpVersion: nil,
-            headerFields: httpHeaders
+            headerFields: httpHeaders.fields
         )! // swiftlint:disable:this force_unwrapping
 
         handler.respond(with: httpResponse, body: bytes)
