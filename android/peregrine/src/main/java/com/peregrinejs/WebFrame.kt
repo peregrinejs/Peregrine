@@ -2,14 +2,25 @@ package com.peregrinejs
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.net.Uri
-import androidx.lifecycle.LifecycleCoroutineScope
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.WebView
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.Closeable
 
-class WebFrame(val context: Context, val configuration: Configuration) {
+class WebFrame(context: Context, val configuration: Configuration) : Closeable {
     class Configuration(
         /**
          * The URL to the web app.
@@ -62,9 +73,19 @@ class WebFrame(val context: Context, val configuration: Configuration) {
         }
     }
 
-    private lateinit var _webView: WebView
-    private val _webViewClient = WebViewClient(this)
-    private val _webChromeClient = WebChromeClient(this)
+    val context: Context = context.applicationContext
+
+    // The web view starts dialogs and menus from this, which only an activity can show.
+    private val viewContext = MutableContextWrapper(this.context)
+
+    private var _webView: WebView? = null
+
+    // A view that is in no window would hold back what is posted to it.
+    private val mainThread = Handler(Looper.getMainLooper())
+    private var isClosed = false
+
+    internal var fileChooser: FileChooser? = null
+        private set
 
     internal val isDebuggable: Boolean
         get() = 0 != context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
@@ -74,39 +95,92 @@ class WebFrame(val context: Context, val configuration: Configuration) {
 
     internal val canGoBack = MutableStateFlow(false)
 
-    internal lateinit var scope: LifecycleCoroutineScope
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    internal var fileChooser: FileChooser? = null
-
-    internal var webView: WebView
-        get() = _webView
-        @SuppressLint("SetJavaScriptEnabled")
-        set(value) {
-            if (isDebuggable) {
-                android.webkit.WebView.setWebContentsDebuggingEnabled(true)
-            }
-
-            _webView = value.apply {
-                webViewClient = _webViewClient
-                webChromeClient = _webChromeClient
-
-                settings.apply {
-                    allowContentAccess = false
-                    allowFileAccess = false
-                    databaseEnabled = true
-                    domStorageEnabled = true
-                    javaScriptCanOpenWindowsAutomatically = true
-                    javaScriptEnabled = true
-                    mediaPlaybackRequiresUserGesture = false
-                }
-            }
-        }
+    internal val webView: WebView
+        get() = _webView ?: createWebView().also { _webView = it }
 
     internal val assetLoader = configuration.assetLoaderBuilder.build()
+
+    /** Ends the page. */
+    override fun close() {
+        isClosed = true
+        scope.cancel()
+        forgetFileChooser()
+
+        val webView = _webView ?: return
+        _webView = null
+
+        // A web view must leave its parent before it is destroyed.
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.destroy()
+    }
 
     internal fun loadBaseURL() {
         val url = configuration.appUrl.toString()
 
         webView.loadUrl(url)
+    }
+
+    internal fun show(container: ViewGroup, fileChooser: FileChooser) {
+        val webView = webView
+
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        forgetFileChooser()
+        this.fileChooser = fileChooser
+        viewContext.baseContext = container.context
+        container.addView(webView, MATCH_PARENT, MATCH_PARENT)
+    }
+
+    internal fun hide(container: ViewGroup) {
+        val webView = _webView ?: return
+
+        if (webView.parent !== container) return
+
+        container.removeView(webView)
+        forgetFileChooser()
+        // The container's activity would stay in memory.
+        viewContext.baseContext = context
+    }
+
+    private fun forgetFileChooser() {
+        fileChooser?.cancel()
+        fileChooser = null
+    }
+
+    internal fun post(action: () -> Unit) {
+        mainThread.post { if (!isClosed) action() }
+    }
+
+    internal fun startActivity(intent: Intent) {
+        // Only an activity may start another one without this flag.
+        if (viewContext.baseContext === context) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        viewContext.startActivity(intent)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(): WebView {
+        check(!isClosed) { "The web frame is closed." }
+
+        if (isDebuggable) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
+
+        return WebView(viewContext).apply {
+            id = R.id.webview
+            webViewClient = WebViewClient(this@WebFrame)
+            webChromeClient = WebChromeClient(this@WebFrame)
+
+            settings.apply {
+                allowContentAccess = false
+                allowFileAccess = false
+                databaseEnabled = true
+                domStorageEnabled = true
+                javaScriptCanOpenWindowsAutomatically = true
+                javaScriptEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+            }
+        }
     }
 }

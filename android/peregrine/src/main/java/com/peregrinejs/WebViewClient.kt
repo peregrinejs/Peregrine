@@ -20,7 +20,7 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
     ): WebResourceResponse? {
         // Android does not call shouldOverrideUrlLoading for POST requests.
         if (request.method == "POST" && isExternal(request)) {
-            view.post { open(request.url) }
+            frame.post { open(request.url) }
             // Without content, the web view stays on its page.
             return WebResourceResponses.NoContent()
         }
@@ -54,7 +54,7 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
         val intent = Intent(Intent.ACTION_VIEW, url)
 
         try {
-            frame.context.startActivity(intent)
+            frame.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             Log.w("Peregrine", "No app can open the link", e)
         }

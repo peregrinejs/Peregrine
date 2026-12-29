@@ -1,20 +1,24 @@
 package com.peregrinejs
 
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.view.ViewGroup
 import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 class WebFrameTest {
@@ -48,27 +52,24 @@ class WebFrameTest {
         assertEquals("https://app/other", app.shadowWebView.lastLoadedUrl)
     }
 
-    private fun assertWorksAgain(replaceView: TestApp.() -> Unit) {
+    private fun assertKeepsPage(replaceView: TestApp.() -> Unit) {
         val count = MutableStateFlow(Event(5))
         val app = TestApp(
             functions = mapOf("greet" to { call -> call.respond("Hello!") }),
             observables = mapOf("count$" to count),
         )
-        val oldView = app.webView
-        app.connect().send("""{"type":"subscribe","id":"1","observable":"count$"}""")
+        val view = app.webView
+        val client = app.connect()
+        client.send("""{"type":"subscribe","id":"1","observable":"count$"}""")
+        view.loadUrl("https://app/other")
 
         app.replaceView()
         app.idle()
+        client.send("""{"type":"invoke","id":"2","function":"greet"}""")
 
-        assertNotSame(oldView, app.webView)
-        assertEquals("https://app/", app.shadowWebView.lastLoadedUrl)
-        assertEquals(0, count.subscriptionCount.value)
-
-        val client = app.connect()
-        client.send(
-            """{"type":"subscribe","id":"1","observable":"count$"}""",
-            """{"type":"invoke","id":"2","function":"greet"}""",
-        )
+        assertSame(view, app.webView)
+        assertSame(view, app.controller.get().findViewById(R.id.webview))
+        assertEquals("https://app/other", app.shadowWebView.lastLoadedUrl)
         assertEquals(
             listOf(
                 """{"type":"event","id":"1","status":"next","data":5}""",
@@ -79,16 +80,134 @@ class WebFrameTest {
     }
 
     @Test
-    fun `works again after the device is rotated`() = assertWorksAgain {
+    fun `keeps the page when the device is rotated`() = assertKeepsPage {
         controller.recreate()
     }
 
     @Test
-    fun `works again after the fragment's view is removed and restored`() = assertWorksAgain {
+    fun `keeps the page when the fragment's view is removed and restored`() = assertKeepsPage {
         val manager = controller.get().supportFragmentManager
         val fragment = manager.fragments.single()
         manager.beginTransaction().detach(fragment).commitNow()
         manager.beginTransaction().attach(fragment).commitNow()
+    }
+
+    @Test
+    fun `runs the page while no view shows it`() {
+        val count = MutableStateFlow(Event(5))
+        val calls = mutableListOf<Call>()
+        val app = TestApp(functions = mapOf("wait" to { call -> calls += call }), observables = mapOf("count$" to count))
+        val manager = app.controller.get().supportFragmentManager
+        val client = app.connect()
+        client.send(
+            """{"type":"subscribe","id":"1","observable":"count$"}""",
+            """{"type":"invoke","id":"2","function":"wait"}""",
+        )
+
+        manager.beginTransaction().detach(manager.fragments.single()).commitNow()
+        count.value = Event(6)
+        thread { calls.single().respond("late") }.join()
+        app.idle()
+
+        assertNull(app.webView.parent)
+        assertEquals(
+            listOf(
+                """{"type":"event","id":"1","status":"next","data":5}""",
+                """{"type":"event","id":"1","status":"next","data":6}""",
+                """{"type":"response","id":"2","status":"success","data":"late"}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `holds the activity only while a view shows the page`() {
+        val app = TestApp()
+        val manager = app.controller.get().supportFragmentManager
+        val fragment = manager.fragments.single()
+        val context = app.webView.context as MutableContextWrapper
+
+        assertSame(app.controller.get(), context.baseContext)
+
+        manager.beginTransaction().detach(fragment).commitNow()
+        assertSame(RuntimeEnvironment.getApplication(), context.baseContext)
+
+        manager.beginTransaction().attach(fragment).commitNow()
+        assertSame(app.controller.get(), context.baseContext)
+
+        app.controller.recreate()
+        assertSame(app.controller.get(), context.baseContext)
+    }
+
+    @Test
+    fun `gives the page to the view that showed it last`() {
+        val app = TestApp()
+        val activity = app.controller.get()
+        val manager = activity.supportFragmentManager
+        val first = manager.fragments.single()
+        val second = WebFrameFragment(activity.frame)
+        val context = app.webView.context as MutableContextWrapper
+
+        manager.beginTransaction().add(android.R.id.content, second).commitNow()
+        assertSame(second.view, app.webView.parent)
+        assertEquals(0, (first.view as ViewGroup).childCount)
+
+        manager.beginTransaction().remove(first).commitNow()
+        assertSame(second.view, app.webView.parent)
+        assertSame(activity, context.baseContext)
+
+        manager.beginTransaction().remove(second).commitNow()
+        assertNull(app.webView.parent)
+        assertSame(RuntimeEnvironment.getApplication(), context.baseContext)
+    }
+
+    @Test
+    fun `opens links while no view shows the page`() {
+        val app = TestApp()
+        val manager = app.controller.get().supportFragmentManager
+        manager.beginTransaction().detach(manager.fragments.single()).commitNow()
+
+        app.webView.webViewClient
+            .shouldOverrideUrlLoading(app.webView, TestRequest("https://example.com/", isForMainFrame = true))
+
+        val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("https://example.com/", intent.dataString)
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    private fun assertEndsPage(end: TestApp.(WebFrame) -> Unit) {
+        val count = MutableStateFlow(Event(5))
+        val calls = mutableListOf<Call>()
+        val app = TestApp(functions = mapOf("wait" to { call -> calls += call }), observables = mapOf("count$" to count))
+        val frame = app.controller.get().frame
+        val view = app.webView
+        val shadowView = app.shadowWebView
+        val client = app.connect()
+        client.send(
+            """{"type":"subscribe","id":"1","observable":"count$"}""",
+            """{"type":"invoke","id":"2","function":"wait"}""",
+        )
+
+        app.end(frame)
+        thread { calls.single().respond("late") }.join()
+        app.idle()
+
+        assertTrue(shadowView.wasDestroyCalled())
+        assertNull(view.parent)
+        assertEquals(0, count.subscriptionCount.value)
+        assertTrue(client.isDisconnected)
+        assertEquals(listOf("""{"type":"event","id":"1","status":"next","data":5}"""), client.received)
+        assertThrows(IllegalStateException::class.java) { frame.webView }
+    }
+
+    @Test
+    fun `ends the page when the frame is closed`() = assertEndsPage { frame ->
+        frame.close()
+    }
+
+    @Test
+    fun `ends the page when the activity is finished`() = assertEndsPage {
+        controller.pause().stop().destroy()
     }
 
     @Test

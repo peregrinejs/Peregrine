@@ -10,7 +10,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
 
     fun pageRequested() {
         // The new page may connect before the web view reports that it is shown.
-        frame.webView.post { connectionsToEnd = connections }
+        frame.post { connectionsToEnd = connections }
     }
 
     fun pageShown() {
@@ -34,7 +34,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
             require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
         }
 
-        frame.webView.post {
+        frame.post {
             connections = connections.filter { it.isActive } + RPCConnection(frame, id)
         }
 

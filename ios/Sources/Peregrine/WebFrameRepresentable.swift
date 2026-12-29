@@ -11,9 +11,11 @@ public struct WebFrameRepresentable: UIViewRepresentable {
     }
 
     public func makeUIView(context _: Context) -> WKWebView {
-        let webView = frame.webView
-        frame.loadBaseURL()
-        return webView
+        if !frame.isLoaded {
+            frame.loadBaseURL()
+        }
+
+        return frame.webView
     }
 
     public func updateUIView(_: WKWebView, context _: Context) {}

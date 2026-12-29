@@ -8,6 +8,8 @@ import android.webkit.WebMessage
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.uri
 import org.junit.Assert.assertEquals
@@ -21,6 +23,10 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
+internal class TestViewModel : ViewModel() {
+    var frame: WebFrame? = null
+}
+
 /** Set up like in the README. */
 internal class TestActivity : FragmentActivity() {
     companion object {
@@ -31,7 +37,13 @@ internal class TestActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        frame = createFrame(this)
+        val model = ViewModelProvider(this)[TestViewModel::class.java]
+
+        // Robolectric gives every test a new application, but an AndroidViewModel would get the first one.
+        frame = model.frame ?: createFrame(application).also {
+            model.frame = it
+            model.addCloseable(it)
+        }
 
         val fragment = supportFragmentManager.findFragmentById(android.R.id.content) as? WebFrameFragment
             ?: WebFrameFragment().also {

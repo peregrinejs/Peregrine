@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 
 internal class RPCConnection(private val frame: WebFrame, id: String) {
-    // As a child of the view's job, this keeps the connection alive until one of them ends.
+    // As a child of the frame's job, this keeps the connection alive until one of them ends.
     private val job = SupervisorJob(frame.scope.coroutineContext.job)
     private val subscriptions = mutableMapOf<String, Job>()
     private val channel = MessageChannelConnection(
@@ -61,7 +61,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
 
     private fun send(message: Message) {
         val json = PeregrineJson.encodeToString(message.serialize())
-        frame.webView.post { if (isActive) channel.send(json) }
+        frame.post { if (isActive) channel.send(json) }
     }
 
     private fun receiveWebMessage(message: String?) {

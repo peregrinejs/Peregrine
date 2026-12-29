@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
  * primary and secondary constructors). If constructing without the Web Frame,
  * set the [frame] property before [onViewCreated] is called.
  *
- * The fragment and Web Frame are "bound" in that the Web Frame is initialized
+ * The fragment and Web Frame are "bound" in that the Web Frame is shown
  * in [onViewCreated] and starts loading the [WebFrame.Configuration.baseUrl]
  * in [onStart].
  *
@@ -45,13 +46,11 @@ class WebFrameFragment() : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        return inflater.inflate(R.layout.fragment, container, false)
+        return FrameLayout(inflater.context)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        frame.scope = viewLifecycleOwner.lifecycleScope
-        frame.fileChooser = fileChooser
-        frame.webView = view.findViewById(R.id.webview)
+        frame.show(view as ViewGroup, fileChooser)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
@@ -65,8 +64,7 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onDestroyView() {
-        fileChooser.cancel()
-        if (frame.fileChooser === fileChooser) frame.fileChooser = null
+        frame.hide(requireView() as ViewGroup)
         super.onDestroyView()
     }
 

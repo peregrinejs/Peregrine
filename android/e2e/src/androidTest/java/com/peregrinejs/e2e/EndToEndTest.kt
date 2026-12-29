@@ -6,6 +6,7 @@ import android.webkit.WebView
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.Event
 import com.peregrinejs.WebFrame
@@ -30,6 +31,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class EndToEndTest {
     private lateinit var scenario: ActivityScenario<FragmentActivity>
+    private lateinit var frame: WebFrame
     private val events = MutableSharedFlow<Event>(replay = 1, extraBufferCapacity = 3).apply { tryEmit(Event(0)) }
 
     @Before
@@ -59,8 +61,10 @@ class EndToEndTest {
                 pathHandlers = mapOf("/assets/" to WebViewAssetLoader.AssetsPathHandler(activity)),
             )
 
+            frame = WebFrame(activity, configuration)
+
             activity.supportFragmentManager.beginTransaction()
-                .add(android.R.id.content, WebFrameFragment(WebFrame(activity, configuration)))
+                .add(android.R.id.content, WebFrameFragment(frame))
                 .commitNow()
         }
 
@@ -68,7 +72,10 @@ class EndToEndTest {
     }
 
     @After
-    fun close() = scenario.close()
+    fun close() {
+        scenario.close()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { frame.close() }
+    }
 
     @Test
     fun functionRespondsAndFails() {

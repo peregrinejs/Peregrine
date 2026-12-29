@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Instrumentation
 import android.content.ClipData
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
@@ -31,7 +30,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +39,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -52,9 +53,22 @@ class WebViewTest {
     private lateinit var frame: WebFrame
     private val openedUrls = LinkedBlockingQueue<String>()
     private val calls = LinkedBlockingQueue<Call>()
+    private val frames = mutableListOf<WebFrame>()
+    private val imageRequests = AtomicInteger()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val links = object : Instrumentation.ActivityMonitor() {
+        override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+            if (intent.scheme != "https") return null
+
+            openedUrls.add(intent.dataString)
+
+            return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+        }
+    }
 
     @Before
     fun launch() {
+        instrumentation.addMonitor(links)
         scenario = ActivityScenario.launch(FragmentActivity::class.java)
         scenario.onActivity { activity ->
             frame = createFrame(activity)
@@ -81,18 +95,18 @@ class WebViewTest {
                 "/assets/" to WebViewAssetLoader.AssetsPathHandler(activity),
             ),
         )
-        val context = object : ContextWrapper(activity) {
-            override fun startActivity(intent: Intent) {
-                if (intent.scheme == "https") openedUrls.add(intent.dataString) else super.startActivity(intent)
-            }
-        }
-        return WebFrame(context, configuration)
+
+        return WebFrame(activity, configuration).also { frames += it }
     }
 
     private fun awaitFirstPage() = await("location.href === 'https://app/' && document.readyState === 'complete'")
 
     @After
-    fun close() = scenario.close()
+    fun close() {
+        scenario.close()
+        instrumentation.runOnMainSync { frames.forEach { it.close() } }
+        instrumentation.removeMonitor(links)
+    }
 
     @Test
     fun connectsAndExchangesMessages() {
@@ -457,8 +471,65 @@ class WebViewTest {
     }
 
     @Test
+    fun answersPageWhileNoViewShowsIt() {
+        connect()
+        changeFragments { remove(it) }
+
+        run("port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'you' }))")
+        await("received.length === 1")
+
+        assertEquals("\"hidden\"", evaluate("document.visibilityState"))
+        assertEquals("Hello, you!", run("return received[0].data"))
+    }
+
+    @Test
+    fun keepsPageInNewActivity() {
+        run("window.isKept = true")
+
+        showInNewActivity()
+
+        await("document.visibilityState === 'visible'")
+        assertEquals("true", evaluate("isKept"))
+    }
+
+    @Test
+    fun showsDialogsInNewActivity() {
+        showInNewActivity()
+
+        evaluate("setTimeout(() => { alert('Hello'); window.isAlertClosed = true })")
+
+        // Without a dialog, the alert returns at once. With one, the page waits and gives no result.
+        Thread.sleep(1_000)
+        assertNull(evaluate("isAlertClosed", timeoutSeconds = 2))
+    }
+
+    @Test
+    fun endsPageWhenFrameIsClosed() {
+        run("setInterval(() => fetch('https://peregrine/__user__/images/1x1.svg'), 100)")
+        while (imageRequests.get() < 3) Thread.sleep(50)
+
+        instrumentation.runOnMainSync { frame.close() }
+
+        Thread.sleep(500)
+        val requests = imageRequests.get()
+        // A page that is only hidden still runs its timers once a second.
+        Thread.sleep(3_000)
+        assertEquals(requests, imageRequests.get())
+    }
+
+    private fun showInNewActivity() {
+        changeFragments { remove(it) }
+        scenario.recreate()
+        scenario.onActivity { activity ->
+            activity.supportFragmentManager.beginTransaction()
+                .add(android.R.id.content, WebFrameFragment(frame))
+                .commitNow()
+        }
+    }
+
+    @Test
     fun givesPickedFilesToFileInput() {
-        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val cacheDir = instrumentation.targetContext.cacheDir
         val files = listOf("a.txt" to "first", "b.txt" to "second").map { (name, text) ->
             TestFileProvider.uri(File(cacheDir, name).apply { writeText(text) })
         }
@@ -506,8 +577,26 @@ class WebViewTest {
         await("events.length === 5")
     }
 
+    @Test
+    fun opensFilePickerInNewActivity() {
+        run(
+            """
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.style.cssText = 'position: fixed; left: 0; top: 0; width: 100px; height: 100px';
+            input.addEventListener('click', () => { window.isTapped = true });
+            input.addEventListener('cancel', () => { window.isCancelled = true });
+            document.body.append(input);
+            """
+        )
+
+        showInNewActivity()
+        tapFileInput(Activity.RESULT_CANCELED, null)
+
+        await("window.isCancelled === true")
+    }
+
     private fun tapFileInput(resultCode: Int, result: Intent?, type: String = "*/*") {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
         val filter = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             addDataType(type)
@@ -602,9 +691,9 @@ class WebViewTest {
     }
 
     @Test
-    fun backButtonWorksAfterWebViewIsReplaced() {
+    fun backButtonWorksAfterViewIsShownAgain() {
         openRoute("/settings")
-        val oldWebView = frame.webView
+        val webView = frame.webView
         lateinit var fragment: Fragment
 
         changeFragments {
@@ -613,11 +702,22 @@ class WebViewTest {
         }
         awaitBackButton(taken = false)
         scenario.onActivity { it.supportFragmentManager.beginTransaction().attach(fragment).commitNow() }
-        awaitFirstPage()
-        assertNotSame(oldWebView, frame.webView)
-        awaitBackButton(taken = false)
+        assertSame(webView, frame.webView)
 
+        pressBack()
+        await("location.pathname === '/'")
+        awaitBackButton(taken = false)
+    }
+
+    @Test
+    fun backButtonGoesThroughHistoryInNewActivity() {
         openRoute("/settings")
+        openRoute("/settings/account")
+
+        showInNewActivity()
+
+        pressBack()
+        await("location.pathname === '/settings'")
         pressBack()
         await("location.pathname === '/'")
         awaitBackButton(taken = false)
@@ -811,8 +911,10 @@ class WebViewTest {
         assertEquals("undefined", result)
     }
 
-    private class ImagePathHandler : WebViewAssetLoader.PathHandler {
+    private inner class ImagePathHandler : WebViewAssetLoader.PathHandler {
         override fun handle(path: String): WebResourceResponse {
+            imageRequests.incrementAndGet()
+
             val (width, height) = path.removeSuffix(".svg").split("x")
             val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$height"/>"""
 
