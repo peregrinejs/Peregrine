@@ -163,12 +163,14 @@ internal final class RPCServer: Server, ServerProtocol {
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let response = matcher.handle(url: url)
             .part(request.value(forHTTPHeaderField: "Range"))
+        let names = Set(response.responseHeaders.keys.map { $0.lowercased() })
+        let missingHeaders = headers().filter { !names.contains($0.key.lowercased()) }
 
         let httpResponse = HTTPURLResponse(
             url: url,
             statusCode: response.statusCode,
             httpVersion: nil,
-            headerFields: headers().merging(response.responseHeaders) { $1 }
+            headerFields: response.responseHeaders.merging(missingHeaders) { $1 }
         )! // swiftlint:disable:this force_unwrapping
 
         respond(

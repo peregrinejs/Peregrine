@@ -15,6 +15,12 @@ import java.util.Collections
 /** Path handlers, which the web client reaches with `client.url(path)`. */
 @RunWith(RobolectricTestRunner::class)
 class PathHandlersTest {
+    private val defaultHeaders = mapOf(
+        "Access-Control-Allow-Origin" to "https://app",
+        "Cache-Control" to "no-cache",
+        "Server" to "Peregrine",
+    )
+
     private class EchoPathHandler(private val name: String) : WebViewAssetLoader.PathHandler {
         override fun handle(path: String) =
             WebResourceResponse("text/plain", "UTF-8", "$name: $path".byteInputStream())
@@ -164,7 +170,7 @@ class PathHandlersTest {
     }
 
     @Test
-    fun `only the app's origin may read a handler's response`() {
+    fun `a handler's response gets the default headers`() {
         val context = RuntimeEnvironment.getApplication()
         val folder = File(context.filesDir, "photos").apply { mkdirs() }
         File(folder, "a.txt").writeText("photo")
@@ -177,21 +183,25 @@ class PathHandlersTest {
             )
         )
         val headers = { path: String -> app.request("https://peregrine/__user__/$path")?.responseHeaders }
-        val allowed = mapOf("Access-Control-Allow-Origin" to "https://app")
 
-        assertEquals(allowed, headers("echo/a.txt"))
-        assertEquals(allowed, headers("photos/a.txt"))
-        assertEquals(allowed, headers("photos/missing.txt"))
-        assertEquals(allowed + ("ETag" to "1"), headers("headers/a.txt"))
+        assertEquals(defaultHeaders, headers("echo/a.txt"))
+        assertEquals(defaultHeaders, headers("photos/a.txt"))
+        assertEquals(defaultHeaders, headers("photos/missing.txt"))
+        assertEquals(defaultHeaders + ("ETag" to "1"), headers("headers/a.txt"))
     }
 
     @Test
-    fun `a handler can choose which origin may read its response`() {
-        for (name in listOf("Access-Control-Allow-Origin", "access-control-allow-origin")) {
-            val headers = mapOf(name to "https://example.com")
+    fun `a handler can replace the default headers`() {
+        for (headers in listOf(
+            mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "max-age=60"),
+            mapOf("access-control-allow-origin" to "*", "cache-control" to "max-age=60"),
+        )) {
             val app = TestApp(pathHandlers = mapOf("/photos/" to HeadersPathHandler(headers)))
 
-            assertEquals(headers, app.request("https://peregrine/__user__/photos/a.txt")?.responseHeaders)
+            assertEquals(
+                headers + ("Server" to "Peregrine"),
+                app.request("https://peregrine/__user__/photos/a.txt")?.responseHeaders
+            )
         }
     }
 
@@ -220,14 +230,12 @@ class PathHandlersTest {
             )
         )
 
-        val allowed = mapOf("Access-Control-Allow-Origin" to "https://app")
-
         for ((path, headers) in mapOf("files/a.mp4" to emptyMap(), "headers/a.mp4" to mapOf("ETag" to "1"))) {
             for (start in listOf(0, 4, 9)) {
                 val response = app.request("https://peregrine/__user__/$path", headers = mapOf("Range" to "bytes=$start-"))
 
                 assertEquals(206, response?.statusCode)
-                assertEquals(headers + allowed + ("Content-Range" to "bytes $start-9/10"), response?.responseHeaders)
+                assertEquals(headers + defaultHeaders + ("Content-Range" to "bytes $start-9/10"), response?.responseHeaders)
                 assertEquals("0123456789", response?.text)
             }
         }
@@ -255,7 +263,7 @@ class PathHandlersTest {
         val status = { path: String, range: String? ->
             val headers = range?.let { mapOf("Range" to it) }.orEmpty()
             val response = app.request("https://peregrine/__user__/$path/", headers = headers)
-            if (path !in listOf("empty", "blank")) assertEquals(handlerHeaders, response?.responseHeaders)
+            if (path !in listOf("empty", "blank")) assertEquals(defaultHeaders + handlerHeaders, response?.responseHeaders)
             response?.statusCode
         }
 
