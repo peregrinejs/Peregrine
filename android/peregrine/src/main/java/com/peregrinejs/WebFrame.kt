@@ -117,12 +117,10 @@ class WebFrame(val context: Context, val configuration: Configuration) {
     internal fun post(action: () -> Unit) {
         val webView = _webView ?: return
 
-        // By the time the main thread gets to it, the view may be gone or replaced.
         webView.post { if (webView === _webView) action() }
     }
 
     internal fun destroy(webView: WebView) {
-        // Another fragment may already show the frame in a newer web view.
         if (webView === _webView) _webView = null
 
         // A web view must leave its parent before it is destroyed.

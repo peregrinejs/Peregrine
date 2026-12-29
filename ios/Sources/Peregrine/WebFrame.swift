@@ -141,7 +141,6 @@ public final class WebFrame: Frame {
     }
 
     internal func unload(_ webView: WKWebView) {
-        // A newer view may already show the frame in another web view.
         guard webView === _webView else { return }
 
         _webView = nil

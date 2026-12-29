@@ -358,7 +358,6 @@ class WebViewTest {
             manager.beginTransaction().remove(manager.fragments.single()).commitNow()
         }
 
-        // A request that was on its way may still arrive.
         Thread.sleep(500)
         val requests = imageRequests.get()
         // A hidden page still runs its timers once a second.

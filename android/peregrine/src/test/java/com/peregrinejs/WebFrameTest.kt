@@ -152,7 +152,6 @@ class WebFrameTest {
                 .join()
         }
 
-        // The view goes away while the main thread has not handled the request yet.
         requestLate()
         manager.beginTransaction().detach(fragment).commitNow()
         requestLate()
