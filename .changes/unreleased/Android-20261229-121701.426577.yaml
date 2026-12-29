@@ -1,0 +1,7 @@
+body: |-
+    **Breaking:** JSON now follows the same rules on Android as on iOS.
+      - Reading ignores unknown fields, and missing nullable fields are `null`. Before, both threw an exception.
+      - `respond()` and `Event()` now send fields that have their default value, and leave out fields that are `null`. Before, it was the other way around. In your web app, such a missing field is `undefined` instead of `null`.
+time: 2026-12-29T12:17:01.426577-07:00
+custom:
+    Platforms: Android

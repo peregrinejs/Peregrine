@@ -94,7 +94,7 @@ class WebViewTest {
             const iframe = document.createElement('iframe');
             iframe.sandbox = 'allow-scripts';
             iframe.srcdoc = `<script>
-                const connect = mode => fetch('https://peregrine/__rpc__/connect', { mode }).catch(() => {});
+                const connect = mode => fetch('https://peregrine/__rpc__/connect/iframe', { mode }).catch(() => {});
                 Promise.all([connect('cors'), connect('no-cors')])
                     .then(() => parent.postMessage('done', '*'));
             </script>`;
@@ -362,8 +362,8 @@ class WebViewTest {
                     resolve(event.data);
                 }, { once: true });
             });
-            const response = await fetch('https://peregrine/__rpc__/connect');
-            if (!response.ok || await connected !== 'peregrine:connect') throw 'Not connected';
+            const response = await fetch('https://peregrine/__rpc__/connect/page');
+            if (!response.ok || await connected !== 'peregrine:connect:page') throw 'Not connected';
             """
         )
         assertEquals("undefined", result)

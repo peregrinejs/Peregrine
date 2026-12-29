@@ -23,8 +23,12 @@ const request = {
   data: { name: 'hi' },
 }
 
+const getClientId = (url = '') => url.slice(url.lastIndexOf('/') + 1)
+
 const createTransport = () => {
-  const fetch = vi.fn<Window['fetch']>(async () => new Response())
+  const fetch = vi.fn<(url: string) => Promise<Response>>(
+    async () => new Response(),
+  )
   const context = Object.assign(new EventTarget(), {
     fetch,
     navigator: { userAgent: 'Android' },
@@ -56,13 +60,16 @@ const createTransport = () => {
     return port
   }
 
-  return { transport, context, fetch, onReceive, postToWindow }
+  const sendPort = (url = fetch.mock.lastCall?.[0]): FakePort =>
+    postToWindow(`peregrine:connect:${getClientId(url)}`)
+
+  return { transport, context, fetch, onReceive, postToWindow, sendPort }
 }
 
 const connect = async () => {
   const result = createTransport()
   const connected = result.transport['requestPort']()
-  const port = result.postToWindow('peregrine:connect')
+  const port = result.sendPort()
   await connected
 
   return { ...result, port }
@@ -73,9 +80,11 @@ afterEach(() => {
 })
 
 it('should connect once the port arrives and ignore other messages', async () => {
-  const { transport, fetch, postToWindow } = createTransport()
+  const { transport, fetch, postToWindow, sendPort } = createTransport()
   const connected = transport['requestPort']()
-  expect(fetch.mock.calls).toEqual([['https://peregrine/__rpc__/connect']])
+  expect(fetch.mock.calls).toEqual([
+    [expect.stringMatching(/^https:\/\/peregrine\/__rpc__\/connect\/\w+$/)],
+  ])
 
   const otherPort = postToWindow({ type: 'unrelated' })
   await wait(0)
@@ -83,7 +92,7 @@ it('should connect once the port arrives and ignore other messages', async () =>
     'pending',
   )
 
-  const port = postToWindow('peregrine:connect')
+  const port = sendPort()
   await connected
 
   transport.send(request)
@@ -103,16 +112,17 @@ it.each([
 ])(
   'should ignore a port from %s and wait for the native one',
   async (_, sender) => {
-    const { transport, postToWindow } = createTransport()
+    const { transport, fetch, postToWindow, sendPort } = createTransport()
     const connected = transport['requestPort']()
 
-    const otherPort = postToWindow('peregrine:connect', sender)
+    const id = getClientId(fetch.mock.lastCall?.[0])
+    const otherPort = postToWindow(`peregrine:connect:${id}`, sender)
     await wait(0)
     expect(await Promise.race([connected, Promise.resolve('pending')])).toBe(
       'pending',
     )
 
-    const port = postToWindow('peregrine:connect')
+    const port = sendPort()
     await connected
 
     transport.send(request)
@@ -128,14 +138,14 @@ it.each([
 ])(
   'should ignore an unreadable message from %s and wait for the port',
   async (_, origin) => {
-    const { transport, context, postToWindow } = createTransport()
+    const { transport, context, sendPort } = createTransport()
     const connected = transport['requestPort']()
     await wait(0)
 
     context.dispatchEvent(
       Object.assign(new Event('messageerror'), { data: null, origin }),
     )
-    const port = postToWindow('peregrine:connect')
+    const port = sendPort()
     await connected
 
     transport.send(request)
@@ -276,11 +286,11 @@ it.each([
 ])(
   'should reject a call that receives a response with %s',
   async (_, response, message, code) => {
-    const { context, postToWindow } = createTransport()
+    const { context, sendPort } = createTransport()
     const client = new StringClient({ context: context as unknown as Window })
     const call = client.invoke('echo')
     await wait(0)
-    const port = postToWindow('peregrine:connect')
+    const port = sendPort()
 
     port.postMessage.mockImplementation((json) => {
       const { id } = JSON.parse(json) as RemoteFunctionRequest
@@ -330,7 +340,7 @@ it.each([
 ])(
   'should not keep a call after %s, and ignore a second one',
   async (_, response) => {
-    const { context, postToWindow } = createTransport()
+    const { context, sendPort } = createTransport()
     const connector = new AndroidConnector({
       context: context as unknown as Window,
     })
@@ -342,7 +352,7 @@ it.each([
     const message = { data: JSON.stringify({ id: '1', ...response }) }
     const call = connector.invoke(request)
     await wait(0)
-    const port = postToWindow('peregrine:connect')
+    const port = sendPort()
     expect(connector['invocations'].size).toBe(1)
 
     port.onmessage?.(message)
@@ -377,14 +387,14 @@ it.each([
 })
 
 it('should send what waited for the port in order, except loops that were left', async () => {
-  const { fetch, postToWindow, transport } = createTransport()
+  const { fetch, sendPort, transport } = createTransport()
   transport.send(request)
   transport.send({ type: 'subscribe', id: '2', observable: 'a$' })
   transport.send({ type: 'subscribe', id: '3', observable: 'a$' })
   transport.send({ type: 'unsubscribe', id: '2' })
   transport.send({ ...request, id: '4' })
   await wait(0)
-  const port = postToWindow('peregrine:connect')
+  const port = sendPort()
   await wait(0)
 
   expect(fetch).toHaveBeenCalledTimes(1)
@@ -396,7 +406,7 @@ it('should send what waited for the port in order, except loops that were left',
 })
 
 it('should keep the order when the port arrives before the response', async () => {
-  const { fetch, postToWindow, transport } = createTransport()
+  const { fetch, sendPort, transport } = createTransport()
   let respond = (_: Response): void => undefined
   fetch.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -404,7 +414,7 @@ it('should keep the order when the port arrives before the response', async () =
     }),
   )
   transport.send(request)
-  const port = postToWindow('peregrine:connect')
+  const port = sendPort()
   transport.send({ ...request, id: '2' })
   expect(port.postMessage).not.toHaveBeenCalled()
 
@@ -418,7 +428,7 @@ it('should keep the order when the port arrives before the response', async () =
 })
 
 it('should fail what waited for a connection that fails, and connect again for the next call', async () => {
-  const { fetch, onReceive, postToWindow, transport } = createTransport()
+  const { fetch, onReceive, sendPort, transport } = createTransport()
   fetch.mockRejectedValueOnce(new TypeError('Load failed'))
   transport.send(request)
   transport.send({ type: 'subscribe', id: '2', observable: 'a$' })
@@ -438,52 +448,105 @@ it('should fail what waited for a connection that fails, and connect again for t
 
   transport.send(request)
   await wait(0)
-  const port = postToWindow('peregrine:connect')
+  const port = sendPort()
   await wait(0)
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(port.postMessage).toHaveBeenCalledTimes(1)
 })
 
-it('should use the newest port when one from a failed attempt arrives late', async () => {
-  const { fetch, postToWindow, transport } = createTransport()
+it('should use the port of a failed attempt that arrives late', async () => {
+  const { fetch, sendPort, transport } = createTransport()
   fetch.mockRejectedValueOnce(new TypeError('Load failed'))
   await expect(transport['requestPort']()).rejects.toThrow('Load failed')
 
-  const connected = transport['requestPort']()
-  const latePort = postToWindow('peregrine:connect')
-  await connected
-  const port = postToWindow('peregrine:connect')
+  transport.send(request)
+  await wait(0)
+  const latePort = sendPort()
+  await wait(0)
+  const port = sendPort()
+  transport.send({ ...request, id: '2' })
+
+  expect(latePort.postMessage).toHaveBeenCalledTimes(2)
+  expect(port.postMessage).not.toHaveBeenCalled()
+})
+
+it('should disconnect when its window goes away, and connect again for the next call', async () => {
+  const { context, fetch, port, sendPort, transport } = await connect()
+  context.dispatchEvent(new Event('pagehide'))
+
+  const id = getClientId(fetch.mock.calls[0][0])
+  expect(port.postMessage.mock.calls).toEqual([
+    [JSON.stringify({ type: 'disconnect', id })],
+  ])
+  expect(port.close).toHaveBeenCalledTimes(1)
+  expect(getEventListeners(context, 'pagehide')).toEqual([])
+
+  transport.send(request)
+  await wait(0)
+  const newPort = sendPort()
+  await wait(0)
+  expect(newPort.postMessage).toHaveBeenCalledTimes(1)
+})
+
+it('should get its port from the page when it is in an iframe', async () => {
+  const page = createTransport()
+  const iframe = createTransport()
+  Object.assign(iframe.context, { top: page.context })
+
+  iframe.transport.send(request)
+  await wait(0)
+  const port = page.sendPort(iframe.fetch.mock.lastCall?.[0])
+  await wait(0)
+  expect(port.postMessage).toHaveBeenCalledTimes(1)
+  expect(getEventListeners(page.context, 'message')).toEqual([])
+
+  page.context.dispatchEvent(new Event('pagehide'))
+  expect(port.close).not.toHaveBeenCalled()
+  iframe.context.dispatchEvent(new Event('pagehide'))
+  expect(port.close).toHaveBeenCalledTimes(1)
+})
+
+it('should fail a call from an iframe of another origin', async () => {
+  const { context, fetch, onReceive, transport } = createTransport()
+  const top = {
+    addEventListener: () => {
+      throw new Error('Blocked')
+    },
+  }
+  Object.assign(context, { top })
   transport.send(request)
   await wait(0)
 
-  expect(port.postMessage).toHaveBeenCalledTimes(1)
-  expect(latePort.postMessage).not.toHaveBeenCalled()
-  expect(latePort.close).toHaveBeenCalledTimes(1)
-  expect(latePort.onmessage).toBeNull()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(onReceive.mock.calls).toEqual([
+    [
+      {
+        type: 'response',
+        id: '1',
+        status: 'error',
+        error: { message: 'Error: Blocked', code: null },
+      },
+    ],
+  ])
 })
 
-/**
- * Create a client for a native side that keeps only its newest connection.
- */
 const createClient = () => {
-  const { context, fetch, postToWindow } = createTransport()
+  const { context, fetch, sendPort } = createTransport()
   const ports: FakePort[] = []
 
-  fetch.mockImplementation(async () => {
+  fetch.mockImplementation(async (url) => {
     setTimeout(() => {
-      const port = postToWindow('peregrine:connect')
+      const port = sendPort(url)
       port.postMessage.mockImplementation((json) => {
         const { id, data } = JSON.parse(json) as RemoteFunctionRequest
-        if (port === ports.at(-1)) {
-          port.onmessage?.({
-            data: JSON.stringify({
-              type: 'response',
-              id,
-              status: 'success',
-              data,
-            }),
-          })
-        }
+        port.onmessage?.({
+          data: JSON.stringify({
+            type: 'response',
+            id,
+            status: 'success',
+            data,
+          }),
+        })
       })
       ports.push(port)
     }, 5)
@@ -495,7 +558,7 @@ const createClient = () => {
     echo: (data: string) => Promise<string>
   }>({ context: context as unknown as Window })
 
-  return { client, fetch, ports }
+  return { client, context, fetch, ports }
 }
 
 it('should connect once, for the first call or loop', async () => {
@@ -513,6 +576,24 @@ it('should connect once, for the first call or loop', async () => {
   expect(await Promise.all(calls)).toEqual(['first', 'second'])
   await wait(20)
   expect(ports).toHaveLength(1)
+})
+
+it('should give each client of a page its own connection', async () => {
+  const { client, context, ports } = createClient()
+  const other = new StringClient<{
+    echo: (data: string) => Promise<string>
+  }>({ context: context as unknown as Window })
+
+  expect(
+    await Promise.all([
+      client.invoke('echo', 'first'),
+      other.invoke('echo', 'second'),
+    ]),
+  ).toEqual(['first', 'second'])
+  expect(await client.invoke('echo', 'again')).toBe('again')
+  expect(ports.map((port) => port.postMessage.mock.calls.length)).toEqual([
+    2, 1,
+  ])
 })
 
 it('should fail a call and a loop when it cannot connect, and connect for the next call', async () => {
@@ -552,7 +633,7 @@ const createChannelClient = async (
   const { context, fetch } = createTransport()
   const received: Record<string, unknown>[] = []
 
-  fetch.mockImplementation(async () => {
+  fetch.mockImplementation(async (url) => {
     const { port1, port2 } = new MessageChannel()
     port2.onmessage = ({ data }: MessageEvent<string>) => {
       const message = JSON.parse(data) as Record<string, unknown>
@@ -564,7 +645,7 @@ const createChannelClient = async (
     }
     context.dispatchEvent(
       Object.assign(new Event('message'), {
-        data: 'peregrine:connect',
+        data: `peregrine:connect:${getClientId(url)}`,
         origin: '',
         ports: [port1],
       }),

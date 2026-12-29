@@ -1,6 +1,7 @@
 package com.peregrinejs
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,17 @@ class WebFrameTest {
         assertTrue(settings.domStorageEnabled)
         assertFalse(settings.allowFileAccess)
         assertFalse(settings.allowContentAccess)
+    }
+
+    @Test
+    fun `can be inspected only in a debug build`() {
+        val info = RuntimeEnvironment.getApplication().applicationInfo
+
+        info.flags = info.flags or ApplicationInfo.FLAG_DEBUGGABLE
+        assertTrue(TestApp().controller.get().frame.isDebuggable)
+
+        info.flags = info.flags and ApplicationInfo.FLAG_DEBUGGABLE.inv()
+        assertFalse(TestApp().controller.get().frame.isDebuggable)
     }
 
     @Test

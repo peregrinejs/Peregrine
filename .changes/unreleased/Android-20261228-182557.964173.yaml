@@ -1,0 +1,8 @@
+body: |-
+    A page can now use several clients at the same time, as on iOS. Before, creating another `ProxyClient` or `StringClient` left the calls of the first one waiting forever and stopped its loops.
+      - A client in an iframe of your own app now works too, and its subscriptions end when the iframe is removed.
+      - Subscriptions now also end when the user moves to a page that does not use Peregrine.
+      - A call no longer hangs if it follows a failed attempt to connect.
+time: 2026-12-28T18:25:57.964173-07:00
+custom:
+    Platforms: Android

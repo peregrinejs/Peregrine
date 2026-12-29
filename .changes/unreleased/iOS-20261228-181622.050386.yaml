@@ -1,0 +1,4 @@
+body: '**Breaking:** Only debug builds of your app can now be inspected with Safari''s Web Inspector, like on Android. Before, anyone could inspect the web content of an app from the App Store on iOS 16.4 or later.'
+time: 2026-12-28T18:16:22.050386-07:00
+custom:
+    Platforms: iOS

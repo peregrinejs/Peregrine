@@ -87,6 +87,146 @@ class EndToEndTest {
         awaitNoSubscribers()
     }
 
+    @Test
+    fun severalClientsWorkAtTheSameTime() {
+        assertEquals(
+            "0,1,2,3 0,1,2,3 Hello, first! Hello, second!",
+            run(
+                """
+                const clients = [client, new Peregrine.ProxyClient()];
+                const reads = clients.map(async ({ event$ }) => {
+                    const events = [];
+                    for await (const event of event$) {
+                        if (events.push(event) === 4) return events.join();
+                    }
+                });
+                await Promise.all(clients.map(({ greet }) => greet('both')));
+                await clients[1].send();
+                return [
+                    ...await Promise.all(reads),
+                    await clients[0].greet('first'),
+                    await clients[1].greet('second'),
+                ].join(' ');
+                """
+            )
+        )
+        awaitNoSubscribers()
+    }
+
+    @Test
+    fun iframeOfAppHasItsOwnClient() {
+        assertEquals(
+            "0 0 Hello, iframe!",
+            run(
+                """
+                window.iframe = document.createElement('iframe');
+                iframe.src = '/';
+                const loaded = new Promise(resolve => { iframe.onload = resolve });
+                document.body.append(iframe);
+                await loaded;
+                const other = iframe.contentWindow.eval('client');
+                window.loops = [client, other].map(({ event$ }) => event$[Symbol.asyncIterator]());
+                const events = await Promise.all(loops.map(loop => loop.next()));
+                return [...events.map(({ value }) => value), await other.greet('iframe')].join(' ');
+                """
+            )
+        )
+        assertEquals(2, events.subscriptionCount.value)
+
+        evaluate("iframe.remove()")
+        await("The subscription of the iframe did not end") { events.subscriptionCount.value == 1 }
+        assertEquals("Hello, page!", run("return await client.greet('page')"))
+    }
+
+    @Test
+    fun leavingPageEndsItsSubscriptions() {
+        assertEquals("0", run("return (await client.event$[Symbol.asyncIterator]().next()).value"))
+        assertEquals(1, events.subscriptionCount.value)
+
+        evaluate("location.href = '/empty.html'")
+        awaitNoSubscribers()
+    }
+
+    @Test
+    fun leavingPageThatWroteItsDocumentAgainEndsItsSubscriptions() {
+        assertEquals("0", run("return (await client.event$[Symbol.asyncIterator]().next()).value"))
+
+        // This removes the listeners of the web package.
+        evaluate("document.open(); document.write('New'); document.close()")
+        evaluate("window.isOldPage = true; location.href = '/'")
+        awaitPage()
+
+        assertEquals("0,1,2,3", readEventsWhileSending())
+        awaitNoSubscribers()
+    }
+
+    @Test
+    fun newPageKeepsSubscriptionThatItStartsAtOnce() {
+        assertEquals("0", run("return (await client.event$[Symbol.asyncIterator]().next()).value"))
+
+        evaluate("window.isOldPage = true; location.href = '/subscribed.html'")
+        awaitPage()
+
+        assertEquals(
+            "0,1,2,3",
+            run(
+                """
+                const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+                while (events.length < 1) await wait();
+                await client.send();
+                while (events.length < 4) await wait();
+                return events.join();
+                """
+            )
+        )
+        await("The old subscription did not end") { events.subscriptionCount.value == 1 }
+    }
+
+    @Test
+    fun changingOnlyTheHashOrStateKeepsSubscriptions() {
+        assertEquals(
+            "0,1,2,3",
+            run(
+                """
+                const loop = client.event$[Symbol.asyncIterator]();
+                const events = [(await loop.next()).value];
+                const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+                location.hash = 'hash';
+                await wait();
+                history.pushState(null, '', '#state');
+                await wait();
+                await client.send();
+                while (events.length < 4) events.push((await loop.next()).value);
+                return events.join();
+                """
+            )
+        )
+        assertEquals(1, events.subscriptionCount.value)
+    }
+
+    @Test
+    fun navigationThatStaysOnPageKeepsItsLoops() {
+        assertEquals(
+            "0,1,2,3",
+            run(
+                """
+                const loop = client.event$[Symbol.asyncIterator]();
+                const events = [(await loop.next()).value];
+                const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+                location.href = 'empty.html';
+                stop();
+                await wait();
+                location.href = 'download.zip';
+                await wait();
+                await client.send();
+                while (events.length < 4) events.push((await loop.next()).value);
+                return events.join();
+                """
+            )
+        )
+        assertEquals(1, events.subscriptionCount.value)
+    }
+
     private fun readEventsWhileSending() = run(
         """
         const events = [];

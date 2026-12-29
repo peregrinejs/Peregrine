@@ -81,6 +81,9 @@ for await (const status of client.status$) {
 - `webViewOptions`: web view settings. `scrollView.bounces` is `false` by
   default.
 
+Debug builds of your app let you inspect the web content with Safari's Web
+Inspector; release builds do not.
+
 Read request data from `call.request` as `data`, `text`, or `json(_:)`. Respond
 with nothing, `Data`, a `String`, or any `Encodable` value.
 

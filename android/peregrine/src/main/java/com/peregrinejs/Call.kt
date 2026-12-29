@@ -1,6 +1,8 @@
 package com.peregrinejs
 
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.encodeToJsonElement
 
 class Call internal constructor(
     val request: Request,
@@ -11,11 +13,11 @@ class Call internal constructor(
     }
 
     fun respond(text: String) {
-        respond(Json.encodeToJsonElement(text))
+        respond(PeregrineJson.encodeToJsonElement(text))
     }
 
     inline fun <reified T> respond(json: T) {
-        respond(Json.encodeToJsonElement(json))
+        respond(PeregrineJson.encodeToJsonElement(json))
     }
 
     fun respond(data: JsonElement) {
@@ -42,7 +44,7 @@ class Call internal constructor(
             type = MessageType.RESPONSE,
             id = request.id,
             status = MessageStatus.ERROR,
-            data = Json.encodeToJsonElement(error),
+            data = PeregrineJson.encodeToJsonElement(error),
         )
 
         respond(message)
