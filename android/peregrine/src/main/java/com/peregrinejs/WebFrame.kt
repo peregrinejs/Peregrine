@@ -83,7 +83,8 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
 
     // A view that is in no window would hold back what is posted to it.
     private val mainThread = Handler(Looper.getMainLooper())
-    private var isClosed = false
+    internal var isClosed = false
+        private set
 
     internal var fileChooser: FileChooser? = null
         private set
@@ -106,6 +107,7 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
     /** Ends the page. */
     override fun close() {
         isClosed = true
+        canGoBack.value = false
         scope.cancel()
 
         val webView = _webView ?: return

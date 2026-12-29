@@ -221,6 +221,22 @@ class WebFrameTest {
     }
 
     @Test
+    fun `leaves an empty view when the frame is closed while it is shown`() {
+        val app = TestApp()
+        val activity = app.controller.get()
+        activity.frame.canGoBack.value = true
+        app.idle()
+        assertTrue(activity.onBackPressedDispatcher.hasEnabledCallbacks())
+
+        activity.frame.close()
+        app.controller.pause().stop().restart().start().resume()
+        app.idle()
+
+        assertFalse(activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        assertEquals(0, (activity.supportFragmentManager.fragments.single().view as ViewGroup).childCount)
+    }
+
+    @Test
     fun `ends the page when the activity is finished`() = assertEndsPage {
         controller.pause().stop().destroy()
     }

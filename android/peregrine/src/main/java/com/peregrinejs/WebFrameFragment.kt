@@ -56,7 +56,7 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onStart() {
-        if (!frame.isLoaded) {
+        if (!frame.isClosed && !frame.isLoaded) {
             frame.loadBaseURL()
         }
 
