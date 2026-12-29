@@ -54,11 +54,11 @@ class AppAssetsTest {
         for ((file, type) in mapOf(
             "index.html" to "text/html",
             // Browsers refuse to run modules and stream WebAssembly with any other type.
-            "script.js" to "application/javascript",
-            "module.mjs" to "application/javascript",
+            "script.js" to "text/javascript",
+            "module.mjs" to "text/javascript",
             "module.wasm" to "application/wasm",
             "image.png" to "image/png",
-            "data.unknown" to "text/plain",
+            "data.unknown" to "application/octet-stream",
             "x%23y.html" to "text/html",
         )) {
             assertEquals(file, type, app.request("https://app/$file")?.mimeType)

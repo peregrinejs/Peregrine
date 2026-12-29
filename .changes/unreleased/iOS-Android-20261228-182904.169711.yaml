@@ -1,0 +1,4 @@
+body: Your app's files now have the same, correct types on both platforms. `WebAssembly.instantiateStreaming()` now works on iOS, and JavaScript files are `text/javascript` on Android, instead of `application/javascript`. A file of unknown type is now binary (`application/octet-stream`) on Android too, instead of text.
+time: 2026-12-28T18:29:04.169711-07:00
+custom:
+    Platforms: iOS, Android
