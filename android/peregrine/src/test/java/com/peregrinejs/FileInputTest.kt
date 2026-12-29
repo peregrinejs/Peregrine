@@ -127,6 +127,18 @@ class FileInputTest {
     }
 
     @Test
+    fun `picks files when another fragment showed the frame first`() {
+        val manager = app.controller.get().supportFragmentManager
+        val oldFragment = manager.fragments.single()
+
+        manager.beginTransaction().add(android.R.id.content, WebFrameFragment(app.controller.get().frame)).commitNow()
+        manager.beginTransaction().remove(oldFragment).commitNow()
+
+        pick(tap(), Activity.RESULT_OK, Intent().setData(file))
+        assertEquals(listOf(listOf(file)), answers)
+    }
+
+    @Test
     fun `answers when no app can pick files`() {
         shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
 
