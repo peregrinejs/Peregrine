@@ -21,10 +21,14 @@ extension RPCServer {
                     self = .invoke(function, request.httpBody)
                 case "subscribe":
                     let observable = components.next() ?? ""
-                    guard let id = components.next() else { throw OperationError.missingID }
+                    guard let id = components.next() else {
+                        throw OperationError.missingSubscriptionID
+                    }
                     self = .subscribe(observable, id: id)
                 case "unsubscribe":
-                    guard let id = components.next() else { throw OperationError.missingID }
+                    guard let id = components.next() else {
+                        throw OperationError.missingSubscriptionID
+                    }
                     self = .unsubscribe(id: id)
                 default:
                     throw OperationError.unknownOperation(operation)
