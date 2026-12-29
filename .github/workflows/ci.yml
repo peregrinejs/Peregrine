@@ -108,9 +108,17 @@ jobs:
             -scheme Peregrine \
             -destination "id=$simulator" \
             -collect-test-diagnostics never \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 360 \
+            -resultBundlePath "$RUNNER_TEMP/ios-tests.xcresult" \
             CODE_SIGNING_ALLOWED=NO
         env:
           TEST_RUNNER_CI: 'true' # Xcode passes this to the tests as CI
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ios-tests
+          path: ${{ runner.temp }}/ios-tests.xcresult
 
   web:
     name: Web
