@@ -1,11 +1,19 @@
 package com.peregrinejs
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ClipData
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.webkit.WebResourceResponse
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -389,6 +398,95 @@ class WebViewTest {
 
         thread { call.respond("late") }.join()
         scenario.onActivity { }
+    }
+
+    @Test
+    fun givesPickedFilesToFileInput() {
+        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val files = listOf("a.txt" to "first", "b.txt" to "second").map { (name, text) ->
+            TestFileProvider.uri(File(cacheDir, name).apply { writeText(text) })
+        }
+        run(
+            """
+            window.events = [];
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.style.cssText = 'position: fixed; left: 0; top: 0; width: 100px; height: 100px';
+            input.addEventListener('click', () => { window.isTapped = true });
+            for (const name of ['change', 'cancel']) {
+                input.addEventListener(name, async () => {
+                    const texts = await Promise.all([...input.files].map(async file => file.name + '=' + await file.text()));
+                    events.push(name + ' ' + texts);
+                });
+            }
+            document.body.append(input);
+            """
+        )
+
+        tapFileInput(Activity.RESULT_OK, Intent().setData(files[0]))
+        await("events.length === 1")
+        assertEquals("change a.txt=first", run("return events[0]"))
+
+        tapFileInput(Activity.RESULT_OK, Intent().setData(files[0]))
+        await("events.length === 2")
+        assertEquals("cancel a.txt=first", run("return events[1]"))
+
+        run("document.querySelector('input').multiple = true")
+        val clip = ClipData.newRawUri(null, files[0]).apply {
+            addItem(ClipData.Item(files[1]))
+        }
+        tapFileInput(Activity.RESULT_OK, Intent().apply { clipData = clip })
+        await("events.length === 3")
+        assertEquals("change a.txt=first,b.txt=second", run("return events[2]"))
+
+        run("document.querySelector('input').value = ''")
+        tapFileInput(Activity.RESULT_CANCELED, null)
+        await("events.length === 4")
+        assertEquals("cancel ", run("return events[3]"))
+
+        val privateFile = Uri.fromFile(File(cacheDir, "a.txt"))
+        tapFileInput(Activity.RESULT_OK, Intent().setData(privateFile))
+        await("events.length === 5")
+        assertEquals("cancel ", run("return events[4]"))
+
+        run("document.querySelector('input').accept = '.pdf'")
+        tapFileInput(Activity.RESULT_CANCELED, null, type = "application/pdf")
+        await("events.length === 6")
+    }
+
+    private fun tapFileInput(resultCode: Int, result: Intent?, type: String = "*/*") {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val filter = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addDataType(type)
+        }
+        val picker = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(resultCode, result), true)
+
+        try {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+            run("window.isTapped = false")
+
+            // The web view drops taps until it has drawn the page, which is slow in CI.
+            while (evaluate("isTapped", timeoutSeconds = 1) != "true") {
+                check(System.nanoTime() < deadline) { "The page got no tap" }
+                scenario.onActivity {
+                    val time = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(time, time, action, 50f, 50f, 0)
+                        frame.webView.dispatchTouchEvent(event)
+                        event.recycle()
+                    }
+                }
+                Thread.sleep(500)
+            }
+
+            while (picker.hits == 0) {
+                check(System.nanoTime() < deadline) { "No picker was opened" }
+                Thread.sleep(50)
+            }
+        } finally {
+            instrumentation.removeMonitor(picker)
+        }
     }
 
     /** Connects like `web/src/AndroidConnection.ts`. */

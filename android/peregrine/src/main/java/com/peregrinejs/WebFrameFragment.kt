@@ -29,6 +29,8 @@ class WebFrameFragment() : Fragment() {
      */
     lateinit var frame: WebFrame
 
+    private val fileChooser = FileChooser(this)
+
     constructor(frame: WebFrame) : this() {
         this.frame = frame
     }
@@ -43,6 +45,7 @@ class WebFrameFragment() : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         frame.scope = viewLifecycleOwner.lifecycleScope
+        frame.fileChooser = fileChooser
         frame.webView = view.findViewById(R.id.webview)
         super.onViewCreated(view, savedInstanceState)
     }
@@ -53,5 +56,11 @@ class WebFrameFragment() : Fragment() {
         }
 
         super.onStart()
+    }
+
+    override fun onDestroyView() {
+        fileChooser.cancel()
+        if (frame.fileChooser === fileChooser) frame.fileChooser = null
+        super.onDestroyView()
     }
 }

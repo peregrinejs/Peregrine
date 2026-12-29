@@ -1,0 +1,4 @@
+body: '`<input type="file">` now opens the system''s file picker, as on iOS. Before, a tap on it did nothing. `multiple` and `accept` work, and your app needs no permission or manifest entry. Taking a photo or video with the camera is not included yet.'
+time: 2026-12-29T01:20:46.261081-07:00
+custom:
+    Platforms: Android

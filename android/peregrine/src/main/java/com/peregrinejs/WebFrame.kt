@@ -79,6 +79,8 @@ class WebFrame(val context: Context, val configuration: Configuration) {
 
     internal lateinit var scope: LifecycleCoroutineScope
 
+    internal var fileChooser: FileChooser? = null
+
     internal var webView: WebView
         get() = _webView
         @SuppressLint("SetJavaScriptEnabled")
