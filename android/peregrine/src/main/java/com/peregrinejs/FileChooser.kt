@@ -54,10 +54,11 @@ private val FileChooserParams.intent: Intent
 
 private val String.mimeType: String?
     get() =
-        if (startsWith("."))
+        if (startsWith(".")) {
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(drop(1).lowercase())
-        else
+        } else {
             this
+        }
 
 private val ActivityResult.uris: Array<Uri>?
     get() {
