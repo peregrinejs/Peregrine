@@ -368,6 +368,7 @@ class WebViewTest {
             const input = document.createElement('input');
             input.type = 'file';
             input.style.cssText = 'position: fixed; left: 0; top: 0; width: 100px; height: 100px';
+            input.addEventListener('click', () => { window.isTapped = true });
             for (const name of ['change', 'cancel']) {
                 input.addEventListener(name, async () => {
                     const texts = await Promise.all([...input.files].map(async file => file.name + '=' + await file.text()));
@@ -411,17 +412,24 @@ class WebViewTest {
         val picker = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(resultCode, result), true)
 
         try {
-            scenario.onActivity {
-                val time = SystemClock.uptimeMillis()
-                // Scripts cannot open the picker: the web view only shows it for a tap by the user.
-                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                    val event = MotionEvent.obtain(time, time, action, 50f, 50f, 0)
-                    frame.webView.dispatchTouchEvent(event)
-                    event.recycle()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+            run("window.isTapped = false")
+
+            // The web view drops taps until it has drawn the page, which is slow in CI.
+            while (evaluate("isTapped", timeoutSeconds = 1) != "true") {
+                check(System.nanoTime() < deadline) { "The page got no tap" }
+                scenario.onActivity {
+                    val time = SystemClock.uptimeMillis()
+                    // Scripts cannot open the picker: the web view only shows it for a tap by the user.
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(time, time, action, 50f, 50f, 0)
+                        frame.webView.dispatchTouchEvent(event)
+                        event.recycle()
+                    }
                 }
+                Thread.sleep(500)
             }
 
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
             while (picker.hits == 0) {
                 check(System.nanoTime() < deadline) { "No picker was opened" }
                 Thread.sleep(50)
