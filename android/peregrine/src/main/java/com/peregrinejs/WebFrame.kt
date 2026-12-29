@@ -52,10 +52,16 @@ class WebFrame(val context: Context, val configuration: Configuration) {
          */
         internal val allowedOrigin: String = appUrl.origin
 
+        internal val defaultHeaders = mapOf(
+            "Access-Control-Allow-Origin" to allowedOrigin,
+            "Cache-Control" to "no-cache",
+            "Server" to "Peregrine",
+        )
+
         internal val assetLoaderBuilder = WebViewAssetLoader.Builder().apply {
             setDomain(peregrineUrl.authority!!)
 
-            for ((path, handler) in pathHandlers) {
+            for ((path, handler) in pathHandlers.toList().sortedByDescending { (path) -> path.length }) {
                 addPathHandler(path, handler)
             }
         }

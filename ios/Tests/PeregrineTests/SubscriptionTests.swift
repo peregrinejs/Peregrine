@@ -75,9 +75,10 @@ final class SubscriptionTests: XCTestCase {
         from server: RPCServer,
         usingHandler recorder: ResponseRecorder
     ) throws {
-        let request = URLRequest(url: try XCTUnwrap(URL(string: "peregrine:///__rpc__/\(path)")))
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "peregrine:///__rpc__/\(path)")))
+        request.setValue("app://", forHTTPHeaderField: "Origin")
         let responded = expectation(description: path)
-        DispatchQueue.global().async {
+        DispatchQueue.global().async { [request] in
             server.respond(to: request, usingHandler: recorder)
             responded.fulfill()
         }

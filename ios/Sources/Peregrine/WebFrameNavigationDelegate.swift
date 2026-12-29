@@ -74,7 +74,7 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
         }
 
         // Allow navigation to the base URL
-        if requestScheme == appURL.scheme, requestURL.host == appURL.host {
+        if requestScheme == appURL.scheme, requestURL.origin == appURL.origin {
             decisionHandler(.allow)
             return
         }

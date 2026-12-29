@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "Peregrine",
     platforms: [
-        .iOS(.v14)
+        .iOS(.v15)
     ],
     products: [
         .library(
@@ -23,6 +23,11 @@ let package = Package(
             name: "PeregrineTests",
             dependencies: ["Peregrine"],
             path: "ios/Tests/PeregrineTests"
+        ),
+        .testTarget(
+            name: "EndToEndTests",
+            dependencies: ["Peregrine"],
+            path: "ios/Tests/EndToEndTests"
         ),
     ]
 )

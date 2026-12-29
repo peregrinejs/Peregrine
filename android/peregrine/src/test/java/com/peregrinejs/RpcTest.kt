@@ -138,24 +138,24 @@ class RpcTest {
     }
 
     @Test
-    fun `an unknown operation is a bad request`() {
+    fun `an unknown operation is not found`() {
         val response = TestApp()
             .request("https://peregrine/__rpc__/unknown", origin = "https://app")!!
 
-        assertEquals(400, response.statusCode)
-        assertEquals("Bad Request", response.text)
+        assertEquals(404, response.statusCode)
+        assertEquals("Unknown RPC operation: unknown", response.text)
         assertEquals("https://app", response.responseHeaders["Access-Control-Allow-Origin"])
     }
 
     @Test
-    fun `a missing operation is a bad request`() {
+    fun `a missing operation is not found`() {
         val app = TestApp()
 
         for (url in listOf("https://peregrine/__rpc__", "https://peregrine/__rpc__/")) {
             val response = app.request(url, origin = "https://app")!!
 
-            assertEquals(url, 400, response.statusCode)
-            assertEquals(url, "Bad Request", response.text)
+            assertEquals(url, 404, response.statusCode)
+            assertEquals(url, "Unknown RPC operation: ", response.text)
             assertEquals(
                 url,
                 "https://app",

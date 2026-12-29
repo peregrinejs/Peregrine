@@ -70,12 +70,8 @@ final class WebFrameUIDelegateTests: XCTestCase {
 
         let frame = WebFrame(configuration: WebFrame.Configuration(baseURL: folder.served))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
-
-        if let viewController = viewController {
-            window.rootViewController = viewController
-            window.addSubview(frame.webView)
-        }
-
+        window.rootViewController = viewController
+        window.addSubview(frame.webView)
         frame.loadBaseURL()
 
         let titled = XCTNSPredicateExpectation(
@@ -148,6 +144,31 @@ final class WebFrameUIDelegateTests: XCTestCase {
         XCTAssertEqual(
             Set(viewController.dialogs.map(\.title)),
             [nil, "Embedded page says"]
+        )
+    }
+
+    func testOpensNewWindowsOfAppInSameWebView() throws {
+        try folder.write(
+            """
+            <a href="/last.html" target="_blank"></a>
+            <script>document.querySelector('a').click()</script>
+            """,
+            to: "www/link.html"
+        )
+        try folder.write(
+            """
+            <script>
+                window.open();
+                window.open('https://example.com/');
+                setTimeout(() => { document.title = location.pathname }, 500);
+            </script>
+            """,
+            to: "www/last.html"
+        )
+
+        XCTAssertEqual(
+            try title(settingWith: "setTimeout(() => window.open('/link.html'))"),
+            "/last.html"
         )
     }
 }

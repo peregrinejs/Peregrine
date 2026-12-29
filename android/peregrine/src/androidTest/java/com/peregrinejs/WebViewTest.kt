@@ -150,6 +150,10 @@ class WebViewTest {
         assertEquals("200 image/svg+xml", run(
             "const response = await fetch('$url'); return response.status + ' ' + (await response.blob()).type"
         ))
+        val missingUrl = "https://peregrine/__user__/other/a.txt"
+        assertEquals("404 No path handler found for URL: $missingUrl.", run(
+            "const response = await fetch('$missingUrl'); return response.status + ' ' + await response.text()"
+        ))
         assertEquals("TypeError", run(
             """
             const message = new Promise(resolve => addEventListener('message', resolve, { once: true }));
@@ -205,6 +209,27 @@ class WebViewTest {
         )
         await("loaded.includes('data') && loaded.includes('srcdoc')")
 
+        assertEquals("https://app/", run("return location.href"))
+    }
+
+    @Test
+    fun opensNewWindowsOfAppInSameWebView() {
+        evaluate("setTimeout(() => window.open('/nested/index.html'))")
+        await("location.pathname === '/nested/index.html' && document.readyState === 'complete'")
+
+        evaluate(
+            """
+            const link = document.createElement('a');
+            link.href = '/';
+            link.target = '_blank';
+            document.body.append(link);
+            link.click();
+            """
+        )
+        await("location.pathname === '/' && document.readyState === 'complete'")
+
+        evaluate("window.open(); window.open('https://example.com/')")
+        assertEquals("https://example.com/", openedUrls.poll(10, TimeUnit.SECONDS))
         assertEquals("https://app/", run("return location.href"))
     }
 

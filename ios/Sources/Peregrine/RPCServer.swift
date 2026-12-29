@@ -65,11 +65,26 @@ internal final class RPCServer: Server, ServerProtocol {
         return nil
     }
 
+    private func isAllowed(_ operation: Operation, from request: URLRequest) -> Bool {
+        switch operation {
+        case .invoke, .subscribe, .unsubscribe:
+            return request.value(forHTTPHeaderField: "Origin") == configuration.allowedOrigin
+        case .user:
+            return true
+        }
+    }
+
     internal func respond(
         to request: URLRequest,
         usingHandler handler: ServerResponseHandler
     ) {
         guard let operation = operation(fromRequest: request, usingHandler: handler) else {
+            return
+        }
+
+        guard isAllowed(operation, from: request) else {
+            respondWithBadRequest(to: request, message: "Bad Request", usingHandler: handler)
+
             return
         }
 

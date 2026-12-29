@@ -3,8 +3,10 @@ package com.peregrinejs
 import android.content.Intent
 import android.net.Uri
 import com.peregrinejs.ext.uri
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +45,49 @@ class WebFrameTest {
         app.idle()
 
         assertEquals("https://app/other", app.shadowWebView.lastLoadedUrl)
+    }
+
+    private fun assertWorksAgain(replaceView: TestApp.() -> Unit) {
+        val count = MutableStateFlow(Event(5))
+        val app = TestApp(
+            functions = mapOf("greet" to { call -> call.respond("Hello!") }),
+            observables = mapOf("count$" to count),
+        )
+        val oldView = app.webView
+        app.connect().send("""{"type":"subscribe","id":"1","observable":"count$"}""")
+
+        app.replaceView()
+        app.idle()
+
+        assertNotSame(oldView, app.webView)
+        assertEquals("https://app/", app.shadowWebView.lastLoadedUrl)
+        assertEquals(0, count.subscriptionCount.value)
+
+        val client = app.connect()
+        client.send(
+            """{"type":"subscribe","id":"1","observable":"count$"}""",
+            """{"type":"invoke","id":"2","function":"greet"}""",
+        )
+        assertEquals(
+            listOf(
+                """{"type":"event","id":"1","status":"next","data":5}""",
+                """{"type":"response","id":"2","status":"success","data":"Hello!"}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `works again after the device is rotated`() = assertWorksAgain {
+        controller.recreate()
+    }
+
+    @Test
+    fun `works again after the fragment's view is removed and restored`() = assertWorksAgain {
+        val manager = controller.get().supportFragmentManager
+        val fragment = manager.fragments.single()
+        manager.beginTransaction().detach(fragment).commitNow()
+        manager.beginTransaction().attach(fragment).commitNow()
     }
 
     @Test
@@ -88,6 +133,20 @@ class WebFrameTest {
         assertTrue(isHandled)
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals("https://example.com/a?b#c", intent.dataString)
+    }
+
+    @Test
+    fun `opens links to another port outside of the web view`() {
+        val app = TestApp(Uri.parse("http://10.0.2.2:5173"))
+
+        val isHandled = app.webView.webViewClient
+            .shouldOverrideUrlLoading(app.webView, TestRequest("http://10.0.2.2:8080/", isForMainFrame = true))
+
+        assertTrue(isHandled)
+        assertEquals(
+            "http://10.0.2.2:8080/",
+            shadowOf(app.controller.get()).nextStartedActivity.dataString
+        )
     }
 
     @Test

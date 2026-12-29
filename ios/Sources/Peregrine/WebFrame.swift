@@ -64,9 +64,9 @@ public final class WebFrame: Frame {
         rpcServer = RPCServer(configuration: rpcServerConfiguration)
     }
 
-    public lazy var view: WebFrameRepresentable = {
-        return WebFrameRepresentable(frame: self)
-    }()
+    public var view: WebFrameRepresentable {
+        WebFrameRepresentable(frame: self)
+    }
 
     /// Load the WebView and prepare for display.
     ///
@@ -89,6 +89,7 @@ public final class WebFrame: Frame {
 
         let webViewConfiguration = WKWebViewConfiguration()
         webViewConfiguration.allowsInlineMediaPlayback = true
+        webViewConfiguration.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         if let appServer = appServer {
             webViewConfiguration.setURLSchemeHandler(

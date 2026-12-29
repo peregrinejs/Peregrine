@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. Runs on main use their own
+# id, so that they always finish and never wait for each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   changes:
     name: Changes
@@ -69,6 +75,17 @@ jobs:
           echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
       - run: swiftlint --strict .
         working-directory: ios
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      # The package's prepare script builds dist, which the end-to-end tests load.
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
       - run: |
           xcodebuild build-for-testing \
             -scheme Peregrine \
@@ -83,6 +100,8 @@ jobs:
             -destination "id=$simulator" \
             -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
+        env:
+          TEST_RUNNER_CI: 'true' # Xcode passes this to the tests as CI
 
   web:
     name: Web
@@ -138,6 +157,17 @@ jobs:
           path: ~/.m2/repository
           key: maven-${{ hashFiles('android/peregrine/build.gradle', 'android/peregrine/src/test/resources/robolectric.properties') }}
           restore-keys: maven-
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      # The package's prepare script builds dist, which the end-to-end tests load.
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
       - run: ./gradlew check
       - run: ./gradlew build
       - name: Allow access to KVM
@@ -151,7 +181,7 @@ jobs:
           api-level: 34 # Android Gradle plugin 7.3.1 gets no test results from newer versions
           arch: x86_64
           working-directory: android
-          script: ./gradlew :peregrine:connectedCheck
+          script: ./gradlew :peregrine:connectedCheck :e2e:connectedDebugAndroidTest
 
   ci:
     name: CI

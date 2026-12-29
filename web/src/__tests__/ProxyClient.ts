@@ -1,5 +1,5 @@
 import { from } from 'rxjs'
-import { expect, it, vi } from 'vitest'
+import { expect, expectTypeOf, it, vi } from 'vitest'
 
 import Deferred from '../lib/Deferred'
 import wait from '../lib/wait'
@@ -48,10 +48,22 @@ it('should allow instantiation with new', async () => {
   expect(client).toBeInstanceOf(ProxyClient)
 })
 
-it('should have proper types', async () => {
-  const client = createClient()
-  expect(typeof ProxyClient).toBe('function')
-  expect(typeof client).toBe('object')
+it('should have the types of nested names', () => {
+  const client = new ProxyClient<{
+    'greet': (name: string) => Promise<string>
+    'device.battery$': AsyncIterable<number>
+    'device.info.model': () => Promise<string>
+    'device.info.rename': (name: string) => Promise<boolean>
+  }>()
+
+  expectTypeOf(client.greet).toEqualTypeOf<(name: string) => Promise<string>>()
+  expectTypeOf(client.device.battery$).toExtend<AsyncIterable<number>>()
+  expectTypeOf(client.device.battery$).not.toBeAny()
+  expectTypeOf(client.device.info.model).toEqualTypeOf<() => Promise<string>>()
+  expectTypeOf(client.device.info.rename).toEqualTypeOf<
+    (name: string) => Promise<boolean>
+  >()
+  expectTypeOf(client.device).not.toHaveProperty('other')
 })
 
 it('should not allow instantiation without new', async () => {

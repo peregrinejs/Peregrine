@@ -32,7 +32,7 @@ examples pin an exact version to keep the packages in step.
 
 ### iOS
 
-Requires iOS 14 or later. In Xcode, add a package dependency with the URL
+Requires iOS 15 or later. In Xcode, add a package dependency with the URL
 `https://github.com/peregrinejs/Peregrine`, or add it to `Package.swift`:
 
 ```swift

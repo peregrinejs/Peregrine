@@ -13,6 +13,12 @@
 `Package.swift` is at the root because SwiftPM only looks for a manifest at the
 root of a git repository. It points to the sources in `ios/`.
 
+## Platform parity
+
+Apps should see the same behavior on iOS and Android, so change and test both in
+the same pull request. If the system or the language forces a difference, say why
+in the pull request.
+
 ## Build and test
 
 ### iOS
@@ -40,6 +46,8 @@ Requires JDK 17 and the Android SDK, with `ANDROID_HOME` set. From `android/`:
 ./gradlew build
 ```
 
+With a device or emulator, also run `./gradlew connectedCheck`.
+
 ### Web
 
 Requires an LTS release of Node.js, 22.18 or later, and pnpm 10 or later. pnpm
@@ -52,6 +60,17 @@ pnpm lint
 pnpm build
 pnpm test
 ```
+
+### End-to-end tests
+
+Most tests fake the other side. The suites in `ios/Tests/EndToEndTests/` and
+`android/e2e/` do not: they load the built web package in a web view and use it
+with the native library. Add a test there, on both platforms, only for something
+that needs both sides, such as a change to the protocol.
+
+They run with the other iOS tests and with `./gradlew connectedCheck`, and are
+skipped unless you [build the web package](#web) first. In CI they always run with
+the iOS and Android jobs, but not for changes only in `web/`.
 
 ## Changing the protocol
 
