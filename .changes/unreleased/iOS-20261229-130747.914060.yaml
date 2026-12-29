@@ -1,0 +1,4 @@
+body: A native function that responds twice at almost the same moment, for example with its result and a timeout, no longer crashes the app. The web app gets one of the two responses.
+time: 2026-12-29T13:07:47.91406-07:00
+custom:
+    Platforms: iOS

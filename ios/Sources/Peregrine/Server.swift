@@ -39,8 +39,6 @@ internal class Server {
         body bytes: Data,
         usingHandler handler: ServerResponseHandler
     ) {
-        handler.didReceive(response: response)
-        handler.didReceive(bytes: bytes)
-        handler.didFinish()
+        handler.respond(with: response, body: bytes)
     }
 }
