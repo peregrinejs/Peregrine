@@ -28,7 +28,7 @@ final class PathHandlerTests: XCTestCase {
 
         XCTAssertEqual(response?.statusCode, 200)
         XCTAssertEqual(
-            response?.responseHeaders,
+            response?.responseHeaders.fields,
             ["Content-Type": "text/plain; charset=utf-8", "Content-Length": "14"]
         )
         XCTAssertEqual(response?.data, Data("Hello, wörld!".utf8))

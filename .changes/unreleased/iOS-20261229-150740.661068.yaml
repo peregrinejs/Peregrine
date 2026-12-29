@@ -1,0 +1,4 @@
+body: '**Breaking:** The `responseHeaders` of a `PathHandlerResponse` are now of the new type `Headers`. You can still write them as `["Content-Type": "text/plain"]`; wrap a dictionary that you already have in `Headers(...)`. `responseHeaders["etag"]` finds a header in upper and lower case, and `responseHeaders.fields` is the dictionary.'
+time: 2026-12-29T15:07:40.661068-07:00
+custom:
+    Platforms: iOS
