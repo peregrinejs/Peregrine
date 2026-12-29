@@ -1,7 +1,11 @@
 package com.peregrinejs
 
 import com.peregrinejs.ext.string
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 
 class Request internal constructor(
     internal val id: String,
@@ -35,6 +39,6 @@ class Request internal constructor(
         }
 
     inline fun <reified T> json(): T {
-        return Json.decodeFromJsonElement(data)
+        return PeregrineJson.decodeFromJsonElement(data)
     }
 }

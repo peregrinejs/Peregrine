@@ -10,6 +10,8 @@ internal class Server(private val frame: WebFrame) {
     private val rpcHandler = RPCPathHandler(frame)
 
     fun handle(request: WebResourceRequest): WebResourceResponse? {
+        if (request.isForMainFrame) rpcHandler.pageRequested()
+
         val url = request.url
 
         return when (url.origin) {
@@ -18,6 +20,8 @@ internal class Server(private val frame: WebFrame) {
             else -> null
         }?.also { allowSkipping(request, it) }
     }
+
+    fun pageShown() = rpcHandler.pageShown()
 
     private fun handleAppUrl(url: Uri): WebResourceResponse? {
         return if (frame.configuration.local && frame.configuration.appUrl contains url)

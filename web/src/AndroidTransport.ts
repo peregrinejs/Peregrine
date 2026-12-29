@@ -4,6 +4,7 @@ import type Transport from './Transport'
 
 import assert from './lib/assert'
 import Deferred from './lib/Deferred'
+import generateId from './lib/generateId'
 import log from './lib/log'
 import { toRemoteError } from './RemoteError'
 
@@ -60,6 +61,7 @@ const parseMessage = (json: unknown): IncomingMessage | null => {
 }
 
 export default class AndroidTransport implements Transport {
+  protected readonly clientId = generateId()
   protected rpcURL: URL
   protected context: Window
   protected onReceive: (message: IncomingMessage) => void
@@ -156,11 +158,11 @@ export default class AndroidTransport implements Transport {
     const portReceived = new Deferred<void>()
     this.portReceived = portReceived
 
-    this.context.addEventListener('message', this.handleContextMessage)
-    this.context.addEventListener(
-      'messageerror',
-      this.handleContextMessageError,
-    )
+    // The native side can only send the port to the page, not to an iframe.
+    const page = this.context.top ?? this.context
+
+    page.addEventListener('message', this.handlePageMessage)
+    page.addEventListener('messageerror', this.handlePageMessageError)
 
     try {
       const response = await this.context.fetch(this.getConnectURL().href)
@@ -170,23 +172,22 @@ export default class AndroidTransport implements Transport {
       await portReceived.promise
       log.debug('Connection established!')
     } catch (error) {
-      this.close()
+      this.disconnect()
       throw error
+    } finally {
+      page.removeEventListener('message', this.handlePageMessage)
+      page.removeEventListener('messageerror', this.handlePageMessageError)
     }
   }
 
-  private close(): void {
-    this.context.removeEventListener('message', this.handleContextMessage)
-    this.context.removeEventListener(
-      'messageerror',
-      this.handleContextMessageError,
-    )
+  private disconnect = (): void => {
+    this.context.removeEventListener('pagehide', this.disconnect)
 
-    this.closePort()
-  }
-
-  private closePort(): void {
     if (this.port) {
+      // The native side does not notice when a port closes.
+      this.port.postMessage(
+        JSON.stringify({ type: 'disconnect', id: this.clientId }),
+      )
       this.port.onmessage = null
       this.port.onmessageerror = null
       this.port.close()
@@ -199,13 +200,13 @@ export default class AndroidTransport implements Transport {
   }
 
   private getConnectURL(): URL {
-    return new URL('connect', this.rpcURL)
+    return new URL(`connect/${this.clientId}`, this.rpcURL)
   }
 
-  private handleContextMessage = (event: MessageEvent<unknown>): void => {
-    if (event.data !== 'peregrine:connect') {
+  private handlePageMessage = (event: MessageEvent<unknown>): void => {
+    if (event.data !== `peregrine:connect:${this.clientId}`) {
       log.debug(
-        `Received 'message' from context with unexpected data (event.data = %O)`,
+        `Received 'message' from page with unexpected data (event.data = %O)`,
         event.data,
       )
 
@@ -216,7 +217,7 @@ export default class AndroidTransport implements Transport {
     // never do: the origin of a sandboxed frame, for example, is 'null'.
     if (event.origin !== '') {
       log.debug(
-        `Received 'message' from context with unexpected origin (event.origin = %O)`,
+        `Received 'message' from page with unexpected origin (event.origin = %O)`,
         event.origin,
       )
 
@@ -225,30 +226,27 @@ export default class AndroidTransport implements Transport {
 
     const [port] = event.ports
 
-    // The native side uses only its newest port, and the port of a failed
-    // attempt can still arrive during the next one. So keep listening.
-    this.closePort()
-
     // Can't use `addEventListener()` for some reason.
     port.onmessage = this.handlePortMessage
     port.onmessageerror = this.handlePortMessageError
 
     this.port = port
+    this.context.addEventListener('pagehide', this.disconnect)
     this.portReceived?.resolve()
   }
 
-  private handleContextMessageError = (event: MessageEvent<unknown>): void => {
-    // See `handleContextMessage`.
+  private handlePageMessageError = (event: MessageEvent<unknown>): void => {
+    // See `handlePageMessage`.
     if (event.origin !== '') {
       log.debug(
-        `Received 'messageerror' from context with unexpected origin (event.origin = %O)`,
+        `Received 'messageerror' from page with unexpected origin (event.origin = %O)`,
         event.origin,
       )
 
       return
     }
 
-    log.error(`Received 'messageerror' from context (event: %O)`, event)
+    log.error(`Received 'messageerror' from page (event: %O)`, event)
 
     this.portReceived?.reject(new Error('Could not connect to message port.'))
   }

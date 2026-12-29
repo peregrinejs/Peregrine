@@ -93,6 +93,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
       - run: |
           simulator=$(scripts/ios-simulator.sh)
+          # In its first minutes, a new simulator renders widgets, downloads assets
+          # and more. On these runners, WebKit then takes minutes to start. Remove
+          # the busiest services that the tests do not need.
+          xcrun simctl boot "$simulator"
+          for service in amsengagementd apsd assetsubscriptiond chronod diagnosticd \
+            healthd intelligenceplatformd linkd mobileassetd siriactionsd; do
+            xcrun simctl spawn "$simulator" launchctl bootout "system/com.apple.$service" ||
+              echo "::warning::Could not remove $service from the simulator"
+          done
           # Without `never`, Xcode collects diagnostics for minutes even when every
           # test passes.
           xcodebuild test-without-building \

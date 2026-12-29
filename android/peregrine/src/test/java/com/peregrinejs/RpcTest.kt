@@ -10,10 +10,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLog
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
@@ -36,6 +38,15 @@ import kotlin.coroutines.suspendCoroutine
 class RpcTest {
     @Serializable
     data class Person(val name: String, val age: Int? = null)
+
+    @Serializable
+    data class Trip(val name: String, val stops: List<Stop>)
+
+    @Serializable
+    data class Stop(val city: String)
+
+    @Serializable
+    data class Settings(val name: String?, val volume: Int = 5, val levels: List<Int?> = listOf(1, null))
 
     private fun assertMessages(expected: List<String>, actual: List<String>) {
         val parse = { message: String -> Json.decodeFromString(JsonElement.serializer(), message) }
@@ -59,14 +70,14 @@ class RpcTest {
     fun `connecting sends a port to the app`() {
         val app = TestApp()
 
-        val response = app.request("https://peregrine/__rpc__/connect", origin = "https://app")!!
+        val response = app.request("https://peregrine/__rpc__/connect/client", origin = "https://app")!!
         app.idle()
 
         assertEquals(200, response.statusCode)
         assertEquals("https://app", response.responseHeaders["Access-Control-Allow-Origin"])
 
         val posted = app.shadowWebView.postedMessages.single()
-        assertEquals("peregrine:connect", posted.message.data)
+        assertEquals("peregrine:connect:client", posted.message.data)
         assertEquals(1, posted.message.ports?.size)
         assertEquals("https://app/", posted.targetOrigin.toString())
     }
@@ -76,7 +87,7 @@ class RpcTest {
         val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
 
         val response = app.request(
-            "https://peregrine/__rpc__/connect",
+            "https://peregrine/__rpc__/connect/client",
             origin = "https://example.com:8080"
         )!!
         app.idle()
@@ -92,17 +103,80 @@ class RpcTest {
     }
 
     @Test
-    fun `connecting again replaces the port`() {
-        val app = TestApp(functions = mapOf("ping" to { call -> call.respond("pong") }))
+    fun `each client gets only its own responses and events`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+        val app = TestApp(
+            functions = mapOf("ping" to { call -> call.respond("pong") }),
+            observables = mapOf("events$" to events),
+        )
+        val first = app.connect("first")
+        val second = app.connect("second")
 
-        val oldClient = app.connect()
-        val newClient = app.connect()
-        newClient.send("""{"type":"invoke","id":"1","function":"ping"}""")
+        first.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
+        second.send("""{"type":"invoke","id":"1","function":"ping"}""")
+        second.send("""{"type":"unsubscribe","id":"1"}""")
+        events.tryEmit(Event(1))
+        app.idle()
 
-        assertTrue(oldClient.isDisconnected)
-        assertFalse(newClient.isDisconnected)
-        assertMessages(emptyList(), oldClient.received)
-        assertMessages(listOf("""{"type":"response","id":"1","status":"success","data":"pong"}"""), newClient.received)
+        assertMessages(listOf("""{"type":"event","id":"1","status":"next","data":1}"""), first.received)
+        assertMessages(listOf("""{"type":"response","id":"1","status":"success","data":"pong"}"""), second.received)
+    }
+
+    @Test
+    fun `disconnecting ends only the subscriptions of that client`() {
+        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+        val calls = mutableListOf<Call>()
+        val app = TestApp(
+            functions = mapOf("wait" to { call -> calls += call }),
+            observables = mapOf("events$" to events),
+        )
+        val first = app.connect("first")
+        val second = app.connect("second")
+        for (client in listOf(first, second)) {
+            client.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
+        }
+        first.send("""{"type":"invoke","id":"2","function":"wait"}""")
+
+        first.send("""{"type":"disconnect","id":"first"}""")
+        calls.single().respond()
+        events.tryEmit(Event(1))
+        app.idle()
+
+        assertEquals(1, events.subscriptionCount.value)
+        assertTrue(first.isDisconnected)
+        assertFalse(second.isDisconnected)
+        assertMessages(emptyList(), first.received)
+        assertMessages(listOf("""{"type":"event","id":"1","status":"next","data":1}"""), second.received)
+    }
+
+    @Test
+    fun `a new page ends the connections of the old page but not its own`() {
+        val app = TestApp()
+        val old = app.connect("old")
+        app.requestPage()
+        val new = app.connect("new")
+        assertFalse(old.isDisconnected)
+
+        app.showPage()
+
+        assertTrue(old.isDisconnected)
+        assertFalse(new.isDisconnected)
+    }
+
+    @Test
+    fun `a page that is requested but not shown ends no connections`() {
+        val app = TestApp()
+        val first = app.connect("first")
+        app.requestPage()
+        val second = app.connect("second")
+        app.idle()
+        assertFalse(first.isDisconnected)
+
+        app.requestPage()
+        app.showPage()
+
+        assertTrue(first.isDisconnected)
+        assertTrue(second.isDisconnected)
     }
 
     @Test
@@ -111,7 +185,7 @@ class RpcTest {
         val client = app.connect()
 
         for (origin in listOf(null, "null", "https://example.com", "http://app", "https://app:8080")) {
-            val response = app.request("https://peregrine/__rpc__/connect", origin)!!
+            val response = app.request("https://peregrine/__rpc__/connect/client", origin)!!
             app.idle()
 
             assertEquals("$origin", 400, response.statusCode)
@@ -128,10 +202,25 @@ class RpcTest {
         val app = TestApp(baseUrl = Uri.parse("https://example.com:8080/app/"))
 
         for (origin in listOf(null, "null", "https://app", "https://example.com")) {
-            val response = app.request("https://peregrine/__rpc__/connect", origin)!!
+            val response = app.request("https://peregrine/__rpc__/connect/client", origin)!!
             app.idle()
 
             assertEquals("$origin", 400, response.statusCode)
+        }
+
+        assertEquals(0, app.shadowWebView.postedMessages.size)
+    }
+
+    @Test
+    fun `connecting without an id fails and sends no port`() {
+        val app = TestApp()
+
+        for (url in listOf("https://peregrine/__rpc__/connect", "https://peregrine/__rpc__/connect/")) {
+            val response = app.request(url, origin = "https://app")!!
+            app.idle()
+
+            assertEquals(url, 400, response.statusCode)
+            assertEquals(url, "https://app", response.responseHeaders["Access-Control-Allow-Origin"])
         }
 
         assertEquals(0, app.shadowWebView.postedMessages.size)
@@ -179,6 +268,93 @@ class RpcTest {
         """{"type":"invoke","id":"1","function":"addBob","data":{"name":"Ada","age":36}}""",
         mapOf("addBob" to { call -> call.respond(listOf(call.request.json(), Person("Bob"))) })
     )
+
+    @Test
+    fun `a function receives and responds with a nested object`() {
+        val json = """{"name":"Alps","stops":[{"city":"Bern"}]}"""
+        var received: Trip? = null
+
+        assertReply(
+            """{"type":"response","id":"1","status":"success","data":$json}""",
+            """{"type":"invoke","id":"1","function":"echo","data":$json}""",
+            mapOf("echo" to { call ->
+                val trip = call.request.json<Trip>()
+                received = trip
+                call.respond(trip)
+            })
+        )
+
+        assertEquals(Trip("Alps", listOf(Stop("Bern"))), received)
+    }
+
+    @Test
+    fun `reading JSON ignores unknown fields and reads missing optional fields as null`() {
+        var settings: Settings? = null
+
+        assertReply(
+            """{"type":"response","id":"1","status":"success","data":null}""",
+            """{"type":"invoke","id":"1","function":"save","data":{"theme":{"dark":true},"volume":3,"levels":[]}}""",
+            mapOf("save" to { call ->
+                settings = call.request.json()
+                call.respond()
+            })
+        )
+
+        assertEquals(Settings(name = null, volume = 3, levels = emptyList()), settings)
+    }
+
+    @Test
+    fun `reading JSON accepts null`() {
+        var settings: Settings? = null
+
+        assertReply(
+            """{"type":"response","id":"1","status":"success","data":null}""",
+            """{"type":"invoke","id":"1","function":"save","data":{"name":null,"volume":3,"levels":[null]}}""",
+            mapOf("save" to { call ->
+                settings = call.request.json()
+                call.respond()
+            })
+        )
+
+        assertEquals(Settings(name = null, volume = 3, levels = listOf(null)), settings)
+    }
+
+    @Test
+    fun `writing JSON keeps null in maps and in JSON of the app`() {
+        val values = listOf<(Call) -> Unit>(
+            { call -> call.respond(mapOf("left" to 1, "right" to null)) },
+            { call -> call.respond(Json.parseToJsonElement("""{"left":1,"right":null}""")) },
+        )
+
+        for (respond in values) {
+            assertReply(
+                """{"type":"response","id":"1","status":"success","data":{"left":1,"right":null}}""",
+                """{"type":"invoke","id":"1","function":"load"}""",
+                mapOf("load" to respond)
+            )
+        }
+    }
+
+    @Test
+    fun `writing JSON includes default values and leaves out null fields`() {
+        val app = TestApp(
+            functions = mapOf("load" to { call -> call.respond(Settings(name = null)) }),
+            observables = mapOf("settings$" to flowOf(Event(Settings(name = null)))),
+        )
+        val client = app.connect()
+
+        client.send("""{"type":"invoke","id":"1","function":"load"}""")
+        client.send("""{"type":"subscribe","id":"2","observable":"settings$"}""")
+
+        assertMessages(
+            listOf(
+                """{"type":"response","id":"1","status":"success","data":{"volume":5,"levels":[1,null]}}""",
+                """{"type":"event","id":"2","status":"next","data":{"volume":5,"levels":[1,null]}}""",
+                """{"type":"event","id":"2","status":"done","data":null}""",
+            ),
+            client.received
+        )
+    }
 
     @Test
     fun `a function can be called without data and respond without data`() {
@@ -247,7 +423,7 @@ class RpcTest {
 
     @Test
     fun `a function can fail without a message and code`() = assertReply(
-        """{"type":"response","id":"1","status":"error","error":{"message":"Error","code":null}}""",
+        """{"type":"response","id":"1","status":"error","error":{"message":"Error"}}""",
         """{"type":"invoke","id":"1","function":"takePhoto"}""",
         mapOf("takePhoto" to { call -> call.fail() })
     )
@@ -293,7 +469,7 @@ class RpcTest {
                         "type": "response",
                         "id": "1",
                         "status": "error",
-                        "error": { "message": "Received a malformed request.", "code": null }
+                        "error": { "message": "Received a malformed request." }
                     }
                     """,
                     """{"type":"response","id":"2","status":"success","data":"pong"}""",
@@ -353,22 +529,35 @@ class RpcTest {
     }
 
     @Test
-    fun `an exception thrown by a function is not caught`() {
-        val app = TestApp(functions = mapOf("greet" to { call -> call.request.json<Person>() }))
-        val client = app.connect()
-        val uncaught = mutableListOf<Throwable>()
-        val thread = Thread.currentThread()
-        val handler = thread.uncaughtExceptionHandler
-        thread.setUncaughtExceptionHandler { _, e -> uncaught += e }
+    fun `a function that throws fails its call and logs the error`() {
+        val errors = mapOf(
+            IllegalStateException("No camera") to "No camera",
+            IllegalStateException() to "Error",
+            CancellationException("Stopped") to "Stopped",
+            NotImplementedError("Later") to "Later",
+        )
 
-        try {
-            client.send("""{"type":"invoke","id":"1","function":"greet","data":{}}""")
-        } finally {
-            thread.uncaughtExceptionHandler = handler
+        for ((error, message) in errors) {
+            ShadowLog.clear()
+
+            assertReply(
+                """{"type":"response","id":"1","status":"error","error":{"message":"$message"}}""",
+                """{"type":"invoke","id":"1","function":"takePhoto"}""",
+                mapOf("takePhoto" to { _ -> throw error })
+            )
+
+            assertEquals(error, ShadowLog.getLogsForTag("Peregrine").single().throwable)
         }
+    }
 
-        assertTrue(uncaught.single() is SerializationException)
-        assertMessages(emptyList(), client.received)
+    @Test
+    fun `a function that throws because of its data fails with a message about it`() {
+        val client = TestApp(functions = mapOf("greet" to { call -> call.request.json<Person>() })).connect()
+
+        client.send("""{"type":"invoke","id":"1","function":"greet","data":{}}""")
+
+        val error = Json.parseToJsonElement(client.received.single()).jsonObject.getValue("error").jsonObject
+        assertTrue("$error", "'name'" in error.getValue("message").jsonPrimitive.content)
     }
 
     @Test
@@ -509,7 +698,7 @@ class RpcTest {
         assertMessages(
             listOf(
                 """{"type":"event","id":"1","status":"next","data":1}""",
-                """{"type":"event","id":"1","status":"error","error":{"message":"Broken","code":null}}""",
+                """{"type":"event","id":"1","status":"error","error":{"message":"Broken"}}""",
             ),
             client.received
         )
@@ -530,8 +719,8 @@ class RpcTest {
 
         assertMessages(
             listOf(
-                """{"type":"event","id":"1","status":"error","error":{"message":"Timed out immediately","code":null}}""",
-                """{"type":"event","id":"2","status":"error","error":{"message":"Error","code":null}}""",
+                """{"type":"event","id":"1","status":"error","error":{"message":"Timed out immediately"}}""",
+                """{"type":"event","id":"2","status":"error","error":{"message":"Error"}}""",
             ),
             client.received
         )
@@ -578,23 +767,6 @@ class RpcTest {
     }
 
     @Test
-    fun `connecting again ends the subscriptions of the old page`() {
-        val events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
-        val app = TestApp(observables = mapOf("events$" to events))
-        val oldClient = app.connect()
-        oldClient.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
-        val newClient = app.connect()
-        assertEquals(0, events.subscriptionCount.value)
-
-        newClient.send("""{"type":"subscribe","id":"2","observable":"events$"}""")
-        events.tryEmit(Event(1))
-        app.idle()
-
-        assertMessages(emptyList(), oldClient.received)
-        assertMessages(listOf("""{"type":"event","id":"2","status":"next","data":1}"""), newClient.received)
-    }
-
-    @Test
     fun `an observable that ignores cancellation sends nothing after unsubscribing`() {
         val waiting = mutableListOf<Continuation<Unit>>()
         val events = listOf(Event(1)).asFlow().onEach { suspendCoroutine { waiting += it } }
@@ -613,13 +785,15 @@ class RpcTest {
     fun `observables are no longer collected once the activity is destroyed`() {
         val events = MutableSharedFlow<Event>()
         val app = TestApp(observables = mapOf("events$" to events))
-        app.connect().send("""{"type":"subscribe","id":"1","observable":"events$"}""")
+        val client = app.connect()
+        client.send("""{"type":"subscribe","id":"1","observable":"events$"}""")
         assertEquals(1, events.subscriptionCount.value)
 
         app.controller.pause().stop().destroy()
         app.idle()
 
         assertEquals(0, events.subscriptionCount.value)
+        assertTrue(client.isDisconnected)
     }
 
     @Test
@@ -627,7 +801,7 @@ class RpcTest {
         val app = TestApp(observables = mapOf("count" to MutableSharedFlow()))
 
         assertThrows(IllegalArgumentException::class.java) {
-            app.request("https://peregrine/__rpc__/connect", origin = "https://app")
+            app.request("https://peregrine/__rpc__/connect/client", origin = "https://app")
         }
     }
 }

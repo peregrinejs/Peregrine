@@ -1,6 +1,21 @@
 @testable import Peregrine
 import XCTest
 
+private struct Settings: Codable, Equatable {
+    var name: String?
+    var volume = 5
+    var levels: [Int?] = [1, nil]
+}
+
+private struct Trip: Codable, Equatable {
+    struct Stop: Codable, Equatable {
+        let city: String
+    }
+
+    let name: String
+    let stops: [Stop]
+}
+
 final class PeregrineTests: XCTestCase {
     func testTextDecodesUTF8() {
         XCTAssertEqual(Request(data: Data("héllo 🤌".utf8)).text, "héllo 🤌")
@@ -13,6 +28,54 @@ final class PeregrineTests: XCTestCase {
         XCTAssertEqual(Request(data: data).text, "a\u{FFFD}b")
     }
 
+    private func assertJSON(_ data: Data?, _ expected: String, line: UInt = #line) throws {
+        let actual = try JSONSerialization.jsonObject(with: XCTUnwrap(data, line: line))
+        let expected = try JSONSerialization.jsonObject(with: Data(expected.utf8))
+
+        XCTAssertEqual(actual as? NSDictionary, expected as? NSDictionary, line: line)
+    }
+
+    func testJSONReadsAndWritesNestedObject() throws {
+        let json = #"{"name":"Alps","stops":[{"city":"Bern"}]}"#
+        let trip = try Request(data: Data(json.utf8)).json(Trip.self)
+
+        XCTAssertEqual(trip, Trip(name: "Alps", stops: [Trip.Stop(city: "Bern")]))
+        try assertJSON(Response(trip, status: .success).data, json)
+    }
+
+    func testReadingJSONIgnoresUnknownFieldsAndReadsMissingOptionalFieldsAsNil() throws {
+        let json = #"{"theme":{"dark":true},"volume":3,"levels":[]}"#
+
+        XCTAssertEqual(
+            try Request(data: Data(json.utf8)).json(Settings.self),
+            Settings(name: nil, volume: 3, levels: [])
+        )
+    }
+
+    func testReadingJSONAcceptsNull() throws {
+        let json = #"{"name":null,"volume":3,"levels":[null]}"#
+
+        XCTAssertEqual(
+            try Request(data: Data(json.utf8)).json(Settings.self),
+            Settings(name: nil, volume: 3, levels: [nil])
+        )
+    }
+
+    func testWritingJSONKeepsNilInDictionary() throws {
+        let levels: [String: Int?] = ["left": 1, "right": nil]
+        let expected = #"{"left":1,"right":null}"#
+
+        try assertJSON(Response(levels, status: .success).data, expected)
+        try assertJSON(Event(levels)?.data, expected)
+    }
+
+    func testWritingJSONIncludesDefaultValuesAndLeavesOutNilFields() throws {
+        let expected = #"{"volume":5,"levels":[1,null]}"#
+
+        try assertJSON(Response(Settings(), status: .success).data, expected)
+        try assertJSON(Event(Settings())?.data, expected)
+    }
+
     private func date(fromJSON json: String) throws -> Date {
         try Request(data: Data(json.utf8)).json([Date].self)[0]
     }
@@ -23,13 +86,6 @@ final class PeregrineTests: XCTestCase {
             1_798_453_230.123,
             accuracy: 0.0001
         )
-    }
-
-    func testJSONReadsDateThatPeregrineWrote() throws {
-        let date = Date(timeIntervalSince1970: 1_798_453_230)
-
-        XCTAssertEqual(try Response([date], status: .success).json([Date].self), [date])
-        XCTAssertEqual(try XCTUnwrap(Event([date])).json([Date].self), [date])
     }
 
     func testJavaScriptDateComesBackUnchanged() throws {

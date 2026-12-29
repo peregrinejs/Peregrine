@@ -205,7 +205,12 @@ internal final class RPCServer: Server, ServerProtocol {
             return
         }
 
-        function(call)
+        do {
+            try function(call)
+        } catch {
+            log("Function '\(functionKey)' failed: \(String(reflecting: error))", level: .error)
+            call.fail(error.message)
+        }
     }
 
     private func subscribe(
