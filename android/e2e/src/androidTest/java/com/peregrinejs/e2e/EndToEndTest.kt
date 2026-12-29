@@ -139,7 +139,6 @@ class EndToEndTest {
         )
         assertEquals(2, events.subscriptionCount.value)
 
-        // The iframe gets an event, but has no time to ask for the next one.
         run(
             """
             await client.sendSoon();

@@ -9,8 +9,6 @@ extension RPCServer {
 
         internal init(request: URLRequest) throws {
             let url = request.url! // swiftlint:disable:this force_unwrapping
-            // Skip the leading slash. A missing name becomes an empty string,
-            // which is handled like any other unknown name.
             var components = url.pathComponents.dropFirst().makeIterator()
             let namespace = components.next() ?? ""
 
