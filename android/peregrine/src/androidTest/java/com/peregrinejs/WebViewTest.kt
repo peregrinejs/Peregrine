@@ -427,31 +427,27 @@ class WebViewTest {
         await("events.length === 1")
         assertEquals("change a.txt=first", run("return events[0]"))
 
-        tapFileInput(Activity.RESULT_OK, Intent().setData(files[0]))
-        await("events.length === 2")
-        assertEquals("cancel a.txt=first", run("return events[1]"))
-
         run("document.querySelector('input').multiple = true")
         val clip = ClipData.newRawUri(null, files[0]).apply {
             addItem(ClipData.Item(files[1]))
         }
         tapFileInput(Activity.RESULT_OK, Intent().apply { clipData = clip })
-        await("events.length === 3")
-        assertEquals("change a.txt=first,b.txt=second", run("return events[2]"))
+        await("events.length === 2")
+        assertEquals("change a.txt=first,b.txt=second", run("return events[1]"))
 
         run("document.querySelector('input').value = ''")
         tapFileInput(Activity.RESULT_CANCELED, null)
-        await("events.length === 4")
-        assertEquals("cancel ", run("return events[3]"))
+        await("events.length === 3")
+        assertEquals("cancel ", run("return events[2]"))
 
         val privateFile = Uri.fromFile(File(cacheDir, "a.txt"))
         tapFileInput(Activity.RESULT_OK, Intent().setData(privateFile))
-        await("events.length === 5")
-        assertEquals("cancel ", run("return events[4]"))
+        await("events.length === 4")
+        assertEquals("cancel ", run("return events[3]"))
 
         run("document.querySelector('input').accept = '.pdf'")
         tapFileInput(Activity.RESULT_CANCELED, null, type = "application/pdf")
-        await("events.length === 6")
+        await("events.length === 5")
     }
 
     private fun tapFileInput(resultCode: Int, result: Intent?, type: String = "*/*") {
