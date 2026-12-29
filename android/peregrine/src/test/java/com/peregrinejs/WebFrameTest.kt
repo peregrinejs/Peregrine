@@ -194,6 +194,7 @@ class WebFrameTest {
 
         assertTrue(shadowView.wasDestroyCalled())
         assertNull(view.parent)
+        assertSame(RuntimeEnvironment.getApplication(), (view.context as MutableContextWrapper).baseContext)
         assertEquals(0, count.subscriptionCount.value)
         assertTrue(client.isDisconnected)
         assertEquals(listOf("""{"type":"event","id":"1","status":"next","data":5}"""), client.received)

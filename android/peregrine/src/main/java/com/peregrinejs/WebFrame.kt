@@ -109,10 +109,10 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
         forgetFileChooser()
 
         val webView = _webView ?: return
-        _webView = null
 
         // A web view must leave its parent before it is destroyed.
-        (webView.parent as? ViewGroup)?.removeView(webView)
+        (webView.parent as? ViewGroup)?.let(::hide)
+        _webView = null
         webView.destroy()
     }
 
