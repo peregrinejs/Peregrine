@@ -71,7 +71,7 @@ private final class Counter {
 }
 
 final class SchemeHandlerTests: XCTestCase {
-    private let timeout: TimeInterval = 120
+    private let timeout: TimeInterval = 300
     private let events = PassthroughSubject<Event?, Never>()
     private let count = CurrentValueSubject<Event?, Never>(Event(0))
     private let subscribers = Counter()

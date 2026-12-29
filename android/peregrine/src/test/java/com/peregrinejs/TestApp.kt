@@ -1,6 +1,8 @@
 package com.peregrinejs
 
+import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.webkit.WebMessage
 import android.webkit.WebResourceRequest
@@ -12,14 +14,36 @@ import org.junit.Assert.assertEquals
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.fakes.RoboWebMessagePort
 import org.robolectric.shadow.api.Shadow
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
+/** Set up like in the README. */
+internal class TestActivity : FragmentActivity() {
+    companion object {
+        lateinit var createFrame: (Context) -> WebFrame
+    }
+
+    lateinit var frame: WebFrame
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        frame = createFrame(this)
+
+        val fragment = supportFragmentManager.findFragmentById(android.R.id.content) as? WebFrameFragment
+            ?: WebFrameFragment().also {
+                supportFragmentManager.beginTransaction().add(android.R.id.content, it).commit()
+            }
+
+        fragment.frame = frame
+    }
+}
+
 /**
- * An activity showing a [WebFrameFragment], set up like an app would.
+ * An activity showing a [WebFrameFragment].
  *
  * By default, it serves the web app in `src/test/assets/www/`.
  */
@@ -29,22 +53,20 @@ internal class TestApp(
     observables: RemoteObservables = emptyMap(),
     pathHandlers: Map<String, WebViewAssetLoader.PathHandler> = emptyMap(),
 ) {
-    val controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
-
-    private val frame = WebFrame(
-        controller.get(),
-        WebFrame.Configuration(baseUrl, functions, observables, pathHandlers)
-    )
+    val controller: ActivityController<TestActivity>
 
     init {
-        controller.get().supportFragmentManager.beginTransaction()
-            .add(android.R.id.content, WebFrameFragment(frame))
-            .commitNow()
+        TestActivity.createFrame = { context ->
+            WebFrame(context, WebFrame.Configuration(baseUrl, functions, observables, pathHandlers))
+        }
+        controller = Robolectric.buildActivity(TestActivity::class.java).setup()
         idle()
     }
 
-    val webView: android.webkit.WebView = frame.webView
-    val shadowWebView: ShadowMessagingWebView = Shadow.extract(webView)
+    val webView: android.webkit.WebView
+        get() = controller.get().frame.webView
+    val shadowWebView: ShadowMessagingWebView
+        get() = Shadow.extract(webView)
 
     /** Runs everything that is waiting for the main thread. */
     fun idle() = shadowOf(Looper.getMainLooper()).idle()
