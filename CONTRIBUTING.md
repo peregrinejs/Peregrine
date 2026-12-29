@@ -32,6 +32,14 @@ xcodebuild test -scheme Peregrine -destination "id=$(scripts/ios-simulator.sh)"
 (cd ios && swiftlint --strict .)
 ```
 
+One test expects something else in a release build, so also run it in one:
+
+```sh
+xcodebuild test -scheme Peregrine -destination "id=$(scripts/ios-simulator.sh)" \
+  -configuration Release ENABLE_TESTABILITY=YES \
+  -only-testing:PeregrineTests/WebFrameTests/testCanBeInspectedOnlyInDebugBuild
+```
+
 `scripts/ios-simulator.sh` picks an available iPhone simulator.
 
 `swift build` and `swift test` do not work on a Mac, because the library uses

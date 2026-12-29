@@ -102,6 +102,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
         env:
           TEST_RUNNER_CI: 'true' # Xcode passes this to the tests as CI
+      - name: Test that release builds cannot be inspected
+        run: |
+          simulator=$(scripts/ios-simulator.sh)
+          xcodebuild test \
+            -scheme Peregrine \
+            -configuration Release \
+            -destination "id=$simulator" \
+            -only-testing:PeregrineTests/WebFrameTests/testCanBeInspectedOnlyInDebugBuild \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_TESTABILITY=YES
 
   web:
     name: Web
