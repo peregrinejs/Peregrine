@@ -1,0 +1,4 @@
+body: Embedded pages of another origin, such as sandboxed iframes, can no longer call native functions or subscribe to observables. Android already blocked this.
+time: 2026-12-28T16:16:10.622828-07:00
+custom:
+    Platforms: iOS
