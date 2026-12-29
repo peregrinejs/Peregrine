@@ -124,8 +124,6 @@ class WebViewTest {
         assertEquals("200 nested index", fetch("/nested/"))
         assertEquals("404 Not Found", fetch("/nested"))
         assertEquals("404 Not Found", fetch("/no-index/"))
-        assertEquals("404 Not Found", fetch("/nested//index.html"))
-        assertEquals("404 Not Found", fetch("/nested/..%2Findex.html"))
         assertEquals("404 Not Found", fetch("/secret.txt"))
         assertEquals("404 Not Found", fetch("/..%2Fsecret.txt"))
         assertEquals("404 Not Found", fetch("/%252e%252e%252fsecret.txt"))

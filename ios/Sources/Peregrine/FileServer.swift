@@ -12,40 +12,41 @@ internal final class FileServer: Server, ServerProtocol {
         usingHandler handler: ServerResponseHandler
     ) {
         let url = request.url! // swiftlint:disable:this force_unwrapping
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        let path = normalize(path: components?.path ?? url.path)
+        let fileURL = configuration.baseURL.appendingPathComponent(
+            path,
+            isDirectory: false
+        )
 
         respondWithFile(
             to: request,
-            path: path(of: url),
+            fileURL: fileURL,
             usingHandler: handler
         )
     }
 
     internal func stopResponding(to _: ServerResponseHandler) {}
 
-    private func path(of url: URL) -> String {
-        let path = URLComponents(url: url, resolvingAgainstBaseURL: true)?.path ?? url.path
+    private func normalize(path: String) -> String {
+        guard let lastCharacter = path.last else {
+            return path
+        }
 
-        return path.isEmpty || path.hasSuffix("/") ? "\(path)index.html" : path
-    }
-
-    private func isExact(_ path: String) -> Bool {
-        return path.trimmingCharacters(in: ["/"])
-            .split(separator: "/", omittingEmptySubsequences: false)
-            .allSatisfy { !["", ".", ".."].contains($0) }
+        switch lastCharacter {
+        case "/":
+            return "\(path)index.html"
+        default:
+            return path
+        }
     }
 
     private func respondWithFile(
         to request: URLRequest,
-        path: String,
+        fileURL: URL,
         usingHandler handler: ServerResponseHandler
     ) {
-        let fileURL = configuration.baseURL.appendingPathComponent(
-            path,
-            isDirectory: false
-        )
-
         guard
-            isExact(path),
             let file = fileURL.resolved(inside: configuration.baseURL),
             let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
         else {

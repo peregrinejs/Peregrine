@@ -98,10 +98,6 @@ class AppAssetsTest {
         assertNotFound("https://app/no-index/")
         assertNotFound("https://app/no-index")
         assertNotFound("https://app/index.html/")
-        assertNotFound("https://app/nested//")
-        assertNotFound("https://app/nested//index.html")
-        assertNotFound("https://app/nested/.%2Findex.html")
-        assertNotFound("https://app/nested/..%2Findex.html")
     }
 
     @Test

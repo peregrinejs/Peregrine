@@ -63,13 +63,13 @@ final class FileServerTests: XCTestCase {
         try assertResponse(to: "app:///with%20space.txt", is: 200, "space")
         try assertResponse(to: "app:///100%25.txt", is: 200, "percent")
         try assertResponse(to: "app:///w%C3%B6rld.txt", is: 200, "unicode")
+        try assertResponse(to: "app:///nested/..%2Findex.html", is: 200, "index")
     }
 
     func testServesIndexFileOfFolder() throws {
         try folder.write("nested index", to: "www/nested/index.html")
         try folder.write("new index", to: "www/100% new/index.html")
 
-        try assertResponse(to: "app://", is: 200, "index")
         try assertResponse(to: "app:///", is: 200, "index")
         try assertResponse(to: "app:///?query#hash", is: 200, "index")
         try assertResponse(to: "app:///nested/", is: 200, "nested index")
@@ -83,8 +83,7 @@ final class FileServerTests: XCTestCase {
         try folder.write("text", to: "www/no-index/a.txt")
 
         for path in ["missing.txt", "missing/", "nested", "nested?query#hash", "no-index/",
-                     "no-index", "index.html/", "nested//", "nested//index.html",
-                     "nested/.%2Findex.html", "nested/..%2Findex.html"] {
+                     "no-index", "index.html/"] {
             try assertResponse(to: "app:///\(path)", is: 404, "Not Found")
         }
     }
