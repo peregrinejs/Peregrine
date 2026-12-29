@@ -360,7 +360,7 @@ class WebViewTest {
     fun givesPickedFilesToFileInput() {
         val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val files = listOf("a.txt" to "first", "b.txt" to "second").map { (name, text) ->
-            Uri.fromFile(File(cacheDir, name).apply { writeText(text) })
+            TestFileProvider.uri(File(cacheDir, name).apply { writeText(text) })
         }
         run(
             """
@@ -400,6 +400,11 @@ class WebViewTest {
         tapFileInput(Activity.RESULT_CANCELED, null)
         await("events.length === 4")
         assertEquals("cancel ", run("return events[3]"))
+
+        // A picker app must not make the page read the app's own files.
+        tapFileInput(Activity.RESULT_OK, Intent().setData(Uri.fromFile(File(cacheDir, "a.txt"))))
+        await("events.length === 5")
+        assertEquals("cancel ", run("return events[4]"))
     }
 
     /** Taps the input in the top left corner, and answers the picker that it opens. */

@@ -60,6 +60,8 @@ class WebFrameFragment() : Fragment() {
 
     override fun onDestroyView() {
         fileChooser.cancel()
+        // Another fragment may already show the frame.
+        if (frame.fileChooser === fileChooser) frame.fileChooser = null
         super.onDestroyView()
     }
 }

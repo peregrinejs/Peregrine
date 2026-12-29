@@ -108,6 +108,28 @@ class FileInputTest {
     }
 
     @Test
+    fun `gives the page only files that the picker app may share`() {
+        val privateFile = Uri.parse("file:///data/data/com.example/files/secret.txt")
+
+        pick(tap(), Activity.RESULT_OK, Intent().setData(privateFile))
+        assertEquals(listOf<List<Uri>?>(null), answers)
+
+        val clip = ClipData.newRawUri(null, privateFile).apply { addItem(ClipData.Item(file)) }
+        pick(tap(mode = FileChooserParams.MODE_OPEN_MULTIPLE), Activity.RESULT_OK, Intent().apply { clipData = clip })
+        assertEquals(listOf(null, listOf(file)), answers)
+    }
+
+    @Test
+    fun `lets go of the fragment when its view goes away`() {
+        val manager = app.controller.get().supportFragmentManager
+        val frame = app.controller.get().frame
+
+        manager.beginTransaction().detach(manager.fragments.single()).commitNow()
+
+        assertNull(frame.fileChooser)
+    }
+
+    @Test
     fun `answers when no app can pick files`() {
         shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
 

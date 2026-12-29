@@ -2,6 +2,7 @@ package com.peregrinejs
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
@@ -66,9 +67,11 @@ private val ActivityResult.uris: Array<Uri>?
     get() {
         val intent = data?.takeIf { resultCode == Activity.RESULT_OK } ?: return null
         val clip = intent.clipData
+        val uris = if (clip != null) List(clip.itemCount) { clip.getItemAt(it).uri } else listOf(intent.data)
 
-        return if (clip != null)
-            Array(clip.itemCount) { clip.getItemAt(it).uri }
-        else
-            intent.data?.let { arrayOf(it) }
+        // The answer comes from another app, and a `file:` URI could name a private file of this app.
+        return uris.filterNotNull()
+            .filter { it.scheme == ContentResolver.SCHEME_CONTENT }
+            .takeIf { it.isNotEmpty() }
+            ?.toTypedArray()
     }
