@@ -39,6 +39,11 @@ class EndToEndTest {
                 functions = mapOf(
                     "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
                     "fail" to { call -> call.fail("It is broken", "BROKEN") },
+                    "throwError" to { _ -> error("It is broken") },
+                    "respondAndThrow" to { call ->
+                        call.respond("First")
+                        error("Too late")
+                    },
                     "send" to { call ->
                         for (number in 1..3) events.tryEmit(Event(number))
                         call.respond()
@@ -65,6 +70,27 @@ class EndToEndTest {
         assertEquals(
             "BROKEN: It is broken",
             run("return await client.fail().catch(({ code, message }) => code + ': ' + message)")
+        )
+    }
+
+    @Test
+    fun functionThatThrowsFailsItsCall() {
+        assertEquals(
+            "null,It is broken,Hello, again!",
+            run(
+                """
+                const error = await client.throwError().catch(error => error);
+                return [error.code, error.message, await client.greet('again')].map(String).join();
+                """
+            )
+        )
+    }
+
+    @Test
+    fun functionThatRespondsAndThenThrowsKeepsItsResponse() {
+        assertEquals(
+            "First,Hello, again!",
+            run("return [await client.respondAndThrow(), await client.greet('again')].join()")
         )
     }
 

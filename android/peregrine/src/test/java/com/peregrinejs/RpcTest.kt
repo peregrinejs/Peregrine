@@ -10,10 +10,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLog
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
@@ -527,22 +529,35 @@ class RpcTest {
     }
 
     @Test
-    fun `an exception thrown by a function is not caught`() {
-        val app = TestApp(functions = mapOf("greet" to { call -> call.request.json<Person>() }))
-        val client = app.connect()
-        val uncaught = mutableListOf<Throwable>()
-        val thread = Thread.currentThread()
-        val handler = thread.uncaughtExceptionHandler
-        thread.setUncaughtExceptionHandler { _, e -> uncaught += e }
+    fun `a function that throws fails its call and logs the error`() {
+        val errors = mapOf(
+            IllegalStateException("No camera") to "No camera",
+            IllegalStateException() to "Error",
+            CancellationException("Stopped") to "Stopped",
+            NotImplementedError("Later") to "Later",
+        )
 
-        try {
-            client.send("""{"type":"invoke","id":"1","function":"greet","data":{}}""")
-        } finally {
-            thread.uncaughtExceptionHandler = handler
+        for ((error, message) in errors) {
+            ShadowLog.clear()
+
+            assertReply(
+                """{"type":"response","id":"1","status":"error","error":{"message":"$message"}}""",
+                """{"type":"invoke","id":"1","function":"takePhoto"}""",
+                mapOf("takePhoto" to { _ -> throw error })
+            )
+
+            assertEquals(error, ShadowLog.getLogsForTag("Peregrine").single().throwable)
         }
+    }
 
-        assertTrue(uncaught.single() is SerializationException)
-        assertMessages(emptyList(), client.received)
+    @Test
+    fun `a function that throws because of its data fails with a message about it`() {
+        val client = TestApp(functions = mapOf("greet" to { call -> call.request.json<Person>() })).connect()
+
+        client.send("""{"type":"invoke","id":"1","function":"greet","data":{}}""")
+
+        val error = Json.parseToJsonElement(client.received.single()).jsonObject.getValue("error").jsonObject
+        assertTrue("$error", "'name'" in error.getValue("message").jsonPrimitive.content)
     }
 
     @Test
