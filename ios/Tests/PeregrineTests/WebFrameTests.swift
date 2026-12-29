@@ -227,4 +227,22 @@ final class WebFrameTests: XCTestCase {
         XCTAssertNotNil(shown)
         XCTAssertTrue(webView(in: window) === shown)
     }
+
+    func testPageCanStopLoading() throws {
+        try folder.write(
+            """
+            <script>
+                const invoke = () =>
+                    fetch('peregrine:///__rpc__/invoke/page', { method: 'POST' });
+                stop();
+                invoke();
+            </script>
+            """,
+            to: "www/index.html"
+        )
+        let frame = makeFrame()
+
+        waitForPage { show(frame.view) }
+        waitForPage { frame.webView.evaluateJavaScript("invoke(); null") }
+    }
 }
