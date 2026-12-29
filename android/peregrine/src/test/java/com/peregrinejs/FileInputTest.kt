@@ -24,11 +24,15 @@ class FileInputTest {
     private val otherFile = Uri.parse("content://files/2")
     private val answers = mutableListOf<List<Uri>?>()
 
-    private fun tap(mode: Int = FileChooserParams.MODE_OPEN, accept: List<String> = listOf("")): Intent? {
+    private fun tap(
+        mode: Int = FileChooserParams.MODE_OPEN,
+        accept: List<String> = listOf(""),
+        isCaptureEnabled: Boolean = false,
+    ): Intent? {
         val isHandled = shadowOf(app.webView).webChromeClient.onShowFileChooser(
             app.webView,
             { uris -> answers += uris?.toList() },
-            TestFileChooserParams(mode, accept),
+            TestFileChooserParams(mode, accept, isCaptureEnabled),
         )
         assertTrue(isHandled)
 
@@ -114,6 +118,32 @@ class FileInputTest {
         val clip = ClipData.newRawUri(null, privateFile).apply { addItem(ClipData.Item(file)) }
         pick(tap(mode = FileChooserParams.MODE_OPEN_MULTIPLE), Activity.RESULT_OK, Intent().apply { clipData = clip })
         assertEquals(listOf(null, listOf(file)), answers)
+
+        val privateClip = ClipData.newRawUri(null, privateFile).apply { addItem(ClipData.Item(privateFile)) }
+        pick(
+            tap(mode = FileChooserParams.MODE_OPEN_MULTIPLE),
+            Activity.RESULT_OK,
+            Intent().apply { clipData = privateClip },
+        )
+        assertEquals(listOf(null, listOf(file), null), answers)
+    }
+
+    @Test
+    fun `opens the file picker for an input with capture`() {
+        val picker = tap(accept = listOf("image/*"), isCaptureEnabled = true)
+
+        assertEquals(Intent.ACTION_GET_CONTENT, picker?.action)
+        assertEquals("image/*", picker?.type)
+    }
+
+    @Test
+    fun `cancels a request when the next one comes first`() {
+        tap()
+        val picker = tap()
+        assertEquals(listOf<List<Uri>?>(null), answers)
+
+        pick(picker, Activity.RESULT_OK, Intent().setData(file))
+        assertEquals(listOf(null, listOf(file)), answers)
     }
 
     @Test
@@ -186,10 +216,11 @@ class FileInputTest {
 private class TestFileChooserParams(
     private val mode: Int,
     private val acceptTypes: List<String>,
+    private val isCaptureEnabled: Boolean,
 ) : FileChooserParams() {
     override fun getMode() = mode
     override fun getAcceptTypes() = acceptTypes.toTypedArray()
-    override fun isCaptureEnabled() = false
+    override fun isCaptureEnabled() = isCaptureEnabled
     override fun getTitle(): CharSequence? = null
     override fun getFilenameHint(): String? = null
     override fun createIntent() = throw UnsupportedOperationException()

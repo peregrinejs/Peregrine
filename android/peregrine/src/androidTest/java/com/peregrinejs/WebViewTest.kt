@@ -404,13 +404,17 @@ class WebViewTest {
         tapFileInput(Activity.RESULT_OK, Intent().setData(privateFile))
         await("events.length === 5")
         assertEquals("cancel ", run("return events[4]"))
+
+        run("document.querySelector('input').accept = '.pdf'")
+        tapFileInput(Activity.RESULT_CANCELED, null, type = "application/pdf")
+        await("events.length === 6")
     }
 
-    private fun tapFileInput(resultCode: Int, result: Intent?) {
+    private fun tapFileInput(resultCode: Int, result: Intent?, type: String = "*/*") {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val filter = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            addDataType("*/*")
+            addDataType(type)
         }
         val picker = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(resultCode, result), true)
 
