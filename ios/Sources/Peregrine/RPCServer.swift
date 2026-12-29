@@ -68,8 +68,6 @@ internal final class RPCServer: Server, ServerProtocol {
     private func isAllowed(_ operation: Operation, from request: URLRequest) -> Bool {
         switch operation {
         case .invoke, .subscribe, .unsubscribe:
-            // CORS only hides the response from other origins. Requests without CORS
-            // have no origin.
             return request.value(forHTTPHeaderField: "Origin") == configuration.allowedOrigin
         case .user:
             return true
