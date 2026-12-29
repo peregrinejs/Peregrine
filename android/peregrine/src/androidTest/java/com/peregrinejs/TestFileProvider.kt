@@ -9,7 +9,6 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import java.io.File
 
-/** Shares the files in the cache folder, like a picker app shares what the user picked. */
 class TestFileProvider : ContentProvider() {
     companion object {
         fun uri(file: File): Uri = Uri.parse("content://com.peregrinejs.test.files/${file.name}")

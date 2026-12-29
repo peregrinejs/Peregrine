@@ -2,7 +2,6 @@
 import WebKit
 import XCTest
 
-/// Keeps the system's file picker instead of showing it, since the tests have no app.
 private final class PickerViewController: UIViewController {
     private(set) var picker: UIDocumentPickerViewController?
 
@@ -33,9 +32,6 @@ final class FileInputTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    /// Loads a page with a file input that writes its events to the page's title.
-    ///
-    /// Without a type to accept, the system first shows a menu that a test cannot use.
     private func load(input attributes: String = "") throws {
         try folder.write(
             """
@@ -61,7 +57,6 @@ final class FileInputTests: XCTestCase {
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.rootViewController = viewController
         viewController.view.addSubview(frame.webView)
-        // WebKit shows no picker from a view controller whose view is not in the window.
         window.isHidden = false
         frame.loadBaseURL()
         waitForTitle("loaded")
@@ -83,8 +78,7 @@ final class FileInputTests: XCTestCase {
         XCTAssertEqual(frame.webView.title, title)
     }
 
-    /// Opens the picker like a tap on the input does.
-    private func tapInput() -> UIDocumentPickerViewController {
+    private func tapInput() throws -> UIDocumentPickerViewController {
         let previous = viewController.picker
         frame.webView.evaluateJavaScript("document.querySelector('input').click()")
 
@@ -94,7 +88,7 @@ final class FileInputTests: XCTestCase {
         )
         wait(for: [presented], timeout: 120)
 
-        return viewController.picker! // swiftlint:disable:this force_unwrapping
+        return try XCTUnwrap(viewController.picker)
     }
 
     private func pick(_ urls: [URL], in picker: UIDocumentPickerViewController) {
@@ -105,13 +99,13 @@ final class FileInputTests: XCTestCase {
         let file = try write("first", to: "files/a.txt")
         try load()
 
-        let picker = tapInput()
+        let picker = try tapInput()
         XCTAssertFalse(picker.allowsMultipleSelection)
         pick([file], in: picker)
         waitForTitle("change:a.txt=first")
 
-        // The system's picker gives the page a new copy of the file each time.
-        pick([try write("first", to: "copies/a.txt")], in: tapInput())
+        let copy = try write("first", to: "copies/a.txt")
+        try pick([copy], in: tapInput())
         waitForTitle("change:a.txt=first; change:a.txt=first")
     }
 
@@ -122,7 +116,7 @@ final class FileInputTests: XCTestCase {
         ]
         try load(input: "multiple")
 
-        let picker = tapInput()
+        let picker = try tapInput()
         XCTAssertTrue(picker.allowsMultipleSelection)
         pick(files, in: picker)
 
@@ -134,7 +128,7 @@ final class FileInputTests: XCTestCase {
         let nested = try write("second", to: "files/sub/b.txt")
         try load(input: "webkitdirectory")
 
-        pick([nested.deletingLastPathComponent().deletingLastPathComponent()], in: tapInput())
+        try pick([nested.deletingLastPathComponent().deletingLastPathComponent()], in: tapInput())
 
         waitForTitle("change:files/a.txt=first,files/sub/b.txt=second")
     }
@@ -143,14 +137,14 @@ final class FileInputTests: XCTestCase {
         let file = try write("first", to: "files/a.txt")
         try load()
 
-        var picker = tapInput()
+        var picker = try tapInput()
         picker.delegate?.documentPickerWasCancelled?(picker)
         waitForTitle("cancel:")
 
-        pick([file], in: tapInput())
+        try pick([file], in: tapInput())
         waitForTitle("cancel:; change:a.txt=first")
 
-        picker = tapInput()
+        picker = try tapInput()
         picker.delegate?.documentPickerWasCancelled?(picker)
         waitForTitle("cancel:; change:a.txt=first; cancel:a.txt=first")
     }

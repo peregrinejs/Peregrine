@@ -12,7 +12,6 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultCaller
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 
-/** The system's file picker for `<input type="file">`. */
 internal class FileChooser(caller: ActivityResultCaller) {
     private var callback: ValueCallback<Array<Uri>>? = null
 
@@ -33,7 +32,6 @@ internal class FileChooser(caller: ActivityResultCaller) {
 
     fun cancel() = answer(null)
 
-    // The web view ignores every later click on the input until its callback is called.
     private fun answer(uris: Array<Uri>?) {
         val callback = callback
         this.callback = null
@@ -44,7 +42,6 @@ internal class FileChooser(caller: ActivityResultCaller) {
 private val FileChooserParams.intent: Intent
     get() {
         val types = acceptTypes.filter { it.isNotBlank() }.map { it.trim().mimeType }.distinct()
-        // A type that Android does not know cannot be filtered for.
         val known = types.filterNotNull().takeIf { it.size == types.size }.orEmpty()
 
         return Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -55,7 +52,6 @@ private val FileChooserParams.intent: Intent
         }
     }
 
-/** The MIME type for a value of the `accept` attribute, which is a type or an extension. */
 private val String.mimeType: String?
     get() =
         if (startsWith("."))

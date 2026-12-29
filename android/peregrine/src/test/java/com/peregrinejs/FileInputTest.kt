@@ -22,11 +22,8 @@ class FileInputTest {
     private val app = TestApp()
     private val file = Uri.parse("content://files/1")
     private val otherFile = Uri.parse("content://files/2")
-
-    /** What each tap on a file input got as its answer. */
     private val answers = mutableListOf<List<Uri>?>()
 
-    /** Taps a file input like the web view does, and returns the picker that was opened. */
     private fun tap(mode: Int = FileChooserParams.MODE_OPEN, accept: List<String> = listOf("")): Intent? {
         val isHandled = shadowOf(app.webView).webChromeClient.onShowFileChooser(
             app.webView,

@@ -383,7 +383,6 @@ class WebViewTest {
         await("events.length === 1")
         assertEquals("change a.txt=first", run("return events[0]"))
 
-        // The web view reports the same file again as cancelled.
         tapFileInput(Activity.RESULT_OK, Intent().setData(files[0]))
         await("events.length === 2")
         assertEquals("cancel a.txt=first", run("return events[1]"))
@@ -401,13 +400,12 @@ class WebViewTest {
         await("events.length === 4")
         assertEquals("cancel ", run("return events[3]"))
 
-        // A picker app must not make the page read the app's own files.
-        tapFileInput(Activity.RESULT_OK, Intent().setData(Uri.fromFile(File(cacheDir, "a.txt"))))
+        val privateFile = Uri.fromFile(File(cacheDir, "a.txt"))
+        tapFileInput(Activity.RESULT_OK, Intent().setData(privateFile))
         await("events.length === 5")
         assertEquals("cancel ", run("return events[4]"))
     }
 
-    /** Taps the input in the top left corner, and answers the picker that it opens. */
     private fun tapFileInput(resultCode: Int, result: Intent?) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val filter = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
@@ -425,7 +423,6 @@ class WebViewTest {
                 check(System.nanoTime() < deadline) { "The page got no tap" }
                 scenario.onActivity {
                     val time = SystemClock.uptimeMillis()
-                    // Scripts cannot open the picker: the web view only shows it for a tap by the user.
                     for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
                         val event = MotionEvent.obtain(time, time, action, 50f, 50f, 0)
                         frame.webView.dispatchTouchEvent(event)
