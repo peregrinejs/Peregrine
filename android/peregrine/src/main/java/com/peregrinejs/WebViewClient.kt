@@ -37,7 +37,7 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
     }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-        server.pageStarted()
+        server.pageShown()
         super.onPageStarted(view, url, favicon)
     }
 

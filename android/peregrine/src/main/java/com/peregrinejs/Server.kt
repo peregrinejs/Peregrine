@@ -21,7 +21,7 @@ internal class Server(private val frame: WebFrame) {
         }?.also { allowSkipping(request, it) }
     }
 
-    fun pageStarted() = rpcHandler.endOldConnections()
+    fun pageShown() = rpcHandler.pageShown()
 
     private fun handleAppUrl(url: Uri): WebResourceResponse? {
         return if (frame.configuration.local && frame.configuration.appUrl contains url)

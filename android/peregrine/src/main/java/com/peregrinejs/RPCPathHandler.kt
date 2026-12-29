@@ -6,16 +6,16 @@ import com.peregrinejs.ext.*
 
 internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.PathHandler {
     private var connections = emptyList<RPCConnection>()
-    private var oldConnections = emptyList<RPCConnection>()
+    private var connectionsToEnd = emptyList<RPCConnection>()
 
     fun pageRequested() {
         // The new page may connect before the web view reports that it is shown.
-        frame.webView.post { oldConnections = connections }
+        frame.webView.post { connectionsToEnd = connections }
     }
 
-    fun endOldConnections() {
-        oldConnections.forEach { it.end() }
-        oldConnections = emptyList()
+    fun pageShown() {
+        connectionsToEnd.forEach { it.end() }
+        connectionsToEnd = emptyList()
     }
 
     override fun handle(path: Path): WebResourceResponse {
