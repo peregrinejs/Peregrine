@@ -5,10 +5,7 @@ import java.net.URLConnection
 internal object MimeTypes {
     private const val DEFAULT = "application/octet-stream"
 
-    /**
-     * What the system knows depends on the Android version. Keep the list equal to
-     * `MimeType+init+forExtension.swift`.
-     */
+    // Keep equal to `MimeType+init+forExtension.swift`.
     private val webTypes = mapOf(
         ".html" to "text/html",
         ".htm" to "text/html",
@@ -43,7 +40,6 @@ internal object MimeTypes {
         ".pdf" to "application/pdf",
     )
 
-    /** @param extension The extension of a file, with the dot. */
     fun forExtension(extension: String): String =
         webTypes[extension.lowercase()]
             // This expects a URL, and some Android versions crash if a name has `#` before the extension.

@@ -1,8 +1,7 @@
 import UniformTypeIdentifiers
 
 extension MimeType {
-    /// The system does not know all of these, and names some differently than
-    /// Android. Keep the list equal to `MimeTypes.kt`.
+    // Keep equal to `MimeTypes.kt`.
     private static let webTypes: [String: MimeType] = [
         "html": .text("text/html"),
         "htm": .text("text/html"),
