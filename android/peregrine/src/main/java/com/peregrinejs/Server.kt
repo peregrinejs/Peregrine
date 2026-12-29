@@ -64,7 +64,7 @@ internal class Server(private val frame: WebFrame) {
     }
 
     private fun notFound(message: String) =
-        WebResourceResponses.NotFound(message, frame.configuration.peregrineHeaders)
+        WebResourceResponses.NotFound(message, frame.configuration.defaultHeaders)
 
     private fun allowAppOrigin(response: WebResourceResponse) {
         val name = "Access-Control-Allow-Origin"

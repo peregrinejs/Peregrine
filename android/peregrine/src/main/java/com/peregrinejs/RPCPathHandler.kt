@@ -21,7 +21,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
             "connect" -> handleConnect()
             else -> WebResourceResponses.NotFound(
                 "Unknown RPC operation: $operation",
-                frame.configuration.peregrineHeaders
+                frame.configuration.defaultHeaders
             )
         }
     }
@@ -35,7 +35,7 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
         // thread, so replacing the connection there means that none is sent halfway through.
         frame.webView.post(::replaceConnection)
 
-        return WebResourceResponses.OK(headers = frame.configuration.peregrineHeaders)
+        return WebResourceResponses.OK(headers = frame.configuration.defaultHeaders)
     }
 
     private fun replaceConnection() {
