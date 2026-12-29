@@ -116,24 +116,78 @@ final class WebFrameTests: XCTestCase {
         waitUntilFreed { webView }
     }
 
+    private func run(_ body: String, in frame: WebFrame) throws -> String? {
+        let done = expectation(description: "Script finished")
+        var result: Result<Any, Error>?
+        frame.webView.callAsyncJavaScript(body, in: nil, in: .page) {
+            result = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: timeout)
+
+        return try result?.get() as? String
+    }
+
+    private func waitForURL(_ url: String, in frame: WebFrame) {
+        let isShown = NSPredicate { _, _ in
+            frame.webView.url?.absoluteString == url && !frame.webView.isLoading
+        }
+        wait(for: [expectation(for: isShown, evaluatedWith: nil)], timeout: timeout)
+    }
+
+    func testAddsMissingSlashToFolder() throws {
+        try folder.write("nested index", to: "www/nested/index.html")
+        try folder.write("text", to: "www/nested/with space.txt")
+        try folder.write("new index", to: "www/100% new/index.html")
+        let frame = makeFrame()
+        waitForPage { show(frame.view) }
+
+        XCTAssertEqual(try run("return String((await fetch('/nested')).status)", in: frame), "404")
+        XCTAssertEqual(
+            try run(
+                """
+                const iframe = document.createElement('iframe');
+                iframe.src = '/100%25%20new?query#hash';
+                document.body.append(iframe);
+                const { contentWindow } = iframe;
+                while (!contentWindow.location.pathname.endsWith('/100%25%20new/') ||
+                    contentWindow.document.readyState !== 'complete') {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
+                return contentWindow.location.href + ' ' + contentWindow.document.body.innerText;
+                """,
+                in: frame
+            ),
+            "app:///100%25%20new/?query#hash new index"
+        )
+
+        frame.webView.evaluateJavaScript("location.href = '/nested?query#hash'; null")
+        waitForURL("app:///nested/?query#hash", in: frame)
+        XCTAssertEqual(try run("return document.body.innerText", in: frame), "nested index")
+        XCTAssertEqual(
+            try run("return (await fetch('with%20space.txt')).text()", in: frame),
+            "text"
+        )
+
+        frame.webView.evaluateJavaScript("history.back(); null")
+        waitForURL("app:///", in: frame)
+    }
+
     func testStreamsWebAssembly() throws {
         try folder.write("\u{0}asm\u{1}\u{0}\u{0}\u{0}", to: "www/module.wasm")
         let frame = makeFrame()
         waitForPage { show(frame.view) }
 
-        let done = expectation(description: "WebAssembly loaded")
-        frame.webView.callAsyncJavaScript(
-            """
-            const { module } = await WebAssembly.instantiateStreaming(fetch('/module.wasm'));
-            return String(module);
-            """,
-            in: nil,
-            in: .page
-        ) { result in
-            XCTAssertEqual(try? result.get() as? String, "[object WebAssembly.Module]", "\(result)")
-            done.fulfill()
-        }
-        wait(for: [done], timeout: timeout)
+        XCTAssertEqual(
+            try run(
+                """
+                const { module } = await WebAssembly.instantiateStreaming(fetch('/module.wasm'));
+                return String(module);
+                """,
+                in: frame
+            ),
+            "[object WebAssembly.Module]"
+        )
     }
 
     func testIsFreedAfterViewIsUsed() {

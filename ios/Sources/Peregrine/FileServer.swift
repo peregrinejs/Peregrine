@@ -1,6 +1,14 @@
 import Foundation
 
 internal final class FileServer: Server, ServerProtocol {
+    private static let addSlashPage = """
+    <script>
+        const url = new URL(location);
+        url.pathname += '/';
+        location.replace(url);
+    </script>
+    """
+
     internal let configuration: Configuration
 
     internal init(configuration: Configuration) {
@@ -12,7 +20,8 @@ internal final class FileServer: Server, ServerProtocol {
         usingHandler handler: ServerResponseHandler
     ) {
         let url = request.url! // swiftlint:disable:this force_unwrapping
-        let path = normalize(path: url.path)
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        let path = normalize(path: components?.path ?? url.path)
         let fileURL = configuration.baseURL.appendingPathComponent(
             path,
             isDirectory: false
@@ -49,6 +58,20 @@ internal final class FileServer: Server, ServerProtocol {
             let file = fileURL.resolved(inside: configuration.baseURL),
             let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
         else {
+            let indexURL = fileURL.appendingPathComponent("index.html")
+
+            if indexURL.resolved(inside: configuration.baseURL) != nil {
+                respondWithMessage(
+                    to: request,
+                    message: FileServer.addSlashPage,
+                    mimeType: .text("text/html"),
+                    statusCode: 404,
+                    usingHandler: handler
+                )
+
+                return
+            }
+
             log(
                 """
                 File not found at '\(fileURL.absoluteString)'. Server will \

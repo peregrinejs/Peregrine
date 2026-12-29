@@ -45,6 +45,9 @@ class AppAssetsTest {
         assertServes("index", "https://app/")
         assertServes("index", "https://app/?query#hash")
         assertServes("nested index", "https://app/nested/")
+        assertServes("nested index", "https://app/nested/?query#hash")
+        assertServes("nested index", "https://app/nested%2F")
+        assertServes("new index", "https://app/100%25%20new/")
     }
 
     @Test
@@ -90,7 +93,9 @@ class AppAssetsTest {
     fun `does not serve missing files or folders`() {
         assertNotFound("https://app/missing.txt")
         assertNotFound("https://app/missing/")
-        assertNotFound("https://app/nested")
+        assertNotFound("https://app/no-index/")
+        assertNotFound("https://app/no-index")
+        assertNotFound("https://app/index.html/")
     }
 
     @Test

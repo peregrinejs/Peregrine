@@ -66,8 +66,24 @@ final class FileServerTests: XCTestCase {
         try assertResponse(to: "app:///nested/..%2Findex.html", is: 200, "index")
     }
 
-    func testDoesNotServeMissingFiles() throws {
-        try assertResponse(to: "app:///missing.txt", is: 404, "Not Found")
+    func testServesIndexFileOfFolder() throws {
+        try folder.write("nested index", to: "www/nested/index.html")
+        try folder.write("new index", to: "www/100% new/index.html")
+
+        try assertResponse(to: "app:///", is: 200, "index")
+        try assertResponse(to: "app:///?query#hash", is: 200, "index")
+        try assertResponse(to: "app:///nested/", is: 200, "nested index")
+        try assertResponse(to: "app:///nested/?query#hash", is: 200, "nested index")
+        try assertResponse(to: "app:///nested%2F", is: 200, "nested index")
+        try assertResponse(to: "app:///100%25%20new/", is: 200, "new index")
+    }
+
+    func testDoesNotServeMissingFilesOrFolders() throws {
+        try folder.write("text", to: "www/no-index/a.txt")
+
+        for path in ["missing.txt", "missing/", "no-index/", "no-index", "index.html/"] {
+            try assertResponse(to: "app:///\(path)", is: 404, "Not Found")
+        }
     }
 
     func testDoesNotServeFilesOutsideFolder() throws {

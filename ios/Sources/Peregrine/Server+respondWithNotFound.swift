@@ -9,6 +9,7 @@ extension Server {
         respondWithMessage(
             to: request,
             message: message,
+            mimeType: .text(nil),
             statusCode: 404,
             usingHandler: handler
         )

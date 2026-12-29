@@ -11,6 +11,7 @@ internal class Server {
     internal func respondWithMessage(
         to request: URLRequest,
         message: String,
+        mimeType: MimeType,
         statusCode: Int,
         usingHandler handler: ServerResponseHandler
     ) {
@@ -18,7 +19,7 @@ internal class Server {
         let bytes = Data(message.utf8)
         let httpHeaders = headers()
             .merging(bytes.headers) { $1 }
-            .merging(MimeType.text(nil).headers) { $1 }
+            .merging(mimeType.headers) { $1 }
 
         let httpResponse = HTTPURLResponse(
             url: url,
