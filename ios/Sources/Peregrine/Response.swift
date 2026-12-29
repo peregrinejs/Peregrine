@@ -9,6 +9,10 @@ internal struct Response: Transferable {
     internal let type: TransferableType
     internal let data: Data
     internal let status: ResponseStatus
+}
+
+extension Response {
+    internal static let null = Response(type: .json, data: Data("null".utf8), status: .success)
 
     internal init(_ data: Data, status: ResponseStatus) {
         type = .data

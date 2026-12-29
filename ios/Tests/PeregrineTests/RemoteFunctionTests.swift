@@ -5,6 +5,7 @@ private final class ResponseRecorder: ServerResponseHandler {
     var id: ObjectIdentifier { ObjectIdentifier(self) }
     let isActive = true
     var statusCodes: [Int?] = []
+    var contentType: String?
     var body = Data()
 
     var text: String { String(bytes: body, encoding: .utf8) ?? "" }
@@ -12,6 +13,7 @@ private final class ResponseRecorder: ServerResponseHandler {
     func didReceive(response: URLResponse) {
         let response = response as? HTTPURLResponse
         statusCodes.append(response?.statusCode)
+        contentType = response?.value(forHTTPHeaderField: "Content-Type")
     }
 
     func didReceive(bytes: Data) {
@@ -53,6 +55,20 @@ final class RemoteFunctionTests: XCTestCase {
         server.respond(to: request, usingHandler: recorder)
 
         return recorder
+    }
+
+    func testFunctionRespondsWithoutValue() throws {
+        let recorder = try call { $0.respond() }
+
+        XCTAssertEqual(recorder.contentType, "application/json; charset=utf-8")
+        XCTAssertEqual(recorder.text, "null")
+    }
+
+    func testFunctionRespondsWithEmptyData() throws {
+        let recorder = try call { $0.respond(with: Data()) }
+
+        XCTAssertEqual(recorder.contentType, "application/octet-stream")
+        XCTAssertEqual(recorder.body, Data())
     }
 
     func testFunctionThatThrowsFailsItsCall() throws {

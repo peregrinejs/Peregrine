@@ -1,0 +1,4 @@
+body: '**Breaking:** If a native function calls `respond()` without a value, your web app now gets `null` on iOS, as on Android. Before, it got an empty `ArrayBuffer`. A function that responds with empty `Data` still sends an empty `ArrayBuffer`.'
+time: 2026-12-29T13:05:58.110613-07:00
+custom:
+    Platforms: iOS

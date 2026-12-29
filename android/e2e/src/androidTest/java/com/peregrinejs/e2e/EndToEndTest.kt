@@ -74,6 +74,11 @@ class EndToEndTest {
     }
 
     @Test
+    fun functionThatRespondsWithoutValueReturnsNull() {
+        assertEquals("null", run("return String(await client.send())"))
+    }
+
+    @Test
     fun functionThatThrowsFailsItsCall() {
         assertEquals(
             "null,It is broken,Hello, again!",
