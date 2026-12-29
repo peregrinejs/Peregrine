@@ -186,10 +186,11 @@ class PathHandlersTest {
     }
 
     @Test
-    fun `a handler can return nothing`() {
+    fun `a file is not found if its handler returns nothing`() {
         val app = TestApp(pathHandlers = mapOf("/photos/" to WebViewAssetLoader.PathHandler { null }))
+        val url = "https://peregrine/__user__/photos/a.txt"
 
-        assertEquals(404, app.request("https://peregrine/__user__/photos/a.txt")?.statusCode)
+        assertNotFound(app, url, "No path handler found for URL: $url.")
     }
 
     @Test
