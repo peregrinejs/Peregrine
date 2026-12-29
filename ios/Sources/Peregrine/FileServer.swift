@@ -12,40 +12,43 @@ internal final class FileServer: Server, ServerProtocol {
         usingHandler handler: ServerResponseHandler
     ) {
         let url = request.url! // swiftlint:disable:this force_unwrapping
-        let path = normalize(path: url.path)
-        let fileURL = configuration.baseURL.appendingPathComponent(
-            path,
-            isDirectory: false
-        )
 
         respondWithFile(
             to: request,
-            fileURL: fileURL,
+            path: path(of: url),
             usingHandler: handler
         )
     }
 
     internal func stopResponding(to _: ServerResponseHandler) {}
 
-    private func normalize(path: String) -> String {
-        guard let lastCharacter = path.last else {
-            return path
-        }
+    private func path(of url: URL) -> String {
+        // `URL.path` leaves out a slash at the end.
+        let path = URLComponents(url: url, resolvingAgainstBaseURL: true)?.path ?? url.path
 
-        switch lastCharacter {
-        case "/":
-            return "\(path)index.html"
-        default:
-            return path
-        }
+        return path.isEmpty || path.hasSuffix("/") ? "\(path)index.html" : path
+    }
+
+    /// The file system also finds files by names such as `a//b` and `a/../b`,
+    /// unlike Android, where only the exact name of a file works.
+    private func isExact(_ path: String) -> Bool {
+        return path.trimmingCharacters(in: ["/"])
+            .split(separator: "/", omittingEmptySubsequences: false)
+            .allSatisfy { !["", ".", ".."].contains($0) }
     }
 
     private func respondWithFile(
         to request: URLRequest,
-        fileURL: URL,
+        path: String,
         usingHandler handler: ServerResponseHandler
     ) {
+        let fileURL = configuration.baseURL.appendingPathComponent(
+            path,
+            isDirectory: false
+        )
+
         guard
+            isExact(path),
             let file = fileURL.resolved(inside: configuration.baseURL),
             let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
         else {
