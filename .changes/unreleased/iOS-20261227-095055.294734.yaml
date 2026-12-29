@@ -1,4 +1,0 @@
-body: Calling `alert()`, `confirm()` or `prompt()` no longer crashes the app. They now show standard system dialogs. Dialogs from an embedded page of another site say where they come from.
-time: 2026-12-27T09:50:55.294734-07:00
-custom:
-    Platforms: iOS

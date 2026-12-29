@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
 - **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`). Use a `StateFlow` to start each loop with the latest value.
 - **`pathHandlers`**: optional `WebViewAssetLoader.PathHandler`s, served to the web view under `https://peregrine/__user__/`.
 
-Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
+Links and forms that leave your web app are opened with an `ACTION_VIEW` intent instead of in the web view.
 
 ## Development
 

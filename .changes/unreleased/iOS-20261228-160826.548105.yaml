@@ -1,7 +1,0 @@
-body: |-
-    **Breaking:** `call.request.json(_:)` now reads dates as ISO 8601 text, so it can read a JavaScript `Date` and dates that Peregrine wrote. Before, it threw an error.
-      - Dates sent as numbers (seconds since January 1, 2001) no longer work. Pass the `Date` itself instead.
-      - Dates sent to the web app now include milliseconds.
-time: 2026-12-28T16:08:26.548105-07:00
-custom:
-    Platforms: iOS

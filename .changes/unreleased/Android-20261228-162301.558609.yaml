@@ -1,4 +1,0 @@
-body: Fetching a URL that no path handler serves now gives a response with status 404, as on iOS. Before, `fetch()` failed with a network error.
-time: 2026-12-28T16:23:01.558609-07:00
-custom:
-    Platforms: Android

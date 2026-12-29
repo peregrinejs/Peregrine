@@ -1,4 +1,0 @@
-body: A path handler such as `/photos/` is now also called for its own URL, `https://peregrine/__user__/photos/`, with an empty path. The slash at the end of the URL is optional. This already worked on iOS.
-time: 2026-12-27T10:18:23.8463-07:00
-custom:
-    Platforms: Android

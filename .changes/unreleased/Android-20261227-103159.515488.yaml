@@ -1,4 +1,0 @@
-body: Files in your web app with `#` in their name no longer crash the app on older Android versions, and web pages, images and other files with such names now get the right type.
-time: 2026-12-27T10:31:59.515488-07:00
-custom:
-    Platforms: Android

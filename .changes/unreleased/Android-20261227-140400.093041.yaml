@@ -1,4 +1,0 @@
-body: '`call.request.text` no longer throws an exception, which could crash the app, when a function is called with an object or array. It now returns the JSON text, as on iOS.'
-time: 2026-12-27T14:04:00.093041-07:00
-custom:
-    Platforms: Android

@@ -1,4 +1,0 @@
-body: Links that no installed app can open no longer crash the app, and pages in iframes now load inside the iframe instead of opening another app.
-time: 2026-12-27T09:48:26.179666-07:00
-custom:
-    Platforms: Android

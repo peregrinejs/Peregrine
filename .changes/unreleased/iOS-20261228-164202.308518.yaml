@@ -1,4 +1,0 @@
-body: Links to pages of your web app that open a new window, with `target="_blank"` or `window.open()`, now open in the same web view, as on Android. Before, nothing happened. `window.open()` with the address of another site now opens the browser. With a development server, links to another port of the same host now open in the browser too.
-time: 2026-12-28T16:42:02.308518-07:00
-custom:
-    Platforms: iOS
