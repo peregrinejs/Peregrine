@@ -1,7 +1,7 @@
 # Peregrine for iOS
 
 The Swift library that serves Peregrine Web Frames as SwiftUI views. Requires
-iOS 14 or later.
+iOS 15 or later.
 
 See the [root README](../README.md#install) to install it, and use the same
 version of [`@peregrine/web`](../web/README.md) in your web content.
