@@ -1,6 +1,7 @@
 package com.peregrinejs
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Instrumentation
 import android.content.ClipData
 import android.content.ContextWrapper
@@ -8,9 +9,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.webkit.WebResourceResponse
+import androidx.activity.OnBackPressedCallback
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentTransaction
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,6 +31,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,33 +57,39 @@ class WebViewTest {
     fun launch() {
         scenario = ActivityScenario.launch(FragmentActivity::class.java)
         scenario.onActivity { activity ->
-            val configuration = WebFrame.Configuration(
-                // Test assets are in the test app, not in the library
-                baseUrl = activity.assets.uri("www"),
-                functions = mapOf(
-                    "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
-                    "wait" to { call -> calls.add(call) },
-                ),
-                observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }),
-                pathHandlers = mapOf(
-                    "/images/" to ImagePathHandler(),
-                    "/assets/" to WebViewAssetLoader.AssetsPathHandler(activity),
-                ),
-            )
-            val context = object : ContextWrapper(activity) {
-                override fun startActivity(intent: Intent) {
-                    if (intent.scheme == "https") openedUrls.add(intent.dataString) else super.startActivity(intent)
-                }
-            }
-            frame = WebFrame(context, configuration)
+            frame = createFrame(activity)
 
             activity.supportFragmentManager.beginTransaction()
                 .add(android.R.id.content, WebFrameFragment(frame))
                 .commitNow()
         }
 
-        await("location.href === 'https://app/' && document.readyState === 'complete'")
+        awaitFirstPage()
     }
+
+    private fun createFrame(activity: Activity): WebFrame {
+        val configuration = WebFrame.Configuration(
+            // Test assets are in the test app, not in the library
+            baseUrl = activity.assets.uri("www"),
+            functions = mapOf(
+                "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
+                "wait" to { call -> calls.add(call) },
+            ),
+            observables = mapOf("count$" to MutableStateFlow(5).map { Event(it) }),
+            pathHandlers = mapOf(
+                "/images/" to ImagePathHandler(),
+                "/assets/" to WebViewAssetLoader.AssetsPathHandler(activity),
+            ),
+        )
+        val context = object : ContextWrapper(activity) {
+            override fun startActivity(intent: Intent) {
+                if (intent.scheme == "https") openedUrls.add(intent.dataString) else super.startActivity(intent)
+            }
+        }
+        return WebFrame(context, configuration)
+    }
+
+    private fun awaitFirstPage() = await("location.href === 'https://app/' && document.readyState === 'complete'")
 
     @After
     fun close() = scenario.close()
@@ -463,30 +477,281 @@ class WebViewTest {
         val picker = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(resultCode, result), true)
 
         try {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
             run("window.isTapped = false")
-
-            // The web view drops taps until it has drawn the page, which is slow in CI.
-            while (evaluate("isTapped", timeoutSeconds = 1) != "true") {
-                check(System.nanoTime() < deadline) { "The page got no tap" }
-                scenario.onActivity {
-                    val time = SystemClock.uptimeMillis()
-                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                        val event = MotionEvent.obtain(time, time, action, 50f, 50f, 0)
-                        frame.webView.dispatchTouchEvent(event)
-                        event.recycle()
-                    }
-                }
-                Thread.sleep(500)
-            }
-
-            while (picker.hits == 0) {
-                check(System.nanoTime() < deadline) { "No picker was opened" }
-                Thread.sleep(50)
-            }
+            tap(50f, 50f)
+            awaitTrue("Picker is opened", timeoutSeconds = 30) { picker.hits > 0 }
         } finally {
             instrumentation.removeMonitor(picker)
         }
+    }
+
+    @Test
+    fun backButtonGoesThroughHistory() {
+        openRoute("/settings")
+        openRoute("/settings/account")
+
+        pressBack()
+        await("location.pathname === '/settings'")
+        pressBack()
+        await("location.pathname === '/'")
+        awaitBackButton(taken = false)
+
+        tapPage()
+        evaluate("location.href = '/nested/index.html'")
+        await("location.pathname === '/nested/index.html' && document.readyState === 'complete'")
+        pressBack()
+        await("location.pathname === '/' && document.readyState === 'complete'")
+        awaitBackButton(taken = false)
+    }
+
+    @Test
+    fun backButtonFollowsHistoryOfPage() {
+        tapPage()
+        evaluate("location.hash = 'details'")
+        awaitBackButton(taken = true)
+
+        evaluate("history.back()")
+        awaitBackButton(taken = false)
+        evaluate("history.forward()")
+        awaitBackButton(taken = true)
+
+        evaluate("history.replaceState({}, '', '/replaced')")
+        pressBack()
+        await("location.href === 'https://app/'")
+        awaitBackButton(taken = false)
+    }
+
+    @Test
+    fun backKeyClosesDialogThenGoesBackThenLeavesApp() {
+        openRoute("/settings")
+        lateinit var dialog: AlertDialog
+        scenario.onActivity { dialog = AlertDialog.Builder(it).setMessage("Dialog").show() }
+        awaitTrue("Dialog has focus") { dialog.window!!.decorView.hasWindowFocus() }
+
+        pressBackKey()
+        awaitTrue("Dialog is closed") { !dialog.isShowing }
+        assertEquals("/settings", run("return location.pathname"))
+
+        awaitTrue("Page has focus") { frame.webView.hasWindowFocus() }
+        pressBackKey()
+        await("location.pathname === '/'")
+        awaitBackButton(taken = false)
+
+        pressBackKey()
+        awaitTrue("App is left") { scenario.state != Lifecycle.State.RESUMED }
+    }
+
+    @Test
+    fun backButtonRemovesFragmentOnBackStackFirst() {
+        openRoute("/settings")
+        scenario.onActivity { activity ->
+            val manager = activity.supportFragmentManager
+            manager.beginTransaction()
+                .add(android.R.id.content, Fragment(android.R.layout.simple_list_item_1))
+                .addToBackStack(null)
+                .commit()
+            manager.executePendingTransactions()
+        }
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+
+        pressBack()
+        awaitTrue("Fragment is removed") { fragmentCount() == 1 }
+        assertEquals("/settings", run("return location.pathname"))
+
+        pressBack()
+        await("location.pathname === '/'")
+        awaitBackButton(taken = false)
+    }
+
+    @Test
+    fun backButtonWorksAfterWebViewIsReplaced() {
+        openRoute("/settings")
+        val oldWebView = frame.webView
+        lateinit var fragment: Fragment
+
+        changeFragments {
+            fragment = it
+            detach(it)
+        }
+        awaitBackButton(taken = false)
+        scenario.onActivity { it.supportFragmentManager.beginTransaction().attach(fragment).commitNow() }
+        awaitFirstPage()
+        assertNotSame(oldWebView, frame.webView)
+        awaitBackButton(taken = false)
+
+        openRoute("/settings")
+        pressBack()
+        await("location.pathname === '/'")
+        awaitBackButton(taken = false)
+    }
+
+    @Test
+    fun backButtonGoesToWebAppOnTop() {
+        openRoute("/settings")
+        val firstFrame = frame
+        scenario.onActivity { frame = createFrame(it) }
+        val secondFrame = frame
+        changeFragments { add(android.R.id.content, WebFrameFragment(secondFrame), "second") }
+        awaitFirstPage()
+        awaitBackButton(taken = false)
+
+        openRoute("/account")
+        pressBack()
+        await("location.pathname === '/'")
+        awaitBackButton(taken = false)
+
+        frame = firstFrame
+        assertEquals("/settings", run("return location.pathname"))
+        removeFragment("second")
+        pressBack()
+        await("location.pathname === '/'")
+    }
+
+    @Test
+    fun passesBackButtonOnAfterIframeWentBack() {
+        run(
+            """
+            window.iframe = document.createElement('iframe');
+            iframe.src = '/nested/index.html';
+            document.body.append(iframe);
+            await new Promise(resolve => { iframe.onload = resolve });
+            """
+        )
+        tapPage()
+        run("iframe.contentWindow.location.hash = 'details'")
+        openRoute("/settings")
+
+        pressBack()
+        await("location.pathname === '/'")
+        pressBack()
+        await("iframe.contentWindow.location.hash === ''")
+        assertEquals("/", run("return location.pathname"))
+
+        val nextCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                isEnabled = false
+            }
+        }
+        scenario.onActivity { it.onBackPressedDispatcher.addCallback(nextCallback) }
+        // The fragment adds its callback again, which puts it before the other one.
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        awaitBackButton(taken = true)
+        scenario.onActivity { nextCallback.isEnabled = true }
+
+        pressBack()
+        awaitBackButton(taken = false)
+
+        openRoute("/settings")
+    }
+
+    @Test
+    fun backButtonIsFreeWhileFragmentIsHiddenOrCovered() {
+        openRoute("/settings")
+
+        changeFragments { hide(it) }
+        awaitBackButton(taken = false)
+        changeFragments { show(it) }
+        awaitBackButton(taken = true)
+
+        changeFragments { add(android.R.id.content, Fragment(android.R.layout.simple_list_item_1), "cover") }
+        awaitBackButton(taken = false)
+        scenario.onActivity { it.supportFragmentManager.findFragmentByTag("cover")!!.requireView().visibility = View.GONE }
+        awaitBackButton(taken = true)
+        removeFragment("cover")
+
+        scenario.onActivity { it.findViewById<View>(android.R.id.content).visibility = View.GONE }
+        awaitBackButton(taken = false)
+        scenario.onActivity { it.findViewById<View>(android.R.id.content).visibility = View.VISIBLE }
+        awaitBackButton(taken = true)
+
+        changeFragments { setMaxLifecycle(it, Lifecycle.State.STARTED) }
+        awaitBackButton(taken = false)
+        changeFragments { setMaxLifecycle(it, Lifecycle.State.RESUMED) }
+        awaitBackButton(taken = true)
+
+        assertEquals("/settings", run("return location.pathname"))
+    }
+
+    @Test
+    fun appCanHandleBackButtonItself() {
+        var presses = 0
+        scenario.onActivity { activity ->
+            activity.onBackPressedDispatcher.addCallback(activity, object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    presses++
+                }
+            })
+        }
+        openRoute("/settings")
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+
+        pressBack()
+
+        assertEquals(1, presses)
+        assertEquals("/settings", run("return location.pathname"))
+    }
+
+    private fun changeFragments(change: FragmentTransaction.(Fragment) -> Unit) = scenario.onActivity { activity ->
+        val manager = activity.supportFragmentManager
+        manager.beginTransaction().apply { change(manager.fragments.first()) }.commitNow()
+    }
+
+    private fun fragmentCount(): Int {
+        var count = 0
+        scenario.onActivity { count = it.supportFragmentManager.fragments.size }
+        return count
+    }
+
+    private fun removeFragment(tag: String) = scenario.onActivity { activity ->
+        val manager = activity.supportFragmentManager
+        manager.beginTransaction().remove(manager.findFragmentByTag(tag)!!).commitNow()
+    }
+
+    private fun openRoute(path: String) {
+        tapPage()
+        evaluate("history.pushState({}, '', '$path')")
+        awaitBackButton(taken = true)
+    }
+
+    /** The web view skips pages that the user did not touch when it goes back. */
+    private fun tapPage() {
+        run("window.isTapped = false; addEventListener('touchend', () => { isTapped = true }, { once: true })")
+        tap(frame.webView.width / 2f, frame.webView.height * 0.9f)
+    }
+
+    /** Taps until the page sets `isTapped`. */
+    private fun tap(x: Float, y: Float) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+
+        // The web view drops taps until it has drawn the page, which is slow in CI.
+        while (evaluate("isTapped", timeoutSeconds = 1) != "true") {
+            check(System.nanoTime() < deadline) { "The page got no tap" }
+            scenario.onActivity {
+                val time = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(time, time, action, x, y, 0)
+                    frame.webView.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+            }
+            Thread.sleep(500)
+        }
+    }
+
+    private fun pressBack() {
+        awaitBackButton(taken = true)
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    private fun pressBackKey() =
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+    private fun awaitBackButton(taken: Boolean) = awaitTrue("Back button taken: $taken") {
+        var isTaken = false
+        scenario.onActivity { isTaken = it.onBackPressedDispatcher.hasEnabledCallbacks() }
+        isTaken == taken
     }
 
     /** Connects like `web/src/AndroidConnection.ts`. */
@@ -529,11 +794,14 @@ class WebViewTest {
         return result.poll(timeoutSeconds, TimeUnit.SECONDS)
     }
 
-    private fun await(condition: String) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    private fun await(condition: String) =
+        awaitTrue(condition) { evaluate(condition, timeoutSeconds = 1) == "true" }
 
-        while (evaluate(condition, timeoutSeconds = 1) != "true") {
-            check(System.nanoTime() < deadline) { "Timed out: $condition" }
+    private fun awaitTrue(description: String, timeoutSeconds: Long = 10, isTrue: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+
+        while (!isTrue()) {
+            check(System.nanoTime() < deadline) { "Timed out: $description" }
             Thread.sleep(50)
         }
     }

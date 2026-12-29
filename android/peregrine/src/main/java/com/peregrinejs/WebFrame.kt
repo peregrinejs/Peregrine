@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class WebFrame(val context: Context, val configuration: Configuration) {
     class Configuration(
@@ -76,6 +77,8 @@ class WebFrame(val context: Context, val configuration: Configuration) {
 
     internal val isLoaded: Boolean
         get() = webView.url != null
+
+    internal val canGoBack = MutableStateFlow(false)
 
     internal lateinit var scope: LifecycleCoroutineScope
 

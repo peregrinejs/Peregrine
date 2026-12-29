@@ -72,6 +72,8 @@ Debug builds of your app let you inspect the web content with Chrome DevTools; r
 
 Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
 
+The system back button goes back in the history of your web app, and leaves the app from the first page.
+
 ## Development
 
 Run these from the `android/` directory with `ANDROID_HOME` set:
