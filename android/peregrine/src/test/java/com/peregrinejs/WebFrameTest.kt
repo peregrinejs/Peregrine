@@ -9,12 +9,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 class WebFrameTest {
@@ -89,6 +92,78 @@ class WebFrameTest {
         val fragment = manager.fragments.single()
         manager.beginTransaction().detach(fragment).commitNow()
         manager.beginTransaction().attach(fragment).commitNow()
+    }
+
+    @Test
+    fun `destroys the web view when the fragment's view is gone`() {
+        val removals = listOf<TestApp.() -> Unit>(
+            { controller.get().supportFragmentManager.run { beginTransaction().detach(fragments.single()).commitNow() } },
+            { controller.get().supportFragmentManager.run { beginTransaction().remove(fragments.single()).commitNow() } },
+            { controller.pause().stop().destroy() },
+        )
+
+        for (remove in removals) {
+            val app = TestApp()
+            val frame = app.controller.get().frame
+            val oldView = app.webView
+
+            app.remove()
+
+            assertTrue(shadowOf(oldView).wasDestroyCalled())
+            assertNull(oldView.parent)
+            assertThrows(IllegalStateException::class.java) { frame.webView }
+        }
+    }
+
+    @Test
+    fun `keeps the newer web view when another fragment showed the frame first`() {
+        val app = TestApp(functions = mapOf("greet" to { call -> call.respond("Hello!") }))
+        val frame = app.controller.get().frame
+        val manager = app.controller.get().supportFragmentManager
+        val oldFragment = manager.fragments.single()
+        val oldView = app.webView
+
+        manager.beginTransaction().add(android.R.id.content, WebFrameFragment(frame)).commitNow()
+        val newView = app.webView
+        manager.beginTransaction().remove(oldFragment).commitNow()
+        app.idle()
+
+        assertTrue(shadowOf(oldView).wasDestroyCalled())
+        assertFalse(shadowOf(newView).wasDestroyCalled())
+        assertSame(newView, app.webView)
+
+        val client = app.connect()
+        client.send("""{"type":"invoke","id":"1","function":"greet"}""")
+        assertEquals(listOf("""{"type":"response","id":"1","status":"success","data":"Hello!"}"""), client.received)
+    }
+
+    @Test
+    fun `ignores late answers and requests of a view that is gone`() {
+        val calls = mutableListOf<Call>()
+        val app = TestApp(functions = mapOf("wait" to { call -> calls += call }))
+        val manager = app.controller.get().supportFragmentManager
+        val fragment = manager.fragments.single()
+        val oldView = app.webView
+        val oldClient = app.connect()
+        oldClient.send("""{"type":"invoke","id":"1","function":"wait"}""")
+        val request = TestRequest("https://peregrine/__rpc__/connect/late", isForMainFrame = true, origin = "https://app")
+        val requestLate = {
+            thread { assertEquals(200, oldView.webViewClient.shouldInterceptRequest(oldView, request)?.statusCode) }
+                .join()
+        }
+
+        // The view goes away while the main thread has not handled the request yet.
+        requestLate()
+        manager.beginTransaction().detach(fragment).commitNow()
+        requestLate()
+        thread { calls.single().respond("late") }.join()
+        app.idle()
+        manager.beginTransaction().attach(fragment).commitNow()
+        thread { calls.single().respond("later") }.join()
+        app.idle()
+
+        assertEquals(emptyList<String>(), oldClient.received)
+        assertEquals(emptyList<ShadowMessagingWebView.PostedMessage>(), app.shadowWebView.postedMessages)
     }
 
     @Test

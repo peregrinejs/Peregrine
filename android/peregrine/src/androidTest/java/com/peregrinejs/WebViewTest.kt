@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -35,6 +36,7 @@ class WebViewTest {
     private lateinit var frame: WebFrame
     private val openedUrls = LinkedBlockingQueue<String>()
     private val calls = LinkedBlockingQueue<Call>()
+    private val imageRequests = AtomicInteger()
 
     @Before
     fun launch() {
@@ -347,6 +349,23 @@ class WebViewTest {
         scenario.onActivity { }
     }
 
+    @Test
+    fun stopsPageWhenFragmentIsRemoved() {
+        run("setInterval(() => fetch('https://peregrine/__user__/images/1x1.svg'), 100)")
+        while (imageRequests.get() < 3) Thread.sleep(50)
+        scenario.onActivity { activity ->
+            val manager = activity.supportFragmentManager
+            manager.beginTransaction().remove(manager.fragments.single()).commitNow()
+        }
+
+        // A request that was on its way may still arrive.
+        Thread.sleep(500)
+        val requests = imageRequests.get()
+        // A hidden page still runs its timers once a second.
+        Thread.sleep(3_000)
+        assertEquals(requests, imageRequests.get())
+    }
+
     /** Connects like `web/src/AndroidConnection.ts`. */
     private fun connect() {
         val result = run(
@@ -366,8 +385,9 @@ class WebViewTest {
         assertEquals("undefined", result)
     }
 
-    private class ImagePathHandler : WebViewAssetLoader.PathHandler {
+    private inner class ImagePathHandler : WebViewAssetLoader.PathHandler {
         override fun handle(path: String): WebResourceResponse {
+            imageRequests.incrementAndGet()
             val (width, height) = path.removeSuffix(".svg").split("x")
             val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$height"/>"""
 

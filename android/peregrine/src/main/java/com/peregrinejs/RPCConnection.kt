@@ -61,7 +61,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
 
     private fun send(message: Message) {
         val json = PeregrineJson.encodeToString(message.serialize())
-        frame.webView.post { if (isActive) channel.send(json) }
+        frame.post { if (isActive) channel.send(json) }
     }
 
     private fun receiveWebMessage(message: String?) {

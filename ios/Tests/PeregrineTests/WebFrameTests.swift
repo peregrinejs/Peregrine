@@ -11,6 +11,7 @@ final class WebFrameTests: XCTestCase {
     private var host: UIHostingController<WebFrameRepresentable>?
     private var pageCalled: XCTestExpectation?
     private var slowCall: Call?
+    private var subscriptionEnded: XCTestExpectation?
     private let count = CurrentValueSubject<Event?, Never>(Event(0))
 
     override func setUpWithError() throws {
@@ -58,7 +59,13 @@ final class WebFrameTests: XCTestCase {
                         }
                     }
                 ],
-                observables: ["count$": count.eraseToAnyPublisher()]
+                observables: [
+                    "count$": count
+                        .handleEvents(receiveCancel: { [weak self] in
+                            DispatchQueue.main.async { self?.subscriptionEnded?.fulfill() }
+                        })
+                        .eraseToAnyPublisher()
+                ]
             )
         )
     }
@@ -196,6 +203,27 @@ final class WebFrameTests: XCTestCase {
         waitForPage { shown.reload() }
     }
 
+    func testPageStopsWhenViewIsRemovedWhileFrameIsKept() throws {
+        let frame = makeFrame()
+        weak var webView: WKWebView?
+        let ended = expectation(description: "Subscription ended")
+        subscriptionEnded = ended
+
+        autoreleasepool {
+            waitForPage { show(frame.view) }
+            webView = self.webView(in: window)
+            waitForPage {
+                frame.webView.evaluateJavaScript("read(); invoke('slow'); null")
+            }
+        }
+        removeView()
+
+        waitUntilFreed { webView }
+        wait(for: [ended], timeout: timeout)
+        try XCTUnwrap(slowCall).respond(with: "Late")
+        count.send(Event(1))
+    }
+
     func testViewCanBeShownAgain() {
         let frame = makeFrame()
 
@@ -205,6 +233,33 @@ final class WebFrameTests: XCTestCase {
         waitForPage { show(frame.view) }
 
         XCTAssertNotNil(shown)
-        XCTAssertTrue(webView(in: window) === shown)
+        XCTAssertNotNil(webView(in: window))
+        XCTAssertFalse(webView(in: window) === shown)
+    }
+
+    func testKeepsNewerWebViewWhenOlderViewIsRemovedLater() {
+        let frame = makeFrame()
+        let other = UIWindow(frame: window.frame)
+        weak var older: WKWebView?
+        var newer: WKWebView?
+
+        autoreleasepool {
+            waitForPage { show(frame.view) }
+            older = webView(in: window)
+            waitForPage {
+                other.rootViewController = UIHostingController(rootView: frame.view)
+                other.makeKeyAndVisible()
+                other.layoutIfNeeded()
+            }
+            newer = webView(in: other)
+            XCTAssertNotNil(newer)
+            XCTAssertFalse(newer === older)
+        }
+        removeView()
+
+        waitUntilFreed { older }
+        waitForPage { newer?.reload() }
+        XCTAssertTrue(frame.webView === newer)
+        other.isHidden = true
     }
 }

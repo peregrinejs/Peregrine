@@ -1,0 +1,4 @@
+body: The page now stops when its view goes away, even if your app keeps the `WebFrame`. Before, it kept running out of sight, so its audio played on. On Android, the old web view and its activity also stayed in memory. Showing the frame again loads the page anew.
+time: 2026-12-29T01:13:09.342837-07:00
+custom:
+    Platforms: iOS, Android

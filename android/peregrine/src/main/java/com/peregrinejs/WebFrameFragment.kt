@@ -47,6 +47,11 @@ class WebFrameFragment() : Fragment() {
         super.onViewCreated(view, savedInstanceState)
     }
 
+    override fun onDestroyView() {
+        frame.destroy(requireView().findViewById(R.id.webview))
+        super.onDestroyView()
+    }
+
     override fun onStart() {
         if (!frame.isLoaded) {
             frame.loadBaseURL()

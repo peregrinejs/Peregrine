@@ -140,6 +140,16 @@ public final class WebFrame: Frame {
         return (webView, webViewNavigationDelegate, webViewUIDelegate)
     }
 
+    internal func unload(_ webView: WKWebView) {
+        // A newer view may already show the frame in another web view.
+        guard webView === _webView else { return }
+
+        _webView = nil
+        _webViewNavigationDelegate = nil
+        _webViewUIDelegate = nil
+        rpcServer.endSubscriptions()
+    }
+
     internal func loadBaseURL() {
         let request = URLRequest(
             url: configuration.appURL,
