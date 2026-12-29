@@ -1,5 +1,7 @@
 package com.peregrinejs.e2e
 
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebView
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
@@ -47,6 +49,10 @@ class EndToEndTest {
                     "send" to { call ->
                         for (number in 1..3) events.tryEmit(Event(number))
                         call.respond()
+                    },
+                    "sendSoon" to { call ->
+                        call.respond()
+                        Handler(Looper.getMainLooper()).postDelayed({ events.tryEmit(Event(1)) }, 200)
                     },
                 ),
                 observables = mapOf("event$" to events),
@@ -164,7 +170,14 @@ class EndToEndTest {
         )
         assertEquals(2, events.subscriptionCount.value)
 
-        evaluate("iframe.remove()")
+        run(
+            """
+            await client.sendSoon();
+            const end = performance.now() + 1000;
+            while (performance.now() < end);
+            iframe.remove();
+            """
+        )
         await("The subscription of the iframe did not end") { events.subscriptionCount.value == 1 }
         assertEquals("Hello, page!", run("return await client.greet('page')"))
     }

@@ -249,22 +249,22 @@ final class RPCServerTests: XCTestCase {
     }
 
     func testRespondsWithErrorForUnknownObservable() throws {
-        for (url, name) in [
-            ("peregrine:///__rpc__/subscribe/a%3Fb%24", "a?b$"),
-            ("peregrine:///__rpc__/subscribe", "")
-        ] {
-            let recorder = try response(to: url)
-            let error = try JSONDecoder().decode([String: String].self, from: recorder.body)
+        let recorder = try response(to: "peregrine:///__rpc__/subscribe/a%3Fb%24/1")
+        let error = try JSONDecoder().decode([String: String].self, from: recorder.body)
 
-            XCTAssertEqual(recorder.response?.statusCode, 400, url)
-            XCTAssertEqual(
-                error,
-                [
-                    "message": "Observable not found: '\(name)'",
-                    "code": "PEREGRINE_UNKNOWN_OBSERVABLE"
-                ],
-                url
-            )
+        XCTAssertEqual(recorder.response?.statusCode, 400)
+        XCTAssertEqual(
+            error,
+            [
+                "message": "Observable not found: 'a?b$'",
+                "code": "PEREGRINE_UNKNOWN_OBSERVABLE"
+            ]
+        )
+    }
+
+    func testRespondsWithErrorWithoutSubscriptionID() throws {
+        for path in ["subscribe", "subscribe/event$", "subscribe/event$/", "unsubscribe"] {
+            try assertResponse(to: "peregrine:///__rpc__/\(path)", is: 400, "Bad Request")
         }
     }
 

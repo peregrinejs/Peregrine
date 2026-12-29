@@ -47,6 +47,8 @@ internal final class RPCServer: Server, ServerProtocol {
                 message: "Unknown RPC operation: \(operation)",
                 usingHandler: handler
             )
+        } catch OperationError.missingSubscriptionID {
+            respondWithBadRequest(to: request, message: "Bad Request", usingHandler: handler)
         } catch {
             log(
                 """
