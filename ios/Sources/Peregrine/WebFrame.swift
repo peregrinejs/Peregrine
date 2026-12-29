@@ -118,11 +118,12 @@ public final class WebFrame: Frame {
 
         webView.allowsLinkPreview = false
 
+        #if DEBUG
+        // Before iOS 16.4, the system allows this for apps signed for development.
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
-        } else {
-            // webviews are inspectable by default before 16.4
         }
+        #endif
 
         webView.navigationDelegate = webViewNavigationDelegate
         webView.scrollView.bounces = configuration.webViewOptions.scrollView.bounces
