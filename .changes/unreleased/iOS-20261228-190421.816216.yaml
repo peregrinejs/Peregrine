@@ -1,0 +1,4 @@
+body: The subscriptions of an iframe now always end when the iframe is removed. Before, one could keep running until the page itself went away, if an event arrived at the same moment.
+time: 2026-12-28T19:04:21.816216-07:00
+custom:
+    Platforms: iOS

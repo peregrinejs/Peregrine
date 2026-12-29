@@ -75,6 +75,12 @@ final class EndToEndTests: XCTestCase {
                     "send": { [events] call in
                         for number in 1...3 { events.send(Event(number)) }
                         call.respond()
+                    },
+                    "sendSoon": { [events] call in
+                        call.respond()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            events.send(Event(1))
+                        }
                     }
                 ],
                 observables: [
@@ -219,7 +225,13 @@ final class EndToEndTests: XCTestCase {
         )
         XCTAssertEqual(subscribers, 2)
 
-        _ = run("iframe.remove()")
+        // The iframe gets an event, but has no time to ask for the next one.
+        _ = run("""
+        await client.sendSoon();
+        const end = performance.now() + 1000;
+        while (performance.now() < end);
+        iframe.remove();
+        """)
         waitForSubscribers(1)
         XCTAssertEqual(run("return await client.greet('page')"), "Hello, page!")
     }
