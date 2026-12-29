@@ -72,7 +72,7 @@ it('should export the documented types', () => {
 
 it.each([
   ['Android', createAndroidWindow, { message: 'No', code: 'DENIED' }, 'DENIED'],
-  ['Android', createAndroidWindow, { message: 'No', code: null }, null],
+  ['Android', createAndroidWindow, { message: 'No' }, null],
   ['iOS', createIOSWindow, { message: 'No', code: 'DENIED' }, 'DENIED'],
   ['iOS', createIOSWindow, { message: 'No' }, null],
 ])(

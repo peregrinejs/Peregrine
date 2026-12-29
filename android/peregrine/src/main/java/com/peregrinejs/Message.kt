@@ -1,6 +1,9 @@
 package com.peregrinejs
 
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 internal enum class MessageStatus {
     SUCCESS, ERROR, NEXT, DONE

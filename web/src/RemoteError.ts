@@ -5,11 +5,7 @@ export default interface RemoteError {
   readonly code: string | null
 }
 
-/**
- * Read an error sent by the native side, whatever its shape.
- *
- * iOS leaves out `code` if there is none, and Android sends `null`.
- */
+/** Read an error sent by the native side, whatever its shape. */
 export const toRemoteError = (value: unknown): RemoteError => {
   const { message, code } = (value ?? {}) as Record<string, unknown>
 
