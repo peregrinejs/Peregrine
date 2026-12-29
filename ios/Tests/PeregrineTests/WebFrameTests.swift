@@ -137,6 +137,8 @@ final class WebFrameTests: XCTestCase {
 
     func testAddsMissingSlashToFolder() throws {
         try folder.write("nested index", to: "www/nested/index.html")
+        try folder.write("text", to: "www/nested/with space.txt")
+        try folder.write("new index", to: "www/100% new/index.html")
         let frame = makeFrame()
         waitForPage { show(frame.view) }
 
@@ -145,10 +147,10 @@ final class WebFrameTests: XCTestCase {
             try run(
                 """
                 const iframe = document.createElement('iframe');
-                iframe.src = '/nested?query#hash';
+                iframe.src = '/100%25%20new?query#hash';
                 document.body.append(iframe);
                 const { contentWindow } = iframe;
-                while (!contentWindow.location.pathname.endsWith('/nested/') ||
+                while (!contentWindow.location.pathname.endsWith('/100%25%20new/') ||
                     contentWindow.document.readyState !== 'complete') {
                     await new Promise(resolve => setTimeout(resolve, 10));
                 }
@@ -156,12 +158,16 @@ final class WebFrameTests: XCTestCase {
                 """,
                 in: frame
             ),
-            "app:///nested/?query#hash nested index"
+            "app:///100%25%20new/?query#hash new index"
         )
 
         frame.webView.evaluateJavaScript("location.href = '/nested?query#hash'; null")
         waitForURL("app:///nested/?query#hash", in: frame)
         XCTAssertEqual(try run("return document.body.innerText", in: frame), "nested index")
+        XCTAssertEqual(
+            try run("return (await fetch('with%20space.txt')).text()", in: frame),
+            "text"
+        )
 
         frame.webView.evaluateJavaScript("history.back(); null")
         waitForURL("app:///", in: frame)

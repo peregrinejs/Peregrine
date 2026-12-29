@@ -175,14 +175,14 @@ class WebViewTest {
     fun addsMissingSlashToFolder() {
         assertEquals("404", run("return (await fetch('/nested')).status"))
         assertEquals(
-            "https://app/nested/?query#hash nested index",
+            "https://app/100%25%20new/?query#hash new index",
             run(
                 """
                 const iframe = document.createElement('iframe');
-                iframe.src = '/nested?query#hash';
+                iframe.src = '/100%25%20new?query#hash';
                 document.body.append(iframe);
                 const { contentWindow } = iframe;
-                while (!contentWindow.location.pathname.endsWith('/nested/') ||
+                while (!contentWindow.location.pathname.endsWith('/100%25%20new/') ||
                     contentWindow.document.readyState !== 'complete') {
                     await new Promise(resolve => setTimeout(resolve, 10));
                 }
@@ -194,6 +194,7 @@ class WebViewTest {
         evaluate("setTimeout(() => location.href = '/nested?query#hash')")
         await("location.href === 'https://app/nested/?query#hash' && document.readyState === 'complete'")
         assertEquals("nested index", run("return document.body.innerText"))
+        assertEquals("text", run("return (await fetch('with%20space.txt')).text()"))
 
         evaluate("setTimeout(() => history.back())")
         await("location.href === 'https://app/' && document.readyState === 'complete'")
