@@ -171,6 +171,21 @@ class RpcTest {
     }
 
     @Test
+    fun `connecting without an id fails and sends no port`() {
+        val app = TestApp()
+
+        for (url in listOf("https://peregrine/__rpc__/connect", "https://peregrine/__rpc__/connect/")) {
+            val response = app.request(url, origin = "https://app")!!
+            app.idle()
+
+            assertEquals(url, 400, response.statusCode)
+            assertEquals(url, "https://app", response.responseHeaders["Access-Control-Allow-Origin"])
+        }
+
+        assertEquals(0, app.shadowWebView.postedMessages.size)
+    }
+
+    @Test
     fun `an unknown operation is not found`() {
         val response = TestApp()
             .request("https://peregrine/__rpc__/unknown", origin = "https://app")!!
