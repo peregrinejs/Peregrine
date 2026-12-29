@@ -12,7 +12,7 @@ The package ships ES modules for use with a bundler. `dist/peregrine.bundle.min.
 
 ## Usage
 
-Describe the functions and observables your native app provides, then create a client. Names ending in `$` are observables; all others are functions, which take at most one argument and return a promise.
+Describe the functions and observables your native app provides, then create a client. Create only one client per page and share it across your app. Names ending in `$` are observables; all others are functions, which take at most one argument and return a promise.
 
 ```ts
 import { ProxyClient } from '@peregrine/web'
@@ -22,7 +22,7 @@ type Interface = {
   'device.battery$': AsyncIterable<number>
 }
 
-const client = new ProxyClient<Interface>()
+export const client = new ProxyClient<Interface>()
 
 const greeting = await client.greet('world')
 
