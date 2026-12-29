@@ -3,6 +3,7 @@ package com.peregrinejs
 import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.view.ViewGroup
 import com.peregrinejs.ext.uri
@@ -137,6 +138,19 @@ class WebFrameTest {
 
         app.controller.recreate()
         assertSame(app.controller.get(), context.baseContext)
+    }
+
+    @Test
+    fun `follows the system font size when the page is shown again`() {
+        val app = TestApp()
+        val view = app.webView
+        val configuration = Configuration(app.controller.get().resources.configuration)
+        configuration.fontScale = 1.3f
+
+        app.controller.configurationChange(configuration)
+
+        assertSame(view, app.webView)
+        assertEquals(130, view.settings.textZoom)
     }
 
     @Test

@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.Closeable
+import kotlin.math.roundToInt
 
 class WebFrame(context: Context, val configuration: Configuration) : Closeable {
     class Configuration(
@@ -106,7 +107,6 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
     override fun close() {
         isClosed = true
         scope.cancel()
-        forgetFileChooser()
 
         val webView = _webView ?: return
 
@@ -129,6 +129,8 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
         forgetFileChooser()
         this.fileChooser = fileChooser
         viewContext.baseContext = container.context
+        // A web view takes the system font size only when it is made.
+        webView.settings.textZoom = (container.resources.configuration.fontScale * 100).roundToInt()
         container.addView(webView, MATCH_PARENT, MATCH_PARENT)
     }
 
