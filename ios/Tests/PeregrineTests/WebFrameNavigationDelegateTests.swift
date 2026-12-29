@@ -61,6 +61,10 @@ final class WebFrameNavigationDelegateTests: XCTestCase {
         for url in ["https://example.com/a?b#c", "unknown:link"] {
             XCTAssertEqual(try policy(for: url), .cancel, url)
         }
+        XCTAssertEqual(
+            try policy(for: "http://localhost:8080/", baseURL: "http://localhost:5173"),
+            .cancel
+        )
     }
 
     func testLetsIframesNavigate() throws {

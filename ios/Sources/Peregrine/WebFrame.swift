@@ -89,6 +89,7 @@ public final class WebFrame: Frame {
 
         let webViewConfiguration = WKWebViewConfiguration()
         webViewConfiguration.allowsInlineMediaPlayback = true
+        webViewConfiguration.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         if let appServer = appServer {
             webViewConfiguration.setURLSchemeHandler(

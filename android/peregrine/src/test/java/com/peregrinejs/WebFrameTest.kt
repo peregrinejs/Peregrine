@@ -136,6 +136,20 @@ class WebFrameTest {
     }
 
     @Test
+    fun `opens links to another port outside of the web view`() {
+        val app = TestApp(Uri.parse("http://10.0.2.2:5173"))
+
+        val isHandled = app.webView.webViewClient
+            .shouldOverrideUrlLoading(app.webView, TestRequest("http://10.0.2.2:8080/", isForMainFrame = true))
+
+        assertTrue(isHandled)
+        assertEquals(
+            "http://10.0.2.2:8080/",
+            shadowOf(app.controller.get()).nextStartedActivity.dataString
+        )
+    }
+
+    @Test
     fun `opens forms that post to other sites outside of the web view`() {
         val app = TestApp()
 

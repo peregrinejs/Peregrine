@@ -146,4 +146,29 @@ final class WebFrameUIDelegateTests: XCTestCase {
             [nil, "Embedded page says"]
         )
     }
+
+    func testOpensNewWindowsOfAppInSameWebView() throws {
+        try folder.write(
+            """
+            <a href="/last.html" target="_blank"></a>
+            <script>document.querySelector('a').click()</script>
+            """,
+            to: "www/link.html"
+        )
+        try folder.write(
+            """
+            <script>
+                window.open();
+                window.open('https://example.com/');
+                setTimeout(() => { document.title = location.pathname }, 500);
+            </script>
+            """,
+            to: "www/last.html"
+        )
+
+        XCTAssertEqual(
+            try title(settingWith: "setTimeout(() => window.open('/link.html'))"),
+            "/last.html"
+        )
+    }
 }
