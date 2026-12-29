@@ -33,10 +33,14 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
         didFail navigation: WKNavigation!, // swiftlint:disable:this implicitly_unwrapped_optional
         withError error: Error
     ) {
-        let message = "WebFrame navigation failed: \(String(describing: error))"
-        let isCancelled = (error as? URLError)?.code == .cancelled
+        guard (error as? URLError)?.code != .cancelled else {
+            log("The page stopped loading.", level: .info)
+            return
+        }
 
-        if navigation == initialNavigation, !isCancelled {
+        let message = "WebFrame navigation failed: \(String(describing: error))"
+
+        if navigation == initialNavigation {
             fatalError(message)
         } else {
             log(message, level: .error)
