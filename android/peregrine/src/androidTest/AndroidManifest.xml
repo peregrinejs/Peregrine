@@ -3,10 +3,6 @@
 
     <application>
         <activity android:name="androidx.fragment.app.FragmentActivity" />
-        <provider
-            android:name="com.peregrinejs.TestFileProvider"
-            android:authorities="com.peregrinejs.test.files"
-            android:exported="false" />
     </application>
 
 </manifest>

@@ -72,6 +72,8 @@ Debug builds of your app let you inspect the web content with Chrome DevTools; r
 
 Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
 
+`<input type="file">` lets the user pick files or take a photo or video with the camera app, and with `capture` it opens the camera at once. Your app needs no permission for this. If it declares the `CAMERA` permission for something else, Android wants the user to grant it before the camera app opens, so the file input asks for it; a user who refuses gets the files without the camera.
+
 The system back button goes back in the history of your web app, and leaves the app from the first page.
 
 ## Development

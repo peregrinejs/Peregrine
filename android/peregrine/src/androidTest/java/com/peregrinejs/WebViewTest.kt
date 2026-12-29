@@ -4,10 +4,11 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Instrumentation
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -31,6 +32,7 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -522,12 +524,7 @@ class WebViewTest {
         }
     }
 
-    @Test
-    fun givesPickedFilesToFileInput() {
-        val cacheDir = instrumentation.targetContext.cacheDir
-        val files = listOf("a.txt" to "first", "b.txt" to "second").map { (name, text) ->
-            TestFileProvider.uri(File(cacheDir, name).apply { writeText(text) })
-        }
+    private fun addFileInput() {
         run(
             """
             window.events = [];
@@ -544,10 +541,64 @@ class WebViewTest {
             document.body.append(input);
             """
         )
+    }
+
+    private fun shareFile(name: String, text: String): Uri {
+        val resolver = instrumentation.targetContext.contentResolver
+        val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, name) }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+
+        resolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+
+        return uri
+    }
+
+    @Test
+    fun givesPhotoFromCameraToFileInput() {
+        val resolver = instrumentation.targetContext.contentResolver
+        var photo: Uri? = null
+        addFileInput()
+        run("Object.assign(document.querySelector('input'), { accept: 'image/*', capture: 'environment' })")
+
+        tapFileInput { camera ->
+            assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, camera.action)
+            photo = camera.getParcelableExtra(MediaStore.EXTRA_OUTPUT)
+            resolver.openOutputStream(photo!!)!!.use { it.write("photo".toByteArray()) }
+
+            Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+        }
+        await("events.length === 1")
+        assertEquals("change ${photo!!.lastPathSegment}=photo", run("return events[0]"))
+
+        run("const input = document.querySelector('input'); input.removeAttribute('capture'); input.value = ''")
+        tapFileInput { chooser ->
+            val cameras = chooser.getParcelableArrayExtra(Intent.EXTRA_INITIAL_INTENTS)!!.map { (it as Intent).action }
+            assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+            assertEquals(listOf(MediaStore.ACTION_IMAGE_CAPTURE), cameras)
+
+            Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(photo))
+        }
+        await("events.length === 2")
+        assertEquals("cancel ", run("return events[1]"))
+    }
+
+    @Test
+    fun givesPickedFilesToFileInput() {
+        val files = listOf(shareFile("peregrine-a.txt", "first"), shareFile("peregrine-b.txt", "second"))
+
+        try {
+            givesPickedFilesToFileInput(files)
+        } finally {
+            files.forEach { instrumentation.targetContext.contentResolver.delete(it, null, null) }
+        }
+    }
+
+    private fun givesPickedFilesToFileInput(files: List<Uri>) {
+        addFileInput()
 
         tapFileInput(Activity.RESULT_OK, Intent().setData(files[0]))
         await("events.length === 1")
-        assertEquals("change a.txt=first", run("return events[0]"))
+        assertEquals("change peregrine-a.txt=first", run("return events[0]"))
 
         run("document.querySelector('input').multiple = true")
         val clip = ClipData.newRawUri(null, files[0]).apply {
@@ -555,14 +606,14 @@ class WebViewTest {
         }
         tapFileInput(Activity.RESULT_OK, Intent().apply { clipData = clip })
         await("events.length === 2")
-        assertEquals("change a.txt=first,b.txt=second", run("return events[1]"))
+        assertEquals("change peregrine-a.txt=first,peregrine-b.txt=second", run("return events[1]"))
 
         run("document.querySelector('input').value = ''")
         tapFileInput(Activity.RESULT_CANCELED, null)
         await("events.length === 3")
         assertEquals("cancel ", run("return events[2]"))
 
-        val privateFile = Uri.fromFile(File(cacheDir, "a.txt"))
+        val privateFile = Uri.fromFile(File(instrumentation.targetContext.cacheDir, "a.txt").apply { writeText("first") })
         tapFileInput(Activity.RESULT_OK, Intent().setData(privateFile))
         await("events.length === 4")
         assertEquals("cancel ", run("return events[3]"))
@@ -592,18 +643,29 @@ class WebViewTest {
     }
 
     private fun tapFileInput(resultCode: Int, result: Intent?, type: String = "*/*") {
-        val filter = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            addDataType(type)
+        tapFileInput { opened ->
+            val picker = opened.getParcelableExtra(Intent.EXTRA_INTENT) ?: opened
+
+            assertEquals(Intent.ACTION_GET_CONTENT, picker.action)
+            assertTrue(picker.hasCategory(Intent.CATEGORY_OPENABLE))
+            assertEquals(type, picker.type)
+
+            Instrumentation.ActivityResult(resultCode, result)
         }
-        val picker = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(resultCode, result), true)
+    }
+
+    private fun tapFileInput(answer: (Intent) -> Instrumentation.ActivityResult) {
+        val opened = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent) = answer(intent)
+        }
+        instrumentation.addMonitor(opened)
 
         try {
             run("window.isTapped = false")
             tap(50f, 50f)
-            awaitTrue("Picker is opened", timeoutSeconds = 30) { picker.hits > 0 }
+            awaitTrue("Picker is opened", timeoutSeconds = 30) { opened.hits > 0 }
         } finally {
-            instrumentation.removeMonitor(picker)
+            instrumentation.removeMonitor(opened)
         }
     }
 

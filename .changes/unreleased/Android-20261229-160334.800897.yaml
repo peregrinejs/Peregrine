@@ -1,0 +1,4 @@
+body: '`<input type="file">` can now take a photo or a video with the camera app, as on iOS. With `capture` the camera opens at once; without it the user chooses between the camera and their files. Your app needs no permission or manifest entry. If it declares the `CAMERA` permission for something else, the user is asked for it first, because Android requires that. A picker app can no longer give the page a file from one of your app''s own content providers.'
+time: 2026-12-29T16:03:34.800897-07:00
+custom:
+    Platforms: Android
