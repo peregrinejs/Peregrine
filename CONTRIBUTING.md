@@ -15,9 +15,10 @@ root of a git repository. It points to the sources in `ios/`.
 
 ## Platform parity
 
-Apps should see the same behavior on iOS and Android, so change and test both in
-the same pull request. If the system or the language forces a difference, say why
-in the pull request.
+A web app should see the same behavior on iOS and Android, so change and test
+both in the same pull request. The native APIs do not have to match: each follows
+the conventions of its platform. If the system or the language forces a
+difference that the web app notices, say why in the pull request.
 
 ## Build and test
 
