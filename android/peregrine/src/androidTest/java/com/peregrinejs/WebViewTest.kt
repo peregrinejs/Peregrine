@@ -1,11 +1,19 @@
 package com.peregrinejs
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ClipData
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.webkit.WebResourceResponse
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -345,6 +354,81 @@ class WebViewTest {
 
         thread { call.respond("late") }.join()
         scenario.onActivity { }
+    }
+
+    @Test
+    fun givesPickedFilesToFileInput() {
+        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val files = listOf("a.txt" to "first", "b.txt" to "second").map { (name, text) ->
+            Uri.fromFile(File(cacheDir, name).apply { writeText(text) })
+        }
+        run(
+            """
+            window.events = [];
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.style.cssText = 'position: fixed; left: 0; top: 0; width: 100px; height: 100px';
+            for (const name of ['change', 'cancel']) {
+                input.addEventListener(name, async () => {
+                    const texts = await Promise.all([...input.files].map(async file => file.name + '=' + await file.text()));
+                    events.push(name + ' ' + texts);
+                });
+            }
+            document.body.append(input);
+            """
+        )
+
+        tapFileInput(Activity.RESULT_OK, Intent().setData(files[0]))
+        await("events.length === 1")
+        assertEquals("change a.txt=first", run("return events[0]"))
+
+        // The web view reports the same file again as cancelled.
+        tapFileInput(Activity.RESULT_OK, Intent().setData(files[0]))
+        await("events.length === 2")
+        assertEquals("cancel a.txt=first", run("return events[1]"))
+
+        run("document.querySelector('input').multiple = true")
+        val clip = ClipData.newRawUri(null, files[0]).apply {
+            addItem(ClipData.Item(files[1]))
+        }
+        tapFileInput(Activity.RESULT_OK, Intent().apply { clipData = clip })
+        await("events.length === 3")
+        assertEquals("change a.txt=first,b.txt=second", run("return events[2]"))
+
+        run("document.querySelector('input').value = ''")
+        tapFileInput(Activity.RESULT_CANCELED, null)
+        await("events.length === 4")
+        assertEquals("cancel ", run("return events[3]"))
+    }
+
+    /** Taps the input in the top left corner, and answers the picker that it opens. */
+    private fun tapFileInput(resultCode: Int, result: Intent?) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val filter = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addDataType("*/*")
+        }
+        val picker = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(resultCode, result), true)
+
+        try {
+            scenario.onActivity {
+                val time = SystemClock.uptimeMillis()
+                // Scripts cannot open the picker: the web view only shows it for a tap by the user.
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(time, time, action, 50f, 50f, 0)
+                    frame.webView.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+            }
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (picker.hits == 0) {
+                check(System.nanoTime() < deadline) { "No picker was opened" }
+                Thread.sleep(50)
+            }
+        } finally {
+            instrumentation.removeMonitor(picker)
+        }
     }
 
     /** Connects like `web/src/AndroidConnection.ts`. */
