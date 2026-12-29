@@ -17,6 +17,15 @@ internal struct SchemeHandlerServerResponseHandler<T: ServerProtocol>: ServerRes
         schemeHandler?.activeTasks.contains(id) ?? false
     }
 
+    func respond(with response: URLResponse, body: Data) {
+        sendIfActive {
+            schemeHandler?.activeTasks.remove(id)
+            $0.didReceive(response)
+            $0.didReceive(body)
+            $0.didFinish()
+        }
+    }
+
     func didReceive(response: URLResponse) {
         sendIfActive { $0.didReceive(response) }
     }

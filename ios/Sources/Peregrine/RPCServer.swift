@@ -148,11 +148,7 @@ internal final class RPCServer: Server, ServerProtocol {
             headerFields: httpHeaders
         )! // swiftlint:disable:this force_unwrapping
 
-        respond(
-            response: httpResponse,
-            body: response.data,
-            usingHandler: handler
-        )
+        handler.respond(with: httpResponse, body: response.data)
     }
 
     private func respond(
@@ -173,11 +169,7 @@ internal final class RPCServer: Server, ServerProtocol {
             headerFields: response.responseHeaders.merging(missingHeaders) { $1 }
         )! // swiftlint:disable:this force_unwrapping
 
-        respond(
-            response: httpResponse,
-            body: response.data,
-            usingHandler: handler
-        )
+        handler.respond(with: httpResponse, body: response.data)
     }
 
     internal func stopResponding(to handler: ServerResponseHandler) {
