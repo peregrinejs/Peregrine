@@ -24,5 +24,10 @@ let package = Package(
             dependencies: ["Peregrine"],
             path: "ios/Tests/PeregrineTests"
         ),
+        .testTarget(
+            name: "EndToEndTests",
+            dependencies: ["Peregrine"],
+            path: "ios/Tests/EndToEndTests"
+        ),
     ]
 )

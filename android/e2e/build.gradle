@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def webPackage = file('../../web/dist')
+def isWebPackageBuilt = new File(webPackage, 'peregrine.bundle.min.js').exists()
+
+android {
+    namespace "com.peregrinejs.e2e"
+    compileSdk 33
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 33
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+    sourceSets {
+        androidTest.assets.srcDirs += webPackage
+    }
+}
+
+// CI runs `connectedDebugAndroidTest`, which does not exist without these tests, so it fails
+// instead of skipping them.
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        variant.enableAndroidTest = isWebPackageBuilt
+    }
+}
+
+if (!isWebPackageBuilt) {
+    tasks.named('connectedCheck') {
+        doFirst {
+            logger.warn('Skipping the end-to-end tests, because the web package is not built. ' +
+                    'Run `pnpm install` and `pnpm build` in web/.')
+        }
+    }
+}
+
+dependencies {
+    androidTestImplementation project(':peregrine')
+    androidTestImplementation 'androidx.appcompat:appcompat:1.6.1'
+    androidTestImplementation 'androidx.webkit:webkit:1.7.0'
+    androidTestImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.1'
+    androidTestImplementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.5.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+}
