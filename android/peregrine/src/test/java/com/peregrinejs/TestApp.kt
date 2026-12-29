@@ -99,6 +99,7 @@ internal class TestApp(
     fun requestPage() {
         val request = TestRequest("https://app/", isForMainFrame = true)
         thread { webView.webViewClient.shouldInterceptRequest(webView, request) }.join()
+        idle()
     }
 
     fun showPage() = webView.webViewClient.onPageStarted(webView, "https://app/", null)

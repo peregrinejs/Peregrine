@@ -3,19 +3,19 @@ package com.peregrinejs
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
-import java.util.concurrent.atomic.AtomicInteger
 
 internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.PathHandler {
-    private val pageRequests = AtomicInteger()
     private var connections = emptyList<RPCConnection>()
+    private var oldConnections = emptyList<RPCConnection>()
 
     fun pageRequested() {
-        pageRequests.incrementAndGet()
+        // The new page may connect before the web view reports that it is shown.
+        frame.webView.post { oldConnections = connections }
     }
 
     fun endOldConnections() {
-        // The new page may already be connected, but only after it was requested.
-        connections.filter { it.page < pageRequests.get() }.forEach { it.end() }
+        oldConnections.forEach { it.end() }
+        oldConnections = emptyList()
     }
 
     override fun handle(path: Path): WebResourceResponse {
@@ -37,10 +37,8 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
             require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
         }
 
-        val page = pageRequests.get()
-
         frame.webView.post {
-            connections = connections.filter { it.isActive } + RPCConnection(frame, id, page)
+            connections = connections.filter { it.isActive } + RPCConnection(frame, id)
         }
 
         return WebResourceResponses.OK(headers = frame.configuration.defaultHeaders)
