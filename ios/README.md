@@ -81,10 +81,6 @@ for await (const status of client.status$) {
 - `webViewOptions`: web view settings. `scrollView.bounces` is `false` by
   default.
 
-A page address without a file, such as `/users/1`, shows `index.html`. If your app
-uses such addresses, load its scripts and styles from absolute paths, such as
-`/assets/app.js`.
-
 Debug builds of your app let you inspect the web content with Safari's Web
 Inspector; release builds do not.
 

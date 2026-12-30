@@ -72,8 +72,6 @@ Debug builds of your app let you inspect the web content with Chrome DevTools; r
 
 Links that navigate away from the current page are opened with an `ACTION_VIEW` intent instead of in the web view.
 
-A page address without a file, such as `/users/1`, shows `index.html`. If your app uses such addresses, load its scripts and styles from absolute paths, such as `/assets/app.js`.
-
 The system back button goes back in the history of your web app, and leaves the app from the first page.
 
 ## Development
