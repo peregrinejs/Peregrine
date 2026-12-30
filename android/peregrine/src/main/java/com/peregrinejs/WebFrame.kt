@@ -112,7 +112,6 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
 
         val webView = _webView ?: return
 
-        // A web view must leave its parent before it is destroyed.
         (webView.parent as? ViewGroup)?.let(::hide)
         _webView = null
         webView.destroy()
@@ -143,7 +142,6 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
 
         container.removeView(webView)
         forgetFileChooser()
-        // The container's activity would stay in memory.
         viewContext.baseContext = context
     }
 
@@ -157,7 +155,6 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
     }
 
     internal fun startActivity(intent: Intent) {
-        // Only an activity may start another one without this flag.
         if (viewContext.baseContext === context) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         viewContext.startActivity(intent)
