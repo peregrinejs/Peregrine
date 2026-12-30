@@ -70,9 +70,7 @@ for await (const status of client.status$) {
 
 - `baseURL`: a file URL to the web app bundled into your app. Use a remote URL only
   for development, such as a local dev server. Defaults to `www` in the main
-  bundle, and crashes if that folder is missing. A page address without a file
-  shows `index.html`, so an app with client-side routes should load its scripts
-  and styles from absolute paths such as `/assets/app.js`.
+  bundle, and crashes if that folder is missing.
 - `functions`: functions the web content can call. Each receives a `Call` and
   should finish with `respond` or `fail`.
 - `observables`: Combine publishers of `Event?` values. Names must end in `$`. Use a
@@ -82,6 +80,10 @@ for await (const status of client.status$) {
   `client.url(path)`.
 - `webViewOptions`: web view settings. `scrollView.bounces` is `false` by
   default.
+
+A page address without a file, such as `/users/1`, shows `index.html`. If your app
+uses such addresses, load its scripts and styles from absolute paths, such as
+`/assets/app.js`.
 
 Debug builds of your app let you inspect the web content with Safari's Web
 Inspector; release builds do not.
