@@ -25,8 +25,10 @@ internal class Server(private val frame: WebFrame) {
             frame.configuration.appUrl.origin -> handleAppRequest(request)
             frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
-        }?.also { it.addDefaultHeaders(DEFAULT_HEADERS) }
-            ?.also { allowSkipping(request, it) }
+        }?.also {
+            it.responseHeaders = headersOf(DEFAULT_HEADERS, it.responseHeaders)
+            allowSkipping(request, it)
+        }
     }
 
     fun pageShown() = rpcHandler.pageShown()
@@ -49,7 +51,10 @@ internal class Server(private val frame: WebFrame) {
             PEREGRINE_RPC_DIRECTIVE -> handleRpcDirective(request)
             PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
             else -> WebResourceResponses.NotFound("Unknown namespace: $namespace")
-        }.also { it.addDefaultHeaders(mapOf("Access-Control-Allow-Origin" to frame.configuration.allowedOrigin)) }
+        }.also {
+            val origin = mapOf("Access-Control-Allow-Origin" to frame.configuration.allowedOrigin)
+            it.responseHeaders = headersOf(origin, it.responseHeaders)
+        }
     }
 
     private fun handleRpcDirective(request: WebResourceRequest): WebResourceResponse {
