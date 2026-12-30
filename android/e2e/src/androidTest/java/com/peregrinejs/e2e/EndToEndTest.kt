@@ -51,6 +51,12 @@ class EndToEndTest {
             functions = mapOf(
                 "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
                 "fail" to { call -> call.fail("It is broken", "BROKEN") },
+                "text" to { call -> call.respond<String?>(call.request.text) },
+                "readString" to { call -> call.respond<String>(call.request.json()) },
+                "readNumber" to { call -> call.respond<Double>(call.request.json()) },
+                "readBool" to { call -> call.respond<Boolean>(call.request.json()) },
+                "readOptional" to { call -> call.respond<String?>(call.request.json()) },
+                "readNested" to { call -> call.respond<Map<String, List<Int>>>(call.request.json()) },
                 "throwError" to { _ -> error("It is broken") },
                 "respondAndThrow" to { call ->
                     call.respond("First")
@@ -81,6 +87,44 @@ class EndToEndTest {
         assertEquals(
             "BROKEN: It is broken",
             run("return await client.fail().catch(({ code, message }) => code + ': ' + message)")
+        )
+    }
+
+    @Test
+    fun functionReadsValueAsJson() {
+        assertEquals(
+            """["5",5,false,null,null,{"a":[1,2]}]""",
+            run(
+                """
+                return JSON.stringify([
+                    await client.readString('5'),
+                    await client.readNumber(5),
+                    await client.readBool(false),
+                    await client.readOptional(null),
+                    await client.readOptional(),
+                    await client.readNested({ a: [1, 2] }),
+                ]);
+                """
+            )
+        )
+    }
+
+    @Test
+    fun functionReadsValueAsText() {
+        assertEquals(
+            """["{\"a\":1}","5","true",null,"{\"a\":[1,2]}","1970-01-01T00:00:00.000Z"]""",
+            run(
+                """
+                return JSON.stringify([
+                    await client.text('{"a":1}'),
+                    await client.text(5),
+                    await client.text(true),
+                    await client.text(),
+                    await client.text({ a: [1, 2] }),
+                    await client.text(new Date(0)),
+                ]);
+                """
+            )
         )
     }
 

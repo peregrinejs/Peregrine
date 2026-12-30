@@ -28,6 +28,42 @@ final class PeregrineTests: XCTestCase {
         XCTAssertEqual(Request(data: data).text, "a\u{FFFD}b")
     }
 
+    func testTextOfJSONStringIsItsContent() {
+        XCTAssertEqual(Request(json: Data(#""h\u00e9llo \"you\"""#.utf8)).text, #"héllo "you""#)
+        XCTAssertEqual(Request(json: Data(#""""#.utf8)).text, "")
+    }
+
+    func testTextOfOtherJSONIsItsJSON() {
+        XCTAssertEqual(Request(json: Data("5".utf8)).text, "5")
+        XCTAssertEqual(Request(json: Data(#"{"a":"b"}"#.utf8)).text, #"{"a":"b"}"#)
+        XCTAssertNil(Request(json: nil).text)
+    }
+
+    func testDataOfJSONIsItsText() {
+        XCTAssertEqual(Request(json: Data(#""héllo""#.utf8)).data, Data("héllo".utf8))
+        XCTAssertEqual(Request(json: nil).data, Data())
+    }
+
+    func testJSONReadsValueThatIsNotObject() throws {
+        XCTAssertEqual(try Request(json: Data(#""5""#.utf8)).json(String.self), "5")
+        XCTAssertEqual(try Request(json: Data("5".utf8)).json(Int.self), 5)
+        XCTAssertNil(try Request(json: Data("null".utf8)).json(Int?.self))
+    }
+
+    func testJSONReadsMissingValueAsNil() throws {
+        XCTAssertNil(try Request(json: nil).json(Int?.self))
+        XCTAssertThrowsError(try Request(json: nil).json(Int.self))
+    }
+
+    func testRequestIsJSONOnlyWithItsContentType() throws {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "peregrine:///")))
+        request.httpBody = Data(#""hi""#.utf8)
+        XCTAssertEqual(Request(request).text, #""hi""#)
+
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        XCTAssertEqual(Request(request).text, "hi")
+    }
+
     private func assertJSON(_ data: Data?, _ expected: String, line: UInt = #line) throws {
         let actual = try JSONSerialization.jsonObject(with: XCTUnwrap(data, line: line))
         let expected = try JSONSerialization.jsonObject(with: Data(expected.utf8))

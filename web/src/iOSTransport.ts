@@ -159,13 +159,17 @@ export default class iOSTransport implements Transport {
     request: RemoteFunctionRequest,
     invokeURL: URL,
   ): Promise<void> {
+    const bytes = this.getBytes(request.data)
+
     try {
       const response = await this.context.fetch(invokeURL.href, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/octet-stream',
+          'Content-Type': bytes
+            ? 'application/octet-stream'
+            : 'application/json',
         },
-        body: this.convertDataToArrayBuffer(request.data),
+        body: bytes ?? JSON.stringify(request.data),
       })
 
       if (response.ok) {
@@ -197,7 +201,7 @@ export default class iOSTransport implements Transport {
     }
   }
 
-  private convertDataToArrayBuffer(data: Data): ArrayBuffer {
+  private getBytes(data: Data): ArrayBuffer | null {
     if (data instanceof ArrayBuffer) {
       return data
     }
@@ -211,15 +215,7 @@ export default class iOSTransport implements Transport {
       ).slice().buffer
     }
 
-    const encoder = new TextEncoder()
-    const buffer =
-      typeof data === 'string'
-        ? encoder.encode(data).buffer
-        : typeof data === 'object'
-          ? encoder.encode(JSON.stringify(data)).buffer
-          : data
-
-    return buffer
+    return null
   }
 
   private getDataFromFetchResponse(response: Response): Promise<Data> {

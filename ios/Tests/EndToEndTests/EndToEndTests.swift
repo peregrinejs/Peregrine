@@ -73,6 +73,12 @@ final class EndToEndTests: XCTestCase {
                     },
                     "greet": { $0.respond(with: "Hello, \($0.request.text ?? "")!") },
                     "fail": { $0.fail("It is broken", code: "BROKEN") },
+                    "text": { try $0.respond(with: $0.request.text) },
+                    "readString": { try $0.respond(with: $0.request.json(String.self)) },
+                    "readNumber": { try $0.respond(with: $0.request.json(Double.self)) },
+                    "readBool": { try $0.respond(with: $0.request.json(Bool.self)) },
+                    "readOptional": { try $0.respond(with: $0.request.json(String?.self)) },
+                    "readNested": { try $0.respond(with: $0.request.json([String: [Int]].self)) },
                     "throwError": { _ in
                         throw NSError(
                             domain: "test",
@@ -178,6 +184,38 @@ final class EndToEndTests: XCTestCase {
         XCTAssertEqual(
             run("return await client.fail().catch(({ code, message }) => `${code}: ${message}`)"),
             "BROKEN: It is broken"
+        )
+    }
+
+    func testFunctionReadsValueAsJSON() {
+        XCTAssertEqual(
+            run("""
+            return JSON.stringify([
+                await client.readString('5'),
+                await client.readNumber(5),
+                await client.readBool(false),
+                await client.readOptional(null),
+                await client.readOptional(),
+                await client.readNested({ a: [1, 2] }),
+            ]);
+            """),
+            #"["5",5,false,null,null,{"a":[1,2]}]"#
+        )
+    }
+
+    func testFunctionReadsValueAsText() {
+        XCTAssertEqual(
+            run("""
+            return JSON.stringify([
+                await client.text('{"a":1}'),
+                await client.text(5),
+                await client.text(true),
+                await client.text(),
+                await client.text({ a: [1, 2] }),
+                await client.text(new Date(0)),
+            ]);
+            """),
+            #"["{\"a\":1}","5","true",null,"{\"a\":[1,2]}","1970-01-01T00:00:00.000Z"]"#
         )
     }
 
