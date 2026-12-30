@@ -5,6 +5,7 @@ import type Data from './Data'
 import type RemoteFunction from './RemoteFunction'
 import type RemoteFunctions from './RemoteFunctions'
 import type RemoteInterface from './RemoteInterface'
+import type RemoteMembers from './RemoteMembers'
 import type RemoteObservable from './RemoteObservable'
 
 import ClientError from './ClientError'
@@ -21,7 +22,7 @@ export interface StringClientConfig extends ClientConfig {
 }
 
 export default class StringClient<
-  T extends RemoteInterface<T> = RemoteInterface,
+  T extends RemoteMembers<T> = RemoteInterface,
 > implements Client<T> {
   private readonly _config: StringClientConfig
 

@@ -1,5 +1,6 @@
 import type DottedToNested from './lib/DottedToNested'
 import type RemoteInterface from './RemoteInterface'
+import type RemoteMembers from './RemoteMembers'
 
 import ErrorMessages from './ErrorMessages'
 import assert from './lib/assert'
@@ -7,7 +8,7 @@ import getPropertyNames from './lib/getPropertyNames'
 import isNonNull from './lib/isNonNull'
 import StringClient from './StringClient'
 
-class ProxyClient<T extends RemoteInterface<T>> extends StringClient<T> {
+class ProxyClient<T extends RemoteMembers<T>> extends StringClient<T> {
   /** @internal */
   readonly _proxyCache: Map<string, any> = new Map()
 }
@@ -64,7 +65,7 @@ export default new Proxy(ProxyClient, {
   construct: (target, args: ConstructorParameters<typeof ProxyClient>) =>
     createProxy(new target(...args)),
 }) as {
-  new <T extends RemoteInterface<T> = RemoteInterface>(
+  new <T extends RemoteMembers<T> = RemoteInterface>(
     ...args: ConstructorParameters<typeof ProxyClient>
   ): DottedToNested<T, Endpoint> & ProxyClient<T>
 }

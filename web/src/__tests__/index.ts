@@ -95,9 +95,6 @@ it('should reject a member that is not a function or an observable', () => {
     name: string
   }
 
-  expectTypeOf<DeclaredInterface>().not.toExtend<
-    RemoteInterface<DeclaredInterface>
-  >()
   // @ts-expect-error: `name` is not a function or an observable
   expectTypeOf(new ProxyClient<DeclaredInterface>()).not.toBeAny()
   // @ts-expect-error: `name` is not a function or an observable
