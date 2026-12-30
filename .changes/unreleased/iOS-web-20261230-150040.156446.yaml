@@ -1,5 +1,6 @@
 body: |-
     **Breaking:** A native function now reads the value that your web app passed, as on Android. Before, `json(_:)` could not read text or a missing value, and read text such as `'5'` as a number.
+      - If your web app passes `JSON.stringify(value)` and the function reads it with `json(_:)`, pass the value itself now: `client.save(value)`. Text is no longer read as JSON.
       - `json(String.self)` reads text, and `json(_:)` with an optional type reads a missing value as `nil`.
       - `text` of a `Date` is its ISO 8601 text, without quotes around it.
       - `type` is `.json` for every value except bytes.
