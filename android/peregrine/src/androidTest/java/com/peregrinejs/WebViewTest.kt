@@ -72,7 +72,7 @@ class WebViewTest {
             val fragment = WebFrameFragment(createFrame(activity))
 
             activity.supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
-            frame = fragment.viewModel.requireFrame()
+            frame = fragment.viewModel.frame
         }
 
         awaitFirstPage()
@@ -724,7 +724,7 @@ class WebViewTest {
             val second = WebFrameFragment(createFrame(activity))
 
             activity.supportFragmentManager.beginTransaction().add(android.R.id.content, second, "second").commitNow()
-            frame = second.viewModel.requireFrame()
+            frame = second.viewModel.frame
         }
         awaitFirstPage()
         awaitBackButton(taken = false)

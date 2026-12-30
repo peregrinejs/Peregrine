@@ -65,27 +65,30 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        viewModel.requireFrame().show(view as ViewGroup, fileChooser)
+        viewModel.frame.fileChooser = fileChooser
+        viewModel.frame.show(view as ViewGroup)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
 
     override fun onStart() {
-        if (!viewModel.requireFrame().isLoaded) {
-            viewModel.requireFrame().loadBaseURL()
+        if (!viewModel.frame.isLoaded) {
+            viewModel.frame.loadBaseURL()
         }
 
         super.onStart()
     }
 
     override fun onDestroyView() {
-        viewModel.requireFrame().hide(requireView() as ViewGroup)
+        fileChooser.cancel()
+        viewModel.frame.fileChooser = null
+        viewModel.frame.hide()
         super.onDestroyView()
     }
 
     private fun handleBackButton(view: View) {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val frame = viewModel.requireFrame()
+        val frame = viewModel.frame
         val callback = WebFrameBackCallback(frame, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)

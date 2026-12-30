@@ -63,8 +63,6 @@ class MainActivity : AppCompatActivity() {
 }
 ```
 
-The fragment keeps the page when Android makes the activity again, such as on rotation or a switch to dark mode, so the page is as the user left it. The new activity sets a new frame, as in the example: from then on the page calls the functions of that frame, and its loops carry on with the observables of that frame. The page ends when the fragment is removed or the activity is finished.
-
 - **`baseUrl`**: use `assets.uri(...)` to load the web app bundled into your app. Use a remote URL only for development, such as a local dev server. It requires the `INTERNET` permission.
 - **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.
 - **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`). Use a `StateFlow` to start each loop with the latest value.

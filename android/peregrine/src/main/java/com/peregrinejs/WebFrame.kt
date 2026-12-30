@@ -116,7 +116,6 @@ class WebFrame(context: Context, configuration: Configuration) {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     internal var fileChooser: FileChooser? = null
-        private set
 
     internal val webView by lazyWebView
 
@@ -134,7 +133,7 @@ class WebFrame(context: Context, configuration: Configuration) {
 
         if (!lazyWebView.isInitialized()) return
 
-        (webView.parent as? ViewGroup)?.let(::hide)
+        hide()
         webView.destroy()
     }
 
@@ -144,26 +143,15 @@ class WebFrame(context: Context, configuration: Configuration) {
         webView.loadUrl(url)
     }
 
-    internal fun show(container: ViewGroup, fileChooser: FileChooser) {
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        forgetFileChooser()
-        this.fileChooser = fileChooser
+    internal fun show(container: ViewGroup) {
         viewContext.baseContext = container.context
         webView.settings.textZoom = (container.resources.configuration.fontScale * 100).roundToInt()
         container.addView(webView, MATCH_PARENT, MATCH_PARENT)
     }
 
-    internal fun hide(container: ViewGroup) {
-        if (!lazyWebView.isInitialized() || webView.parent !== container) return
-
-        container.removeView(webView)
-        forgetFileChooser()
+    internal fun hide() {
+        (webView.parent as? ViewGroup)?.removeView(webView)
         viewContext.baseContext = context.applicationContext
-    }
-
-    private fun forgetFileChooser() {
-        fileChooser?.cancel()
-        fileChooser = null
     }
 
     internal fun post(action: () -> Unit) {
