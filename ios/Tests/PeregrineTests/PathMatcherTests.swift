@@ -50,8 +50,8 @@ final class PathMatcherTests: XCTestCase {
 
     func testMatchesNamesWithAnyCharacters() throws {
         let names = [
-            "a+b", "a b", "100%", "a%20b", "ünï", "a.b", "a$b", "(a)", "[a]", "{1}", "a*", "a?", "a|b",
-            "^a", "a\\b"
+            "a+b", "a b", "100%", "a%20b", "ünï", "a.b", "a$b", "(a)", "[a]", "{1}", "a*", "a?",
+            "a|b", "^a", "a\\b"
         ]
 
         for name in names {
