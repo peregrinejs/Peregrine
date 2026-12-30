@@ -7,14 +7,13 @@ import java.io.InputStream
 internal class WebResourceResponses {
     class OK(
         mimeType: String? = null,
-        headers: Map<String, String>? = null,
         data: InputStream? = null
     ) : WebResourceResponse(
         mimeType,
         "UTF-8",
         200,
         200.reasonPhrase,
-        headers,
+        null,
         data
     )
 
@@ -29,27 +28,25 @@ internal class WebResourceResponses {
 
     class BadRequest(
         mimeType: String? = null,
-        headers: Map<String, String>? = null,
         data: InputStream? = "Bad Request".byteInputStream()
     ) : WebResourceResponse(
         mimeType,
         "UTF-8",
         400,
         400.reasonPhrase,
-        headers,
+        null,
         data
     )
 
     class NotFound(
         message: String = "Not Found",
-        headers: Map<String, String>? = null,
         mimeType: String = "text/plain",
     ) : WebResourceResponse(
         mimeType,
         "UTF-8",
         404,
         404.reasonPhrase,
-        headers,
+        null,
         message.byteInputStream()
     )
 }

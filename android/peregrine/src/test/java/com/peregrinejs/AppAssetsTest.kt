@@ -79,6 +79,19 @@ class AppAssetsTest {
     }
 
     @Test
+    fun `sends the same headers with every response`() {
+        val app = TestApp()
+
+        for (path in listOf("index.html", "nested", "missing.txt")) {
+            assertEquals(
+                path,
+                mapOf("Cache-Control" to "no-cache", "Server" to "Peregrine"),
+                app.request("https://app/$path")?.responseHeaders
+            )
+        }
+    }
+
+    @Test
     fun `audio and video can skip to a part of a file`() {
         val app = TestApp()
         val response = app.request("https://app/index.html", headers = mapOf("Range" to "bytes=2-"))

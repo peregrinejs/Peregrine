@@ -23,14 +23,9 @@ internal class AppPathHandler(
 
     private val loader = AssetLoader(context.assets)
 
-    private val defaultHeaders = mapOf(
-        "Cache-Control" to "no-cache",
-        "Server" to "Peregrine",
-    )
+    override fun handle(path: Path): WebResourceResponse = serve(path) ?: WebResourceResponses.NotFound()
 
-    override fun handle(path: Path): WebResourceResponse = serve(path) ?: notFound()
-
-    fun handleNavigation(path: Path): WebResourceResponse = serve(path) ?: serve("/index.html") ?: notFound()
+    fun handleNavigation(path: Path): WebResourceResponse = serve(path) ?: serve("/index.html") ?: WebResourceResponses.NotFound()
 
     private fun serve(path: Path): WebResourceResponse? {
         val fileUrl = resolve(path)
@@ -40,21 +35,13 @@ internal class AppPathHandler(
             loader.open(filePath)
         } catch (e: IOException) {
             return if (exists("$filePath/index.html"))
-                WebResourceResponses.NotFound(ADD_SLASH_PAGE, defaultHeaders, "text/html")
+                WebResourceResponses.NotFound(ADD_SLASH_PAGE, "text/html")
             else
                 null
         }
 
-        val mimeType = loader.guessMimeType(filePath)
-
-        return WebResourceResponses.OK(
-            mimeType,
-            headers = defaultHeaders,
-            data = stream
-        )
+        return WebResourceResponses.OK(loader.guessMimeType(filePath), stream)
     }
-
-    private fun notFound(): WebResourceResponse = WebResourceResponses.NotFound(headers = defaultHeaders)
 
     private fun exists(filePath: Path): Boolean = try {
         loader.open(filePath).close()
