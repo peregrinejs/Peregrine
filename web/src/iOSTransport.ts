@@ -159,17 +159,14 @@ export default class iOSTransport implements Transport {
     request: RemoteFunctionRequest,
     invokeURL: URL,
   ): Promise<void> {
-    const bytes = this.getBytes(request.data)
-
     try {
+      const { contentType, body } = this.getFetchBodyFromData(request.data)
       const response = await this.context.fetch(invokeURL.href, {
         method: 'POST',
         headers: {
-          'Content-Type': bytes
-            ? 'application/octet-stream'
-            : 'application/json',
+          'Content-Type': contentType,
         },
-        body: bytes ?? JSON.stringify(request.data),
+        body,
       })
 
       if (response.ok) {
@@ -201,21 +198,26 @@ export default class iOSTransport implements Transport {
     }
   }
 
-  private getBytes(data: Data): ArrayBuffer | null {
+  private getFetchBodyFromData(data: Data): {
+    contentType: string
+    body: ArrayBuffer | string | undefined
+  } {
     if (data instanceof ArrayBuffer) {
-      return data
+      return { contentType: 'application/octet-stream', body: data }
     }
 
     if (ArrayBuffer.isView(data)) {
       // Copy only the bytes in the view, which may be part of a larger buffer.
-      return new Uint8Array(
+      const { buffer } = new Uint8Array(
         data.buffer,
         data.byteOffset,
         data.byteLength,
-      ).slice().buffer
+      ).slice()
+
+      return { contentType: 'application/octet-stream', body: buffer }
     }
 
-    return null
+    return { contentType: 'application/json', body: JSON.stringify(data) }
   }
 
   private getDataFromFetchResponse(response: Response): Promise<Data> {
