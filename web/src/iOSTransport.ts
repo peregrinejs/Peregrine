@@ -200,7 +200,7 @@ export default class iOSTransport implements Transport {
 
   private getFetchBodyFromData(data: Data): {
     contentType: string
-    body: ArrayBuffer | string | undefined
+    body: ArrayBuffer | string | null
   } {
     if (data instanceof ArrayBuffer) {
       return { contentType: 'application/octet-stream', body: data }
@@ -217,7 +217,10 @@ export default class iOSTransport implements Transport {
       return { contentType: 'application/octet-stream', body: buffer }
     }
 
-    return { contentType: 'application/json', body: JSON.stringify(data) }
+    // `JSON.stringify()` returns undefined if there is no value.
+    const json = JSON.stringify(data) as string | undefined
+
+    return { contentType: 'application/json', body: json ?? null }
   }
 
   private getDataFromFetchResponse(response: Response): Promise<Data> {
