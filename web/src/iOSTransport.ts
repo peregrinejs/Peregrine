@@ -217,7 +217,6 @@ export default class iOSTransport implements Transport {
       return { contentType: 'application/octet-stream', body: buffer }
     }
 
-    // `JSON.stringify()` returns undefined if there is no value.
     const json = JSON.stringify(data) as string | undefined
 
     return { contentType: 'application/json', body: json ?? null }
