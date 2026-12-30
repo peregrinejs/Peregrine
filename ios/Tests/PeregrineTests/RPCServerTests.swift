@@ -278,6 +278,43 @@ final class RPCServerTests: XCTestCase {
         }
     }
 
+    func testInternalStorageDoesNotServeFilesOutsideFolder() throws {
+        let folder = try TemporaryFolder()
+        defer { try? folder.remove() }
+        let server = RPCServer(
+            configuration: RPCServer.Configuration(
+                scheme: "peregrine",
+                allowedOrigin: "app://",
+                functions: nil,
+                observables: nil,
+                pathHandlers: ["photos": InternalStoragePathHandler(directory: folder.served)]
+            )
+        )
+        let text = { (path: String) -> String? in
+            let recorder = ResponseRecorder()
+            let url = try XCTUnwrap(URL(string: "peregrine:///__user__/photos/\(path)"), path)
+
+            server.respond(to: URLRequest(url: url), usingHandler: recorder)
+
+            return String(data: recorder.body, encoding: .utf8)
+        }
+
+        XCTAssertEqual(try text("index.html"), "index")
+
+        for path in [
+            "../secret.txt",
+            "..%2Fsecret.txt",
+            "%2e%2e/secret.txt",
+            "%252e%252e%252fsecret.txt",
+            "..%5Csecret.txt",
+            "..%2Fsecret.txt%00.txt",
+            "%FF%2F..%2F..%2Fsecret.txt",
+            "index.html%2F..%2F..%2Fsecret.txt"
+        ] {
+            XCTAssertNotEqual(try text(path), "secret", path)
+        }
+    }
+
     func testRespondsWithErrorWithoutPathHandler() throws {
         let url = "peregrine:///__user__/other/x.txt"
 

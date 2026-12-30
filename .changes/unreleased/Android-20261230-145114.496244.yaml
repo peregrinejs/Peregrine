@@ -1,0 +1,4 @@
+body: A path handler whose name contains `+` or another character with a meaning in regular expressions, such as `$` or `(`, now gets the path after its name, like on iOS. It used to get the whole path, or the request failed.
+time: 2026-12-30T14:51:14.496244-07:00
+custom:
+    Platforms: Android
