@@ -20,17 +20,12 @@ internal final class FileServer: Server, ServerProtocol {
         usingHandler handler: ServerResponseHandler
     ) {
         let url = request.url! // swiftlint:disable:this force_unwrapping
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
-        let path = normalize(path: components?.path ?? url.path)
-        let fileURL = configuration.baseURL.appendingPathComponent(
-            path,
-            isDirectory: false
-        )
+        let fileURL = fileURL(for: url)
 
         let indexURL = fileURL.appendingPathComponent("index.html")
         let appURL = configuration.baseURL.appendingPathComponent("index.html")
 
-        if let file = File(at: fileURL, inside: configuration.baseURL) {
+        if let file = file(at: url) {
             respondWithFile(to: request, file: file, usingHandler: handler)
         } else if indexURL.resolved(inside: configuration.baseURL) != nil {
             respondWithAddSlashPage(to: request, usingHandler: handler)
@@ -42,6 +37,20 @@ internal final class FileServer: Server, ServerProtocol {
     }
 
     internal func stopResponding(to _: ServerResponseHandler) {}
+
+    internal func file(at url: URL) -> File? {
+        File(at: fileURL(for: url), inside: configuration.baseURL)
+    }
+
+    private func fileURL(for url: URL) -> URL {
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        let path = normalize(path: components?.path ?? url.path)
+
+        return configuration.baseURL.appendingPathComponent(
+            path,
+            isDirectory: false
+        )
+    }
 
     private func normalize(path: String) -> String {
         guard let lastCharacter = path.last else {

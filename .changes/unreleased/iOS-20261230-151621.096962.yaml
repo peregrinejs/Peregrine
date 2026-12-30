@@ -1,0 +1,4 @@
+body: A link to a file of the app that is not a page, such as a zip file, or a link with the `download` attribute no longer makes the running native calls of the page fail with "Load failed" or restarts its `for await` loops. The link is still not followed, and now a log line says so. A PDF with `download` no longer replaces the app.
+time: 2026-12-30T15:16:21.096962-07:00
+custom:
+    Platforms: iOS
