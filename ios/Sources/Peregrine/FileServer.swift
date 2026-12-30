@@ -27,11 +27,18 @@ internal final class FileServer: Server, ServerProtocol {
             isDirectory: false
         )
 
-        respondWithFile(
-            to: request,
-            fileURL: fileURL,
-            usingHandler: handler
-        )
+        let indexURL = fileURL.appendingPathComponent("index.html")
+        let appURL = configuration.baseURL.appendingPathComponent("index.html")
+
+        if let bytes = read(fileURL) {
+            respondWithFile(to: request, fileURL: fileURL, bytes: bytes, usingHandler: handler)
+        } else if indexURL.resolved(inside: configuration.baseURL) != nil {
+            respondWithAddSlashPage(to: request, usingHandler: handler)
+        } else if request.isNavigation, let bytes = read(appURL) {
+            respondWithFile(to: request, fileURL: appURL, bytes: bytes, usingHandler: handler)
+        } else {
+            respondWithFileNotFound(to: request, fileURL: fileURL, usingHandler: handler)
+        }
     }
 
     internal func stopResponding(to _: ServerResponseHandler) {}
@@ -49,20 +56,20 @@ internal final class FileServer: Server, ServerProtocol {
         }
     }
 
+    private func read(_ fileURL: URL) -> Data? {
+        guard let file = fileURL.resolved(inside: configuration.baseURL) else {
+            return nil
+        }
+
+        return try? Data(contentsOf: file, options: .mappedIfSafe)
+    }
+
     private func respondWithFile(
         to request: URLRequest,
         fileURL: URL,
+        bytes: Data,
         usingHandler handler: ServerResponseHandler
     ) {
-        guard
-            let file = fileURL.resolved(inside: configuration.baseURL),
-            let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
-        else {
-            respondWithoutFile(to: request, fileURL: fileURL, usingHandler: handler)
-
-            return
-        }
-
         let url = request.url! // swiftlint:disable:this force_unwrapping
         let mimeType = MimeType(forExtension: fileURL.pathExtension)
         let httpHeaders = headers()
@@ -85,33 +92,24 @@ internal final class FileServer: Server, ServerProtocol {
         handler.respond(with: httpResponse, body: response.data)
     }
 
-    private func respondWithoutFile(
+    private func respondWithAddSlashPage(
+        to request: URLRequest,
+        usingHandler handler: ServerResponseHandler
+    ) {
+        respondWithMessage(
+            to: request,
+            message: FileServer.addSlashPage,
+            mimeType: .text("text/html"),
+            statusCode: 404,
+            usingHandler: handler
+        )
+    }
+
+    private func respondWithFileNotFound(
         to request: URLRequest,
         fileURL: URL,
         usingHandler handler: ServerResponseHandler
     ) {
-        let indexURL = fileURL.appendingPathComponent("index.html")
-
-        if indexURL.resolved(inside: configuration.baseURL) != nil {
-            respondWithMessage(
-                to: request,
-                message: FileServer.addSlashPage,
-                mimeType: .text("text/html"),
-                statusCode: 404,
-                usingHandler: handler
-            )
-
-            return
-        }
-
-        let appURL = configuration.baseURL.appendingPathComponent("index.html")
-
-        if request.isNavigation, fileURL != appURL {
-            respondWithFile(to: request, fileURL: appURL, usingHandler: handler)
-
-            return
-        }
-
         log(
             """
             File not found at '\(fileURL.absoluteString)'. Server will \
