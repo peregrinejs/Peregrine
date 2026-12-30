@@ -14,9 +14,7 @@ public struct Request: Transferable {
     }
 
     internal init(json: Data?) {
-        let string = json?.first == UInt8(ascii: "\"")
-            ? try? JSONDecoder().decode(String.self, from: json ?? Data())
-            : nil
+        let string = try? JSONDecoder().decode(String.self, from: json ?? Data())
 
         type = .json
         data = json ?? Data()
