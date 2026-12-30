@@ -6,8 +6,6 @@ import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.WebView
@@ -18,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.io.Closeable
 import kotlin.math.roundToInt
 
@@ -81,8 +80,6 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
 
     private var _webView: WebView? = null
 
-    // A view that is in no window would hold back what is posted to it.
-    private val mainThread = Handler(Looper.getMainLooper())
     internal var isClosed = false
         private set
 
@@ -124,8 +121,6 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
     }
 
     internal fun show(container: ViewGroup, fileChooser: FileChooser) {
-        val webView = webView
-
         (webView.parent as? ViewGroup)?.removeView(webView)
         forgetFileChooser()
         this.fileChooser = fileChooser
@@ -151,7 +146,8 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
     }
 
     internal fun post(action: () -> Unit) {
-        mainThread.post { if (!isClosed) action() }
+        // A view that is in no window would hold back what is posted to it.
+        scope.launch(Dispatchers.Main) { action() }
     }
 
     internal fun startActivity(intent: Intent) {
