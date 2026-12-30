@@ -38,15 +38,12 @@ class WebFrameFragment() : Fragment() {
         get() = checkNotNull(_frame) { "The fragment has no frame yet." }
         set(value) {
             _frame = value
-            if (isAdded) model.serve(value)
+            if (isAdded) viewModel.serve(value)
         }
 
     private var _frame: WebFrame? = null
 
-    private val model by lazy { ViewModelProvider(this)[WebFrameViewModel::class.java] }
-
-    internal val keptFrame: WebFrame
-        get() = checkNotNull(model.frame) { "The fragment has no frame yet." }
+    internal val viewModel by lazy { ViewModelProvider(this)[WebFrameViewModel::class.java] }
 
     private val fileChooser = FileChooser(this)
 
@@ -56,7 +53,7 @@ class WebFrameFragment() : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        _frame?.let(model::serve)
+        _frame?.let(viewModel::serve)
     }
 
     override fun onCreateView(
@@ -68,27 +65,27 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        keptFrame.show(view as ViewGroup, fileChooser)
+        viewModel.requireFrame().show(view as ViewGroup, fileChooser)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
 
     override fun onStart() {
-        if (!keptFrame.isLoaded) {
-            keptFrame.loadBaseURL()
+        if (!viewModel.requireFrame().isLoaded) {
+            viewModel.requireFrame().loadBaseURL()
         }
 
         super.onStart()
     }
 
     override fun onDestroyView() {
-        keptFrame.hide(requireView() as ViewGroup)
+        viewModel.requireFrame().hide(requireView() as ViewGroup)
         super.onDestroyView()
     }
 
     private fun handleBackButton(view: View) {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val frame = keptFrame
+        val frame = viewModel.requireFrame()
         val callback = WebFrameBackCallback(frame, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)

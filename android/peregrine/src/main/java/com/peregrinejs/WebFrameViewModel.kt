@@ -6,6 +6,8 @@ internal class WebFrameViewModel : ViewModel() {
     var frame: WebFrame? = null
         private set
 
+    fun requireFrame() = checkNotNull(frame) { "The fragment has no frame yet." }
+
     fun serve(frame: WebFrame) {
         val kept = this.frame
 
