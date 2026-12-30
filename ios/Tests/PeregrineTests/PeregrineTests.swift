@@ -39,8 +39,8 @@ final class PeregrineTests: XCTestCase {
         XCTAssertNil(Request(json: nil).text)
     }
 
-    func testDataOfJSONIsItsText() {
-        XCTAssertEqual(Request(json: Data(#""héllo""#.utf8)).data, Data("héllo".utf8))
+    func testDataOfJSONIsTheJSON() {
+        XCTAssertEqual(Request(json: Data(#""héllo""#.utf8)).data, Data(#""héllo""#.utf8))
         XCTAssertEqual(Request(json: nil).data, Data())
     }
 

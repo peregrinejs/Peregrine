@@ -7,13 +7,10 @@ public struct Request: Transferable {
     /// `nil` if the call has no data.
     public let text: String?
 
-    private let json: Data
-
     internal init(data: Data?) {
         type = .data
         self.data = data ?? Data()
         text = data?.text
-        json = self.data
     }
 
     internal init(json: Data?) {
@@ -22,9 +19,8 @@ public struct Request: Transferable {
             : nil
 
         type = .json
+        data = json ?? Data()
         text = string ?? json?.text
-        data = Data((text ?? "").utf8)
-        self.json = json ?? Data("null".utf8)
     }
 
     internal init(_ request: URLRequest) {
@@ -35,9 +31,5 @@ public struct Request: Transferable {
         } else {
             self.init(data: request.httpBody)
         }
-    }
-
-    public func json<T: Decodable>(_ type: T.Type) throws -> T {
-        try Self.decode(type, from: json)
     }
 }
