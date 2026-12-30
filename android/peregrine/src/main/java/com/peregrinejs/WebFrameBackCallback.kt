@@ -4,15 +4,15 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 
 internal class WebFrameBackCallback(
-    private val page: Page,
+    private val frame: WebFrame,
     private val dispatcher: OnBackPressedDispatcher
 ) : OnBackPressedCallback(false) {
     override fun handleOnBackPressed() {
-        if (page.webView.canGoBack()) {
-            page.webView.goBack()
+        if (frame.webView.canGoBack()) {
+            frame.webView.goBack()
         } else {
             // The web view does not report when an iframe goes back.
-            page.canGoBack.value = false
+            frame.canGoBack.value = false
             isEnabled = false
             dispatcher.onBackPressed()
         }

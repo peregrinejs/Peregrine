@@ -289,8 +289,9 @@ class WebFrameTest {
 
         app.controller.recreate()
 
-        assertNotSame(old, app.page.frame)
-        assertSame(app.controller.get().frame, app.page.frame)
+        assertNotSame(old.context, app.keptFrame.context)
+        assertSame(app.controller.get(), app.keptFrame.context)
+        assertSame(app.controller.get().frame.configuration, app.keptFrame.configuration)
     }
 
     @Test

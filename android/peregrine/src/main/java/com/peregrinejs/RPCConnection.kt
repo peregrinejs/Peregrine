@@ -15,14 +15,14 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 
-internal class RPCConnection(private val page: Page, id: String) {
-    // As a child of the page's job, this keeps the connection alive until one of them ends.
-    private val job = SupervisorJob(page.scope.coroutineContext.job)
+internal class RPCConnection(private val frame: WebFrame, id: String) {
+    // As a child of the frame's job, this keeps the connection alive until one of them ends.
+    private val job = SupervisorJob(frame.scope.coroutineContext.job)
     private val subscriptions = mutableMapOf<String, Job>()
     private val channel = MessageChannelConnection(
-        webView = page.webView,
+        webView = frame.webView,
         id = id,
-        url = page.frame.configuration.appUrl,
+        url = frame.configuration.appUrl,
         didReceiveMessage = ::receiveWebMessage
     )
 
@@ -36,9 +36,9 @@ internal class RPCConnection(private val page: Page, id: String) {
     fun end() = job.cancel()
 
     private fun subscribe(id: String, name: String) {
-        subscriptions[id] = (page.scope + job).launch {
-            page.frames
-                .map { it.configuration.observables[name] }
+        subscriptions[id] = (frame.scope + job).launch {
+            frame.configurations
+                .map { it.observables[name] }
                 // A new frame often has the same observable, which must not start again.
                 .distinctUntilChanged()
                 .collectLatest { observable ->
@@ -73,7 +73,7 @@ internal class RPCConnection(private val page: Page, id: String) {
 
     private fun send(message: Message) {
         val json = PeregrineJson.encodeToString(message.serialize())
-        page.post { if (isActive) channel.send(json) }
+        frame.post { if (isActive) channel.send(json) }
     }
 
     private fun receiveWebMessage(message: String?) {
@@ -102,7 +102,7 @@ internal class RPCConnection(private val page: Page, id: String) {
             return
         }
 
-        val function = page.frame.configuration.functions[request.function]
+        val function = frame.configuration.functions[request.function]
 
         val call = Call(request, didRespond = ::send)
 
@@ -112,7 +112,7 @@ internal class RPCConnection(private val page: Page, id: String) {
                 "PEREGRINE_UNKNOWN_FUNCTION"
             )
         } else {
-            page.scope.launch {
+            frame.scope.launch {
                 try {
                     function(call)
                 } catch (e: Throwable) {

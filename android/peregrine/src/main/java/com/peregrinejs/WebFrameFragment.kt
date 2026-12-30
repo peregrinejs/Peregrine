@@ -43,10 +43,10 @@ class WebFrameFragment() : Fragment() {
 
     private var _frame: WebFrame? = null
 
-    private val model by lazy { ViewModelProvider(this)[PageViewModel::class.java] }
+    private val model by lazy { ViewModelProvider(this)[WebFrameViewModel::class.java] }
 
-    internal val page: Page
-        get() = checkNotNull(model.page) { "The fragment has no frame yet." }
+    internal val keptFrame: WebFrame
+        get() = checkNotNull(model.frame) { "The fragment has no frame yet." }
 
     private val fileChooser = FileChooser(this)
 
@@ -68,34 +68,34 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        page.show(view as ViewGroup, fileChooser)
+        keptFrame.show(view as ViewGroup, fileChooser)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
 
     override fun onStart() {
-        if (!page.isLoaded) {
-            page.loadBaseURL()
+        if (!keptFrame.isLoaded) {
+            keptFrame.loadBaseURL()
         }
 
         super.onStart()
     }
 
     override fun onDestroyView() {
-        page.hide(requireView() as ViewGroup)
+        keptFrame.hide(requireView() as ViewGroup)
         super.onDestroyView()
     }
 
     private fun handleBackButton(view: View) {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val page = page
-        val callback = WebFrameBackCallback(page, dispatcher)
+        val frame = keptFrame
+        val callback = WebFrameBackCallback(frame, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
-                    combine(page.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
+                    combine(frame.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
                         .collect { callback.isEnabled = it }
                 } finally {
                     callback.isEnabled = false

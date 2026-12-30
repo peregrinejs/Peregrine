@@ -63,10 +63,10 @@ internal class TestApp(
         idle()
     }
 
-    val page: Page
-        get() = (controller.get().supportFragmentManager.findFragmentById(android.R.id.content) as WebFrameFragment).page
+    val keptFrame: WebFrame
+        get() = (controller.get().supportFragmentManager.findFragmentById(android.R.id.content) as WebFrameFragment).keptFrame
     val webView: android.webkit.WebView
-        get() = page.webView
+        get() = keptFrame.webView
     val shadowWebView: ShadowMessagingWebView
         get() = Shadow.extract(webView)
 
