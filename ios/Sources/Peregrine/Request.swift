@@ -24,9 +24,7 @@ public struct Request: Transferable {
     }
 
     internal init(_ request: URLRequest) {
-        let contentType = request.value(forHTTPHeaderField: "Content-Type") ?? ""
-
-        if contentType.hasPrefix("application/json") {
+        if request.value(forHTTPHeaderField: "Content-Type") == "application/json" {
             self.init(json: request.httpBody)
         } else {
             self.init(data: request.httpBody)
