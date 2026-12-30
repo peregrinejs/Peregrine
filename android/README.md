@@ -63,7 +63,7 @@ class MainActivity : AppCompatActivity() {
 }
 ```
 
-- **`baseUrl`**: use `assets.uri(...)` to load the web app bundled into your app. Use a remote URL only for development, such as a local dev server. It requires the `INTERNET` permission.
+- **`baseUrl`**: use `assets.uri(...)` to load the web app bundled into your app. Use a remote URL only for development, such as a local dev server. It requires the `INTERNET` permission. A page address without a file shows `index.html`, so an app with client-side routes should load its scripts and styles from absolute paths such as `/assets/app.js`.
 - **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.
 - **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`). Use a `StateFlow` to start each loop with the latest value.
 - **`pathHandlers`**: optional `WebViewAssetLoader.PathHandler`s, served to the web view under `https://peregrine/__user__/`.

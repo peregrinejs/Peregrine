@@ -70,7 +70,9 @@ for await (const status of client.status$) {
 
 - `baseURL`: a file URL to the web app bundled into your app. Use a remote URL only
   for development, such as a local dev server. Defaults to `www` in the main
-  bundle, and crashes if that folder is missing.
+  bundle, and crashes if that folder is missing. A page address without a file
+  shows `index.html`, so an app with client-side routes should load its scripts
+  and styles from absolute paths such as `/assets/app.js`.
 - `functions`: functions the web content can call. Each receives a `Call` and
   should finish with `respond` or `fail`.
 - `observables`: Combine publishers of `Event?` values. Names must end in `$`. Use a

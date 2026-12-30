@@ -91,7 +91,9 @@ final class FileServerTests: XCTestCase {
         try folder.write("nested index", to: "www/nested/index.html")
         try folder.write("text", to: "www/no-index/a.txt")
 
-        for path in ["settings", "settings/", "users/jane.doe?query#hash", "no-index/"] {
+        for path in [
+            "settings", "settings/", "users/jane.doe?query#hash", "no-index/", "..%2Fsecret.txt"
+        ] {
             try assertResponse(to: "app:///\(path)", is: 200, "index", headers: headers)
         }
         try assertResponse(to: "app:///no-index/a.txt", is: 200, "text", headers: headers)
