@@ -209,7 +209,10 @@ final class EndToEndTests: XCTestCase {
 
     func testLoopKeepsGettingEventsInNewWindow() throws {
         XCTAssertEqual(
-            run("window.loop = client.event$[Symbol.asyncIterator](); return String((await loop.next()).value)"),
+            run("""
+            window.loop = client.event$[Symbol.asyncIterator]();
+            return String((await loop.next()).value);
+            """),
             "0"
         )
 
