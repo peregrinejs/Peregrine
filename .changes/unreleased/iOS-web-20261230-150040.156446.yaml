@@ -1,0 +1,8 @@
+body: |-
+    **Breaking:** A native function now reads the value that your web app passed, as on Android. Before, `json(_:)` could not read text or a missing value, and read text such as `'5'` as a number.
+      - `json(String.self)` reads text, and `json(_:)` with an optional type reads a missing value as `nil`.
+      - `text` of a `Date` is its ISO 8601 text, without quotes around it.
+      - `type` is `.json` for every value except bytes.
+time: 2026-12-30T15:00:40.156446-07:00
+custom:
+    Platforms: iOS, web

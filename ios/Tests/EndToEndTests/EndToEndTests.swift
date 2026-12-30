@@ -13,6 +13,14 @@ final class EndToEndTests: XCTestCase {
     private let timeout: TimeInterval = 300
     private let events = CurrentValueSubject<Event?, Never>(Event(0))
     private var subscribers = 0
+    private let valueReaders: [String: RemoteFunction] = [
+        "text": { try $0.respond(with: $0.request.text) },
+        "readString": { try $0.respond(with: $0.request.json(String.self)) },
+        "readNumber": { try $0.respond(with: $0.request.json(Double.self)) },
+        "readBool": { try $0.respond(with: $0.request.json(Bool.self)) },
+        "readOptional": { try $0.respond(with: $0.request.json(String?.self)) },
+        "readNested": { try $0.respond(with: $0.request.json([String: [Int]].self)) }
+    ]
     private let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
     private var webView: WKWebView! // swiftlint:disable:this implicitly_unwrapped_optional
@@ -73,12 +81,6 @@ final class EndToEndTests: XCTestCase {
                     },
                     "greet": { $0.respond(with: "Hello, \($0.request.text ?? "")!") },
                     "fail": { $0.fail("It is broken", code: "BROKEN") },
-                    "text": { try $0.respond(with: $0.request.text) },
-                    "readString": { try $0.respond(with: $0.request.json(String.self)) },
-                    "readNumber": { try $0.respond(with: $0.request.json(Double.self)) },
-                    "readBool": { try $0.respond(with: $0.request.json(Bool.self)) },
-                    "readOptional": { try $0.respond(with: $0.request.json(String?.self)) },
-                    "readNested": { try $0.respond(with: $0.request.json([String: [Int]].self)) },
                     "throwError": { _ in
                         throw NSError(
                             domain: "test",
@@ -100,7 +102,7 @@ final class EndToEndTests: XCTestCase {
                             events.send(Event(1))
                         }
                     }
-                ],
+                ].merging(valueReaders) { $1 },
                 observables: [
                     "event$": events.handleEvents(
                         receiveSubscription: { [weak self] _ in self?.subscribers += 1 },
