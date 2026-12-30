@@ -2,7 +2,6 @@ package com.peregrinejs
 
 import androidx.lifecycle.ViewModel
 
-/** The frame with the page of a [WebFrameFragment], which stays when the fragment is made again. */
 internal class WebFrameViewModel : ViewModel() {
     var frame: WebFrame? = null
         private set

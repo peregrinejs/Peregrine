@@ -80,7 +80,6 @@ class WebFrame(context: Context, configuration: Configuration) {
     val configuration: Configuration
         get() = configurations.value
 
-    // The web view starts dialogs and menus from this, which only an activity can show.
     private val viewContext = MutableContextWrapper(context.applicationContext)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -150,7 +149,6 @@ class WebFrame(context: Context, configuration: Configuration) {
         forgetFileChooser()
         this.fileChooser = fileChooser
         viewContext.baseContext = container.context
-        // A web view takes the system font size only when it is made.
         webView.settings.textZoom = (container.resources.configuration.fontScale * 100).roundToInt()
         container.addView(webView, MATCH_PARENT, MATCH_PARENT)
     }
@@ -169,7 +167,6 @@ class WebFrame(context: Context, configuration: Configuration) {
     }
 
     internal fun post(action: () -> Unit) {
-        // A view that is in no window would hold back what is posted to it.
         scope.launch(Dispatchers.Main) { action() }
     }
 

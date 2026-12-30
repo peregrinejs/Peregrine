@@ -39,7 +39,6 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
         subscriptions[id] = (frame.scope + job).launch {
             frame.configurations
                 .map { it.observables[name] }
-                // A new frame often has the same observable, which must not start again.
                 .distinctUntilChanged()
                 .collectLatest { observable ->
                     sendEvents(id, name, observable)
