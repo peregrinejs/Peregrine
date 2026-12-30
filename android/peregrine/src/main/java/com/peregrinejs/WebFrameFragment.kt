@@ -66,7 +66,7 @@ class WebFrameFragment() : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         viewModel.frame.fileChooser = fileChooser
-        viewModel.frame.show(view as ViewGroup)
+        viewModel.frame.webView.show(view as ViewGroup)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
@@ -82,7 +82,7 @@ class WebFrameFragment() : Fragment() {
     override fun onDestroyView() {
         fileChooser.cancel()
         viewModel.frame.fileChooser = null
-        viewModel.frame.hide()
+        viewModel.frame.webView.hide()
         super.onDestroyView()
     }
 

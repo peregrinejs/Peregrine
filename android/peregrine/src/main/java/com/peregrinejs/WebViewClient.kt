@@ -54,7 +54,7 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
         val intent = Intent(Intent.ACTION_VIEW, url)
 
         try {
-            frame.startActivity(intent)
+            frame.webView.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             Log.w("Peregrine", "No app can open the link", e)
         }

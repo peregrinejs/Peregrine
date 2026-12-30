@@ -1,14 +1,8 @@
 package com.peregrinejs
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.net.Uri
-import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.webkit.WebView
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +11,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 class WebFrame(context: Context, configuration: Configuration) {
     class Configuration(
@@ -80,30 +73,7 @@ class WebFrame(context: Context, configuration: Configuration) {
     val configuration: Configuration
         get() = configurations.value
 
-    private val viewContext = MutableContextWrapper(context.applicationContext)
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private val lazyWebView = lazy {
-        if (isDebuggable) {
-            WebView.setWebContentsDebuggingEnabled(true)
-        }
-
-        WebView(viewContext).apply {
-            id = R.id.webview
-            webViewClient = WebViewClient(this@WebFrame)
-            webChromeClient = WebChromeClient(this@WebFrame)
-
-            settings.apply {
-                allowContentAccess = false
-                allowFileAccess = false
-                databaseEnabled = true
-                domStorageEnabled = true
-                javaScriptCanOpenWindowsAutomatically = true
-                javaScriptEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-            }
-        }
-    }
+    private val lazyWebView = lazy { WebView(this) }
 
     internal val isDebuggable: Boolean
         get() = 0 != context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
@@ -133,7 +103,7 @@ class WebFrame(context: Context, configuration: Configuration) {
 
         if (!lazyWebView.isInitialized()) return
 
-        hide()
+        webView.hide()
         webView.destroy()
     }
 
@@ -143,24 +113,7 @@ class WebFrame(context: Context, configuration: Configuration) {
         webView.loadUrl(url)
     }
 
-    internal fun show(container: ViewGroup) {
-        viewContext.baseContext = container.context
-        webView.settings.textZoom = (container.resources.configuration.fontScale * 100).roundToInt()
-        container.addView(webView, MATCH_PARENT, MATCH_PARENT)
-    }
-
-    internal fun hide() {
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        viewContext.baseContext = context.applicationContext
-    }
-
     internal fun post(action: () -> Unit) {
         scope.launch(Dispatchers.Main) { action() }
-    }
-
-    internal fun startActivity(intent: Intent) {
-        if (viewContext.baseContext === context.applicationContext) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-        viewContext.startActivity(intent)
     }
 }
