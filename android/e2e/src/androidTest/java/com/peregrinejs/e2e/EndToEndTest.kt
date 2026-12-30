@@ -278,6 +278,43 @@ class EndToEndTest {
         assertEquals(1, events.subscriptionCount.value)
     }
 
+    @Test
+    fun loopKeepsGettingEventsInNewActivity() {
+        assertEquals(
+            "0",
+            run("window.loop = client.event$[Symbol.asyncIterator](); return (await loop.next()).value")
+        )
+
+        showInNewActivity()
+
+        assertEquals(
+            "1,2,3 Hello, again!",
+            run(
+                """
+                await client.send();
+                const events = [];
+                while (events.length < 3) events.push((await loop.next()).value);
+                return events.join() + ' ' + await client.greet('again');
+                """
+            )
+        )
+        assertEquals(1, events.subscriptionCount.value)
+    }
+
+    private fun showInNewActivity() {
+        scenario.onActivity { activity ->
+            val fragments = activity.supportFragmentManager
+
+            fragments.beginTransaction().remove(fragments.fragments.single()).commitNow()
+        }
+        scenario.recreate()
+        scenario.onActivity { activity ->
+            activity.supportFragmentManager.beginTransaction()
+                .add(android.R.id.content, WebFrameFragment(frame))
+                .commitNow()
+        }
+    }
+
     private fun readEventsWhileSending() = run(
         """
         const events = [];

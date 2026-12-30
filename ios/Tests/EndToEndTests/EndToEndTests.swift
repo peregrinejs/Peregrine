@@ -17,6 +17,7 @@ final class EndToEndTests: XCTestCase {
         .appendingPathComponent(UUID().uuidString)
     private var webView: WKWebView! // swiftlint:disable:this implicitly_unwrapped_optional
     private var window: UIWindow?
+    private var frame: WebFrame?
     private var pageLoaded: XCTestExpectation?
 
     override func setUpWithError() throws {
@@ -102,14 +103,17 @@ final class EndToEndTests: XCTestCase {
                 ]
             )
         )
+        self.frame = frame
+        waitForPage { showInNewWindow(frame) }
+        webView = try XCTUnwrap(window.flatMap(findWebView))
+    }
+
+    private func showInNewWindow(_ frame: WebFrame) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.rootViewController = UIHostingController(rootView: frame.view)
         self.window = window
-        waitForPage {
-            window.isHidden = false
-            window.layoutIfNeeded()
-        }
-        webView = try XCTUnwrap(findWebView(in: window))
+        window.isHidden = false
+        window.layoutIfNeeded()
     }
 
     private func findWebView(in view: UIView) -> WKWebView? {
@@ -118,6 +122,7 @@ final class EndToEndTests: XCTestCase {
 
     override func tearDownWithError() throws {
         window = nil
+        frame = nil
         webView = nil
         try? FileManager.default.removeItem(at: folder)
         try super.tearDownWithError()
@@ -200,6 +205,26 @@ final class EndToEndTests: XCTestCase {
     func testLoopGetsEventsFromFunctionCalledAfterIt() {
         XCTAssertEqual(readEventsWhileSending(), "0,1,2,3")
         waitForSubscribers(0)
+    }
+
+    func testLoopKeepsGettingEventsInNewWindow() throws {
+        XCTAssertEqual(
+            run("window.loop = client.event$[Symbol.asyncIterator](); return String((await loop.next()).value)"),
+            "0"
+        )
+
+        showInNewWindow(try XCTUnwrap(frame))
+
+        XCTAssertEqual(
+            run("""
+            await client.send();
+            const events = [];
+            while (events.length < 3) events.push((await loop.next()).value);
+            return events.join() + ' ' + await client.greet('again');
+            """),
+            "1,2,3 Hello, again!"
+        )
+        XCTAssertEqual(subscribers, 1)
     }
 
     func testWorksAgainAfterReload() {
