@@ -5,7 +5,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.peregrinejs.ext.*
 
-internal class Server(private val frame: WebFrame) {
+internal class Server(private val page: Page) {
     companion object {
         private val DEFAULT_HEADERS = mapOf(
             "Cache-Control" to "no-cache",
@@ -13,8 +13,11 @@ internal class Server(private val frame: WebFrame) {
         )
     }
 
-    private val appHandler = AppPathHandler(frame.context, frame.configuration.baseUrl)
-    private val rpcHandler = RPCPathHandler(frame)
+    private val appHandler = AppPathHandler(page.context, page.frame.configuration.baseUrl)
+    private val rpcHandler = RPCPathHandler(page)
+
+    private val frame: WebFrame
+        get() = page.frame
 
     fun handle(request: WebResourceRequest): WebResourceResponse? {
         if (request.isForMainFrame) rpcHandler.pageRequested()

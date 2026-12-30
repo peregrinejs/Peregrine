@@ -5,14 +5,13 @@ import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.net.Uri
-import android.view.ViewGroup
 import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,28 +153,6 @@ class WebFrameTest {
     }
 
     @Test
-    fun `gives the page to the view that showed it last`() {
-        val app = TestApp()
-        val activity = app.controller.get()
-        val manager = activity.supportFragmentManager
-        val first = manager.fragments.single()
-        val second = WebFrameFragment(activity.frame)
-        val context = app.webView.context as MutableContextWrapper
-
-        manager.beginTransaction().add(android.R.id.content, second).commitNow()
-        assertSame(second.view, app.webView.parent)
-        assertEquals(0, (first.view as ViewGroup).childCount)
-
-        manager.beginTransaction().remove(first).commitNow()
-        assertSame(second.view, app.webView.parent)
-        assertSame(activity, context.baseContext)
-
-        manager.beginTransaction().remove(second).commitNow()
-        assertNull(app.webView.parent)
-        assertSame(RuntimeEnvironment.getApplication(), context.baseContext)
-    }
-
-    @Test
     fun `opens links while no view shows the page`() {
         val app = TestApp()
         val manager = app.controller.get().supportFragmentManager
@@ -189,11 +166,10 @@ class WebFrameTest {
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    private fun assertEndsPage(end: TestApp.(WebFrame) -> Unit) {
+    private fun assertEndsPage(end: TestApp.() -> Unit) {
         val count = MutableStateFlow(Event(5))
         val calls = mutableListOf<Call>()
         val app = TestApp(functions = mapOf("wait" to { call -> calls += call }), observables = mapOf("count$" to count))
-        val frame = app.controller.get().frame
         val view = app.webView
         val shadowView = app.shadowWebView
         val client = app.connect()
@@ -202,7 +178,7 @@ class WebFrameTest {
             """{"type":"invoke","id":"2","function":"wait"}""",
         )
 
-        app.end(frame)
+        app.end()
         thread { calls.single().respond("late") }.join()
         app.idle()
 
@@ -212,34 +188,133 @@ class WebFrameTest {
         assertEquals(0, count.subscriptionCount.value)
         assertTrue(client.isDisconnected)
         assertEquals(listOf("""{"type":"event","id":"1","status":"next","data":5}"""), client.received)
-        assertThrows(IllegalStateException::class.java) { frame.webView }
     }
 
     @Test
-    fun `ends the page when the frame is closed`() = assertEndsPage { frame ->
-        frame.close()
-    }
+    fun `ends the page when the fragment is removed`() = assertEndsPage {
+        val manager = controller.get().supportFragmentManager
 
-    @Test
-    fun `leaves an empty view when the frame is closed while it is shown`() {
-        val app = TestApp()
-        val activity = app.controller.get()
-        activity.frame.canGoBack.value = true
-        app.idle()
-        assertTrue(activity.onBackPressedDispatcher.hasEnabledCallbacks())
-
-        activity.frame.close()
-        app.controller.pause().stop().restart().start().resume()
-        app.idle()
-
-        assertFalse(activity.onBackPressedDispatcher.hasEnabledCallbacks())
-        assertEquals(0, (activity.supportFragmentManager.fragments.single().view as ViewGroup).childCount)
+        manager.beginTransaction().remove(manager.fragments.single()).commitNow()
     }
 
     @Test
     fun `ends the page when the activity is finished`() = assertEndsPage {
         controller.pause().stop().destroy()
     }
+
+    @Test
+    fun `calls the functions of the frame that the new activity sets`() {
+        val calls = mutableListOf<Call>()
+        val app = TestApp(functions = mapOf("greet" to { call -> calls += call }))
+        val client = app.connect()
+        client.send("""{"type":"invoke","id":"1","function":"greet"}""")
+
+        TestActivity.createFrame = { context ->
+            WebFrame(context, configuration(functions = mapOf("greet" to { call -> call.respond("New") })))
+        }
+        app.controller.recreate()
+        client.send("""{"type":"invoke","id":"2","function":"greet"}""")
+        calls.single().respond("Old")
+        app.idle()
+
+        assertEquals(
+            listOf(
+                """{"type":"response","id":"2","status":"success","data":"New"}""",
+                """{"type":"response","id":"1","status":"success","data":"Old"}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `moves a subscription to the observable of the new frame`() {
+        val old = MutableStateFlow(Event(5))
+        val new = MutableStateFlow(Event(0))
+        val app = TestApp(observables = mapOf("count$" to old))
+        val client = app.connect()
+        client.send("""{"type":"subscribe","id":"1","observable":"count$"}""")
+
+        TestActivity.createFrame = { context -> WebFrame(context, configuration(observables = mapOf("count$" to new))) }
+        app.controller.recreate()
+        app.idle()
+        old.value = Event(6)
+        new.value = Event(1)
+        app.idle()
+
+        assertEquals(0, old.subscriptionCount.value)
+        assertEquals(
+            listOf(
+                """{"type":"event","id":"1","status":"next","data":5}""",
+                """{"type":"event","id":"1","status":"next","data":0}""",
+                """{"type":"event","id":"1","status":"next","data":1}""",
+            ),
+            client.received
+        )
+    }
+
+    @Test
+    fun `keeps a subscription to an observable that the new frame has too`() {
+        val count = MutableStateFlow(Event(5))
+        val app = TestApp(observables = mapOf("count$" to count))
+        val client = app.connect()
+        client.send("""{"type":"subscribe","id":"1","observable":"count$"}""")
+
+        app.controller.recreate()
+        app.idle()
+
+        assertEquals(1, count.subscriptionCount.value)
+        assertEquals(listOf("""{"type":"event","id":"1","status":"next","data":5}"""), client.received)
+    }
+
+    @Test
+    fun `fails a subscription to an observable that the new frame lacks`() {
+        val app = TestApp(observables = mapOf("count$" to MutableStateFlow(Event(5))))
+        val client = app.connect()
+        client.send("""{"type":"subscribe","id":"1","observable":"count$"}""")
+
+        TestActivity.createFrame = { context -> WebFrame(context, configuration()) }
+        app.controller.recreate()
+        app.idle()
+
+        assertEquals(
+            """{"type":"event","id":"1","status":"error","error":{"message":"Observable not found: 'count$'","code":"PEREGRINE_UNKNOWN_OBSERVABLE"}}""",
+            client.received.last()
+        )
+    }
+
+    @Test
+    fun `lets go of the old frame`() {
+        val app = TestApp()
+        val old = app.controller.get().frame
+
+        app.controller.recreate()
+
+        assertNotSame(old, app.page.frame)
+        assertSame(app.controller.get().frame, app.page.frame)
+    }
+
+    @Test
+    fun `loads a new page for a frame with another base URL`() {
+        val app = TestApp()
+        val view = app.webView
+        val shadowView = app.shadowWebView
+
+        TestActivity.createFrame = { context ->
+            WebFrame(context, configuration(baseUrl = Uri.parse("https://example.com/")))
+        }
+        app.controller.recreate()
+        app.idle()
+
+        assertTrue(shadowView.wasDestroyCalled())
+        assertNotSame(view, app.webView)
+        assertEquals("https://example.com/", app.shadowWebView.lastLoadedUrl)
+    }
+
+    private fun configuration(
+        baseUrl: Uri = RuntimeEnvironment.getApplication().assets.uri("www"),
+        functions: RemoteFunctions = emptyMap(),
+        observables: RemoteObservables = emptyMap(),
+    ) = WebFrame.Configuration(baseUrl, functions, observables)
 
     @Test
     fun `runs scripts without access to files and content providers`() {

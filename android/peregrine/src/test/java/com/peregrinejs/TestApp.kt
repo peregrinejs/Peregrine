@@ -8,8 +8,6 @@ import android.webkit.WebMessage
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.uri
 import org.junit.Assert.assertEquals
@@ -23,10 +21,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
-internal class TestViewModel : ViewModel() {
-    var frame: WebFrame? = null
-}
-
 /** Set up like in the README. */
 internal class TestActivity : FragmentActivity() {
     companion object {
@@ -37,13 +31,7 @@ internal class TestActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val model = ViewModelProvider(this)[TestViewModel::class.java]
-
-        // Robolectric gives every test a new application, but an AndroidViewModel would get the first one.
-        frame = model.frame ?: createFrame(application).also {
-            model.frame = it
-            model.addCloseable(it)
-        }
+        frame = createFrame(this)
 
         val fragment = supportFragmentManager.findFragmentById(android.R.id.content) as? WebFrameFragment
             ?: WebFrameFragment().also {
@@ -75,8 +63,10 @@ internal class TestApp(
         idle()
     }
 
+    val page: Page
+        get() = (controller.get().supportFragmentManager.findFragmentById(android.R.id.content) as WebFrameFragment).page
     val webView: android.webkit.WebView
-        get() = controller.get().frame.webView
+        get() = page.webView
     val shadowWebView: ShadowMessagingWebView
         get() = Shadow.extract(webView)
 

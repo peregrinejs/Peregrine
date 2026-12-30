@@ -20,14 +20,11 @@ dependencies {
 
 ## Usage
 
-Configure a `WebFrame` and display it with a `WebFrameFragment`. The page lives as long as the frame, so keep the frame in a `ViewModel`. This example loads the web app in `src/main/assets/www/`:
+Configure a `WebFrame` and display it with a `WebFrameFragment`. This example loads the web app in `src/main/assets/www/`:
 
 ```kotlin
-import android.app.Application
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModelProvider
 import com.peregrinejs.Event
 import com.peregrinejs.WebFrame
 import com.peregrinejs.WebFrameFragment
@@ -35,13 +32,14 @@ import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainActivity : AppCompatActivity() {
     private val count = MutableStateFlow(0)
 
-    val frame = WebFrame(
-        application,
-        WebFrame.Configuration(
-            baseUrl = application.assets.uri("www"),
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val configuration = WebFrame.Configuration(
+            baseUrl = assets.uri("www"),
             functions = mapOf(
                 "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
                 "increment" to { call ->
@@ -52,31 +50,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             observables = mapOf(
                 "count$" to count.map { Event(it) },
             ),
-        ),
-    )
+        )
 
-    init {
-        // Ends the page when the activity is finished
-        addCloseable(frame)
-    }
-}
-
-class MainActivity : AppCompatActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        // The fragment may have been restored, in which case it needs its frame again
+        // The fragment may have been restored, in which case it needs a new frame
         val fragment = supportFragmentManager.findFragmentById(android.R.id.content) as? WebFrameFragment
             ?: WebFrameFragment().also {
                 supportFragmentManager.beginTransaction().add(android.R.id.content, it).commit()
             }
 
-        fragment.frame = ViewModelProvider(this)[MainViewModel::class.java].frame
+        fragment.frame = WebFrame(this, configuration)
     }
 }
 ```
 
-The page keeps running until you call `frame.close()`, whether a fragment shows it or not. Functions and observables must not hold the activity, because the frame outlives it.
+The fragment keeps the page when Android makes the activity again, such as on rotation or a switch to dark mode, so the page is as the user left it. The new activity sets a new frame, as in the example: from then on the page calls the functions of that frame, and its loops carry on with the observables of that frame. The page ends when the fragment is removed or the activity is finished.
 
 - **`baseUrl`**: use `assets.uri(...)` to load the web app bundled into your app. Use a remote URL only for development, such as a local dev server. It requires the `INTERNET` permission.
 - **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.

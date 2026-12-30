@@ -1,12 +1,12 @@
 package com.peregrinejs.e2e
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.Event
 import com.peregrinejs.WebFrame
@@ -31,51 +31,49 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class EndToEndTest {
     private lateinit var scenario: ActivityScenario<FragmentActivity>
-    private lateinit var frame: WebFrame
     private val events = MutableSharedFlow<Event>(replay = 1, extraBufferCapacity = 3).apply { tryEmit(Event(0)) }
 
     @Before
     fun launch() {
         scenario = ActivityScenario.launch(FragmentActivity::class.java)
         scenario.onActivity { activity ->
-            val configuration = WebFrame.Configuration(
-                baseUrl = activity.assets.uri("www"),
-                functions = mapOf(
-                    "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
-                    "fail" to { call -> call.fail("It is broken", "BROKEN") },
-                    "throwError" to { _ -> error("It is broken") },
-                    "respondAndThrow" to { call ->
-                        call.respond("First")
-                        error("Too late")
-                    },
-                    "send" to { call ->
-                        for (number in 1..3) events.tryEmit(Event(number))
-                        call.respond()
-                    },
-                    "sendSoon" to { call ->
-                        call.respond()
-                        Handler(Looper.getMainLooper()).postDelayed({ events.tryEmit(Event(1)) }, 200)
-                    },
-                ),
-                observables = mapOf("event$" to events),
-                pathHandlers = mapOf("/assets/" to WebViewAssetLoader.AssetsPathHandler(activity)),
-            )
-
-            frame = WebFrame(activity, configuration)
-
             activity.supportFragmentManager.beginTransaction()
-                .add(android.R.id.content, WebFrameFragment(frame))
+                .add(android.R.id.content, WebFrameFragment(createFrame(activity)))
                 .commitNow()
         }
 
         awaitPage()
     }
 
-    @After
-    fun close() {
-        scenario.close()
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { frame.close() }
+    private fun createFrame(activity: Activity): WebFrame {
+        val configuration = WebFrame.Configuration(
+            baseUrl = activity.assets.uri("www"),
+            functions = mapOf(
+                "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
+                "fail" to { call -> call.fail("It is broken", "BROKEN") },
+                "throwError" to { _ -> error("It is broken") },
+                "respondAndThrow" to { call ->
+                    call.respond("First")
+                    error("Too late")
+                },
+                "send" to { call ->
+                    for (number in 1..3) events.tryEmit(Event(number))
+                    call.respond()
+                },
+                "sendSoon" to { call ->
+                    call.respond()
+                    Handler(Looper.getMainLooper()).postDelayed({ events.tryEmit(Event(1)) }, 200)
+                },
+            ),
+            observables = mapOf("event$" to events),
+            pathHandlers = mapOf("/assets/" to WebViewAssetLoader.AssetsPathHandler(activity)),
+        )
+
+        return WebFrame(activity, configuration)
     }
+
+    @After
+    fun close() = scenario.close()
 
     @Test
     fun functionRespondsAndFails() {
@@ -302,16 +300,11 @@ class EndToEndTest {
     }
 
     private fun showInNewActivity() {
-        scenario.onActivity { activity ->
-            val fragments = activity.supportFragmentManager
-
-            fragments.beginTransaction().remove(fragments.fragments.single()).commitNow()
-        }
         scenario.recreate()
         scenario.onActivity { activity ->
-            activity.supportFragmentManager.beginTransaction()
-                .add(android.R.id.content, WebFrameFragment(frame))
-                .commitNow()
+            val fragment = activity.supportFragmentManager.fragments.single() as WebFrameFragment
+
+            fragment.frame = createFrame(activity)
         }
     }
 

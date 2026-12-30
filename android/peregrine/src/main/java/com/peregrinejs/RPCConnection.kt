@@ -4,6 +4,7 @@ import android.util.Log
 import com.peregrinejs.ext.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -14,14 +15,14 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 
-internal class RPCConnection(private val frame: WebFrame, id: String) {
-    // As a child of the frame's job, this keeps the connection alive until one of them ends.
-    private val job = SupervisorJob(frame.scope.coroutineContext.job)
+internal class RPCConnection(private val page: Page, id: String) {
+    // As a child of the page's job, this keeps the connection alive until one of them ends.
+    private val job = SupervisorJob(page.scope.coroutineContext.job)
     private val subscriptions = mutableMapOf<String, Job>()
     private val channel = MessageChannelConnection(
-        webView = frame.webView,
+        webView = page.webView,
         id = id,
-        url = frame.configuration.appUrl,
+        url = page.frame.configuration.appUrl,
         didReceiveMessage = ::receiveWebMessage
     )
 
@@ -35,15 +36,26 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
     fun end() = job.cancel()
 
     private fun subscribe(id: String, name: String) {
-        val observable = frame.configuration.observables[name]
+        subscriptions[id] = (page.scope + job).launch {
+            page.frames
+                .map { it.configuration.observables[name] }
+                // A new frame often has the same observable, which must not start again.
+                .distinctUntilChanged()
+                .collectLatest { observable ->
+                    sendEvents(id, name, observable)
+                    this@launch.cancel()
+                }
+        }
+    }
 
+    private suspend fun sendEvents(id: String, name: String, observable: RemoteObservable?) {
         if (observable == null) {
             val error = CallError("Observable not found: '$name'", "PEREGRINE_UNKNOWN_OBSERVABLE")
             sendEvent(id, MessageStatus.ERROR, PeregrineJson.encodeToJsonElement(error))
             return
         }
 
-        subscriptions[id] = observable
+        observable
             .cancellable() // not every flow stops by itself when its collector is cancelled
             .onEach { event -> sendEvent(id, MessageStatus.NEXT, event.serialize()) }
             .onCompletion { e -> if (e == null) sendEvent(id, MessageStatus.DONE, JsonNull) }
@@ -52,7 +64,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
                 val error = CallError(e.message ?: "Error", code = null)
                 sendEvent(id, MessageStatus.ERROR, PeregrineJson.encodeToJsonElement(error))
             }
-            .launchIn(frame.scope + job)
+            .collect()
     }
 
     private fun sendEvent(id: String, status: MessageStatus, data: JsonElement) {
@@ -61,7 +73,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
 
     private fun send(message: Message) {
         val json = PeregrineJson.encodeToString(message.serialize())
-        frame.post { if (isActive) channel.send(json) }
+        page.post { if (isActive) channel.send(json) }
     }
 
     private fun receiveWebMessage(message: String?) {
@@ -90,7 +102,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
             return
         }
 
-        val function = frame.configuration.functions[request.function]
+        val function = page.frame.configuration.functions[request.function]
 
         val call = Call(request, didRespond = ::send)
 
@@ -100,7 +112,7 @@ internal class RPCConnection(private val frame: WebFrame, id: String) {
                 "PEREGRINE_UNKNOWN_FUNCTION"
             )
         } else {
-            frame.scope.launch {
+            page.scope.launch {
                 try {
                     function(call)
                 } catch (e: Throwable) {

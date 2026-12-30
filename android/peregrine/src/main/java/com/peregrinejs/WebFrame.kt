@@ -1,26 +1,12 @@
 package com.peregrinejs
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.net.Uri
-import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.webkit.WebView
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import java.io.Closeable
-import kotlin.math.roundToInt
 
-class WebFrame(context: Context, val configuration: Configuration) : Closeable {
+class WebFrame(val context: Context, val configuration: Configuration) {
     class Configuration(
         /**
          * The URL to the web app.
@@ -73,111 +59,8 @@ class WebFrame(context: Context, val configuration: Configuration) : Closeable {
         }
     }
 
-    val context: Context = context.applicationContext
-
-    // The web view starts dialogs and menus from this, which only an activity can show.
-    private val viewContext = MutableContextWrapper(this.context)
-
-    private var _webView: WebView? = null
-
-    internal var isClosed = false
-        private set
-
-    internal var fileChooser: FileChooser? = null
-        private set
-
     internal val isDebuggable: Boolean
         get() = 0 != context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
 
-    internal val isLoaded: Boolean
-        get() = webView.url != null
-
-    internal val canGoBack = MutableStateFlow(false)
-
-    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    internal val webView: WebView
-        get() = _webView ?: createWebView().also { _webView = it }
-
     internal val assetLoader = configuration.assetLoaderBuilder.build()
-
-    /** Ends the page. */
-    override fun close() {
-        isClosed = true
-        canGoBack.value = false
-        scope.cancel()
-
-        val webView = _webView ?: return
-
-        (webView.parent as? ViewGroup)?.let(::hide)
-        _webView = null
-        webView.destroy()
-    }
-
-    internal fun loadBaseURL() {
-        val url = configuration.appUrl.toString()
-
-        webView.loadUrl(url)
-    }
-
-    internal fun show(container: ViewGroup, fileChooser: FileChooser) {
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        forgetFileChooser()
-        this.fileChooser = fileChooser
-        viewContext.baseContext = container.context
-        // A web view takes the system font size only when it is made.
-        webView.settings.textZoom = (container.resources.configuration.fontScale * 100).roundToInt()
-        container.addView(webView, MATCH_PARENT, MATCH_PARENT)
-    }
-
-    internal fun hide(container: ViewGroup) {
-        val webView = _webView ?: return
-
-        if (webView.parent !== container) return
-
-        container.removeView(webView)
-        forgetFileChooser()
-        viewContext.baseContext = context
-    }
-
-    private fun forgetFileChooser() {
-        fileChooser?.cancel()
-        fileChooser = null
-    }
-
-    internal fun post(action: () -> Unit) {
-        // A view that is in no window would hold back what is posted to it.
-        scope.launch(Dispatchers.Main) { action() }
-    }
-
-    internal fun startActivity(intent: Intent) {
-        if (viewContext.baseContext === context) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-        viewContext.startActivity(intent)
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(): WebView {
-        check(!isClosed) { "The web frame is closed." }
-
-        if (isDebuggable) {
-            WebView.setWebContentsDebuggingEnabled(true)
-        }
-
-        return WebView(viewContext).apply {
-            id = R.id.webview
-            webViewClient = WebViewClient(this@WebFrame)
-            webChromeClient = WebChromeClient(this@WebFrame)
-
-            settings.apply {
-                allowContentAccess = false
-                allowFileAccess = false
-                databaseEnabled = true
-                domStorageEnabled = true
-                javaScriptCanOpenWindowsAutomatically = true
-                javaScriptEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-            }
-        }
-    }
 }

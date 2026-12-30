@@ -11,8 +11,8 @@ import android.webkit.WebView
 import androidx.webkit.WebViewClientCompat
 import com.peregrinejs.ext.origin
 
-internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
-    private val server = Server(frame)
+internal class WebViewClient(private val page: Page) : WebViewClientCompat() {
+    private val server = Server(page)
 
     override fun shouldInterceptRequest(
         view: WebView,
@@ -20,7 +20,7 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
     ): WebResourceResponse? {
         // Android does not call shouldOverrideUrlLoading for POST requests.
         if (request.method == "POST" && isExternal(request)) {
-            frame.post { open(request.url) }
+            page.post { open(request.url) }
             // Without content, the web view stays on its page.
             return WebResourceResponses.NoContent()
         }
@@ -42,19 +42,19 @@ internal class WebViewClient(val frame: WebFrame) : WebViewClientCompat() {
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-        frame.canGoBack.value = view.canGoBack()
+        page.canGoBack.value = view.canGoBack()
         super.doUpdateVisitedHistory(view, url, isReload)
     }
 
     // Iframes navigate as usual. Only the app's own page may open other apps.
     private fun isExternal(request: WebResourceRequest): Boolean =
-        request.isForMainFrame && request.url.origin != frame.configuration.appUrl.origin
+        request.isForMainFrame && request.url.origin != page.frame.configuration.appUrl.origin
 
     private fun open(url: Uri) {
         val intent = Intent(Intent.ACTION_VIEW, url)
 
         try {
-            frame.startActivity(intent)
+            page.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             Log.w("Peregrine", "No app can open the link", e)
         }

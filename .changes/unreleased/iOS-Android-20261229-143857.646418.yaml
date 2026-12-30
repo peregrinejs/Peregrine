@@ -1,10 +1,8 @@
 body: |-
-    **Breaking:** The page now lives as long as your app keeps the `WebFrame`, and a view only shows it. Before, showing a frame again loaded the page anew, and on Android so did rotation and a switch to dark mode.
-      - When a view is made again, the page is as the user left it. While no view shows it, it keeps running as a hidden page. If several views show one frame, the one that showed it last has the page.
-      - Android: keep the frame in a `ViewModel` and end the page with `frame.close()`, as the README now shows. A frame that is made in `onCreate` and never closed leaves its page running.
-      - Android: functions and observables must not hold the activity, because the frame outlives it. `frame.context` is now the application.
-      - Android: the layout of `WebFrameFragment` no longer contains the web view. The frame adds it, still with the id `R.id.webview`.
-      - iOS: to end the page, let go of the frame.
+    **Breaking:** The page is now kept when its view is made again. Before, showing a frame again loaded the page anew, and on Android so did rotation and a switch to dark mode.
+      - Android: `WebFrameFragment` keeps the page for as long as the fragment exists. When the activity is made again, set a new `WebFrame` as before: the page stays, calls the functions of the new frame, and its loops carry on with the observables of the new frame. A frame with another `baseUrl` loads a new page.
+      - Android: the layout of `WebFrameFragment` no longer contains the web view. The fragment adds it, still with the id `R.id.webview`.
+      - iOS: the page lives as long as your app keeps the `WebFrame`, also while no view shows it. To end the page, let go of the frame.
 time: 2026-12-29T14:38:57.646418-07:00
 custom:
     Platforms: iOS, Android

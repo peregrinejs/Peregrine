@@ -31,7 +31,6 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,10 +49,9 @@ import kotlin.concurrent.thread
 @RunWith(AndroidJUnit4::class)
 class WebViewTest {
     private lateinit var scenario: ActivityScenario<FragmentActivity>
-    private lateinit var frame: WebFrame
+    private lateinit var page: Page
     private val openedUrls = LinkedBlockingQueue<String>()
     private val calls = LinkedBlockingQueue<Call>()
-    private val frames = mutableListOf<WebFrame>()
     private val imageRequests = AtomicInteger()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val links = object : Instrumentation.ActivityMonitor() {
@@ -71,11 +69,10 @@ class WebViewTest {
         instrumentation.addMonitor(links)
         scenario = ActivityScenario.launch(FragmentActivity::class.java)
         scenario.onActivity { activity ->
-            frame = createFrame(activity)
+            val fragment = WebFrameFragment(createFrame(activity))
 
-            activity.supportFragmentManager.beginTransaction()
-                .add(android.R.id.content, WebFrameFragment(frame))
-                .commitNow()
+            activity.supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
+            page = fragment.page
         }
 
         awaitFirstPage()
@@ -96,7 +93,7 @@ class WebViewTest {
             ),
         )
 
-        return WebFrame(activity, configuration).also { frames += it }
+        return WebFrame(activity, configuration)
     }
 
     private fun awaitFirstPage() = await("location.href === 'https://app/' && document.readyState === 'complete'")
@@ -104,7 +101,6 @@ class WebViewTest {
     @After
     fun close() {
         scenario.close()
-        instrumentation.runOnMainSync { frames.forEach { it.close() } }
         instrumentation.removeMonitor(links)
     }
 
@@ -473,7 +469,7 @@ class WebViewTest {
     @Test
     fun answersPageWhileNoViewShowsIt() {
         connect()
-        changeFragments { remove(it) }
+        changeFragments { detach(it) }
 
         run("port.postMessage(JSON.stringify({ id: '1', function: 'greet', data: 'you' }))")
         await("received.length === 1")
@@ -504,11 +500,11 @@ class WebViewTest {
     }
 
     @Test
-    fun endsPageWhenFrameIsClosed() {
+    fun endsPageWhenFragmentIsRemoved() {
         run("setInterval(() => fetch('https://peregrine/__user__/images/1x1.svg'), 100)")
         while (imageRequests.get() < 3) Thread.sleep(50)
 
-        instrumentation.runOnMainSync { frame.close() }
+        changeFragments { remove(it) }
 
         Thread.sleep(500)
         val requests = imageRequests.get()
@@ -518,12 +514,11 @@ class WebViewTest {
     }
 
     private fun showInNewActivity() {
-        changeFragments { remove(it) }
         scenario.recreate()
         scenario.onActivity { activity ->
-            activity.supportFragmentManager.beginTransaction()
-                .add(android.R.id.content, WebFrameFragment(frame))
-                .commitNow()
+            val fragment = activity.supportFragmentManager.fragments.single() as WebFrameFragment
+
+            fragment.frame = createFrame(activity)
         }
     }
 
@@ -659,7 +654,7 @@ class WebViewTest {
         awaitTrue("Dialog is closed") { !dialog.isShowing }
         assertEquals("/settings", run("return location.pathname"))
 
-        awaitTrue("Page has focus") { frame.webView.hasWindowFocus() }
+        awaitTrue("Page has focus") { page.webView.hasWindowFocus() }
         pressBackKey()
         await("location.pathname === '/'")
         awaitBackButton(taken = false)
@@ -693,7 +688,6 @@ class WebViewTest {
     @Test
     fun backButtonWorksAfterViewIsShownAgain() {
         openRoute("/settings")
-        val webView = frame.webView
         lateinit var fragment: Fragment
 
         changeFragments {
@@ -702,7 +696,6 @@ class WebViewTest {
         }
         awaitBackButton(taken = false)
         scenario.onActivity { it.supportFragmentManager.beginTransaction().attach(fragment).commitNow() }
-        assertSame(webView, frame.webView)
 
         pressBack()
         await("location.pathname === '/'")
@@ -726,10 +719,13 @@ class WebViewTest {
     @Test
     fun backButtonGoesToWebAppOnTop() {
         openRoute("/settings")
-        val firstFrame = frame
-        scenario.onActivity { frame = createFrame(it) }
-        val secondFrame = frame
-        changeFragments { add(android.R.id.content, WebFrameFragment(secondFrame), "second") }
+        val firstPage = page
+        scenario.onActivity { activity ->
+            val second = WebFrameFragment(createFrame(activity))
+
+            activity.supportFragmentManager.beginTransaction().add(android.R.id.content, second, "second").commitNow()
+            page = second.page
+        }
         awaitFirstPage()
         awaitBackButton(taken = false)
 
@@ -738,7 +734,7 @@ class WebViewTest {
         await("location.pathname === '/'")
         awaitBackButton(taken = false)
 
-        frame = firstFrame
+        page = firstPage
         assertEquals("/settings", run("return location.pathname"))
         removeFragment("second")
         pressBack()
@@ -856,7 +852,7 @@ class WebViewTest {
     /** The web view skips pages that the user did not touch when it goes back. */
     private fun tapPage() {
         run("window.isTapped = false; addEventListener('touchend', () => { isTapped = true }, { once: true })")
-        tap(frame.webView.width / 2f, frame.webView.height * 0.9f)
+        tap(page.webView.width / 2f, page.webView.height * 0.9f)
     }
 
     /** Taps until the page sets `isTapped`. */
@@ -870,7 +866,7 @@ class WebViewTest {
                 val time = SystemClock.uptimeMillis()
                 for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
                     val event = MotionEvent.obtain(time, time, action, x, y, 0)
-                    frame.webView.dispatchTouchEvent(event)
+                    page.webView.dispatchTouchEvent(event)
                     event.recycle()
                 }
             }
@@ -929,7 +925,7 @@ class WebViewTest {
     /** Returns null if there is no result in time, such as when the page is replaced meanwhile. */
     private fun evaluate(expression: String, timeoutSeconds: Long): String? {
         val result = LinkedBlockingQueue<String>()
-        scenario.onActivity { frame.webView.evaluateJavascript(expression, result::add) }
+        scenario.onActivity { page.webView.evaluateJavascript(expression, result::add) }
 
         return result.poll(timeoutSeconds, TimeUnit.SECONDS)
     }

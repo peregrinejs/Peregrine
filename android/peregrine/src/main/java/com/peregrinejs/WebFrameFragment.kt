@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.peregrinejs.ext.isOnTop
@@ -33,12 +34,29 @@ class WebFrameFragment() : Fragment() {
      *
      * This must be initialized before [onViewCreated] is called.
      */
-    lateinit var frame: WebFrame
+    var frame: WebFrame
+        get() = checkNotNull(_frame) { "The fragment has no frame yet." }
+        set(value) {
+            _frame = value
+            if (isAdded) model.serve(value)
+        }
+
+    private var _frame: WebFrame? = null
+
+    private val model by lazy { ViewModelProvider(this)[PageViewModel::class.java] }
+
+    internal val page: Page
+        get() = checkNotNull(model.page) { "The fragment has no frame yet." }
 
     private val fileChooser = FileChooser(this)
 
     constructor(frame: WebFrame) : this() {
         this.frame = frame
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        _frame?.let(model::serve)
     }
 
     override fun onCreateView(
@@ -50,33 +68,34 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        frame.show(view as ViewGroup, fileChooser)
+        page.show(view as ViewGroup, fileChooser)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
 
     override fun onStart() {
-        if (!frame.isClosed && !frame.isLoaded) {
-            frame.loadBaseURL()
+        if (!page.isLoaded) {
+            page.loadBaseURL()
         }
 
         super.onStart()
     }
 
     override fun onDestroyView() {
-        frame.hide(requireView() as ViewGroup)
+        page.hide(requireView() as ViewGroup)
         super.onDestroyView()
     }
 
     private fun handleBackButton(view: View) {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val callback = WebFrameBackCallback(frame, dispatcher)
+        val page = page
+        val callback = WebFrameBackCallback(page, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
-                    combine(frame.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
+                    combine(page.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
                         .collect { callback.isEnabled = it }
                 } finally {
                     callback.isEnabled = false
