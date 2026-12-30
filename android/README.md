@@ -76,9 +76,7 @@ class MainActivity : AppCompatActivity() {
 }
 ```
 
-The page keeps running until you call `frame.close()`, whether a fragment shows it or not. When the fragment's view is made again, such as on rotation or a switch to dark mode, the page is as the user left it. While no fragment shows it, the page is hidden: `document.visibilityState` is `hidden` and timers slow down. If several fragments show one frame, the one that showed it last has the page.
-
-Functions and observables must not hold the activity, because the frame outlives it.
+The page keeps running until you call `frame.close()`, whether a fragment shows it or not. Functions and observables must not hold the activity, because the frame outlives it.
 
 - **`baseUrl`**: use `assets.uri(...)` to load the web app bundled into your app. Use a remote URL only for development, such as a local dev server. It requires the `INTERNET` permission.
 - **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.

@@ -64,12 +64,6 @@ for await (const status of client.status$) {
 }
 ```
 
-The page lives as long as the `WebFrame`, whether a view shows it or not. When
-you show `frame.view` again, the page is as the user left it. While no view shows
-it, the page is hidden: `document.visibilityState` is `hidden` and timers slow
-down. If several views show one frame, the one that showed it last has the page.
-To end the page, let go of the frame.
-
 ## Configuration
 
 `WebFrame.Configuration` takes these options. All of them have defaults.
