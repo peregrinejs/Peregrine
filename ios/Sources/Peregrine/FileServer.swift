@@ -27,11 +27,18 @@ internal final class FileServer: Server, ServerProtocol {
             isDirectory: false
         )
 
-        respondWithFile(
-            to: request,
-            fileURL: fileURL,
-            usingHandler: handler
-        )
+        let indexURL = fileURL.appendingPathComponent("index.html")
+        let appURL = configuration.baseURL.appendingPathComponent("index.html")
+
+        if let file = File(at: fileURL, inside: configuration.baseURL) {
+            respondWithFile(to: request, file: file, usingHandler: handler)
+        } else if indexURL.resolved(inside: configuration.baseURL) != nil {
+            respondWithAddSlashPage(to: request, usingHandler: handler)
+        } else if request.isNavigation, let app = File(at: appURL, inside: configuration.baseURL) {
+            respondWithFile(to: request, file: app, usingHandler: handler)
+        } else {
+            respondWithFileNotFound(to: request, fileURL: fileURL, usingHandler: handler)
+        }
     }
 
     internal func stopResponding(to _: ServerResponseHandler) {}
@@ -51,54 +58,18 @@ internal final class FileServer: Server, ServerProtocol {
 
     private func respondWithFile(
         to request: URLRequest,
-        fileURL: URL,
+        file: File,
         usingHandler handler: ServerResponseHandler
     ) {
-        guard
-            let file = fileURL.resolved(inside: configuration.baseURL),
-            let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
-        else {
-            let indexURL = fileURL.appendingPathComponent("index.html")
-
-            if indexURL.resolved(inside: configuration.baseURL) != nil {
-                respondWithMessage(
-                    to: request,
-                    message: FileServer.addSlashPage,
-                    mimeType: .text("text/html"),
-                    statusCode: 404,
-                    usingHandler: handler
-                )
-
-                return
-            }
-
-            log(
-                """
-                File not found at '\(fileURL.absoluteString)'. Server will \
-                respond with 404 Not Found.
-                """,
-                level: .warn
-            )
-
-            respondWithNotFound(
-                to: request,
-                message: "Not Found",
-                usingHandler: handler
-            )
-
-            return
-        }
-
         let url = request.url! // swiftlint:disable:this force_unwrapping
-        let mimeType = MimeType(forExtension: fileURL.pathExtension)
         let httpHeaders = headers()
-            .merging(bytes.headers)
-            .merging(mimeType.headers)
+            .merging(file.bytes.headers)
+            .merging(file.mimeType.headers)
 
         let response = PathHandlerResponse(
             statusCode: 200,
             responseHeaders: httpHeaders,
-            data: bytes
+            data: file.bytes
         ).part(request.value(forHTTPHeaderField: "Range"))
 
         let httpResponse = HTTPURLResponse(
@@ -109,5 +80,38 @@ internal final class FileServer: Server, ServerProtocol {
         )! // swiftlint:disable:this force_unwrapping
 
         handler.respond(with: httpResponse, body: response.data)
+    }
+
+    private func respondWithAddSlashPage(
+        to request: URLRequest,
+        usingHandler handler: ServerResponseHandler
+    ) {
+        respondWithMessage(
+            to: request,
+            message: FileServer.addSlashPage,
+            mimeType: .text("text/html"),
+            statusCode: 404,
+            usingHandler: handler
+        )
+    }
+
+    private func respondWithFileNotFound(
+        to request: URLRequest,
+        fileURL: URL,
+        usingHandler handler: ServerResponseHandler
+    ) {
+        log(
+            """
+            File not found at '\(fileURL.absoluteString)'. Server will \
+            respond with 404 Not Found.
+            """,
+            level: .warn
+        )
+
+        respondWithNotFound(
+            to: request,
+            message: "Not Found",
+            usingHandler: handler
+        )
     }
 }

@@ -1,0 +1,6 @@
+body: |-
+    Client-side routes now survive a reload: a page address without a file, such as `/settings`, shows `index.html` and keeps its address. Before, it showed "Not Found", also when iOS reloaded the page by itself.
+      - If your app has several pages, a wrong page address now shows the start page instead of "Not Found".
+time: 2026-12-30T05:12:17.053003-07:00
+custom:
+    Platforms: iOS, Android

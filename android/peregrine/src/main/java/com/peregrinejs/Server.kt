@@ -15,7 +15,7 @@ internal class Server(private val frame: WebFrame) {
         val url = request.url
 
         return when (url.origin) {
-            frame.configuration.appUrl.origin -> handleAppUrl(url)
+            frame.configuration.appUrl.origin -> handleAppRequest(request)
             frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
         }?.also { allowSkipping(request, it) }
@@ -23,11 +23,14 @@ internal class Server(private val frame: WebFrame) {
 
     fun pageShown() = rpcHandler.pageShown()
 
-    private fun handleAppUrl(url: Uri): WebResourceResponse? {
-        return if (frame.configuration.local && frame.configuration.appUrl contains url)
-            appHandler.handle(url.normalizedPath)
-        else
-            null
+    private fun handleAppRequest(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
+
+        return when {
+            !frame.configuration.local || !(frame.configuration.appUrl contains url) -> null
+            request.isNavigation -> appHandler.handleNavigation(url.normalizedPath)
+            else -> appHandler.handle(url.normalizedPath)
+        }
     }
 
     private fun handlePeregrineRequest(request: WebResourceRequest): WebResourceResponse {

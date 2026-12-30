@@ -27,25 +27,21 @@ public class InternalStoragePathHandler: PathHandler {
 
     public func handle(path: String) -> PathHandlerResponse {
         let url = directory.appendingPathComponent(path)
-        let bytes: Data
-        let mimeType: MimeType
-        let statusCode: Int
 
-        if let file = url.resolved(inside: directory),
-           let data = try? Data(contentsOf: file, options: .mappedIfSafe) {
-            bytes = data
-            mimeType = MimeType(forExtension: url.pathExtension)
-            statusCode = 200
-        } else {
-            mimeType = MimeType.text(nil)
-            bytes = Data("Not Found".utf8)
-            statusCode = 404
+        guard let file = File(at: url, inside: directory) else {
+            let message = Data("Not Found".utf8)
+
+            return PathHandlerResponse(
+                statusCode: 404,
+                responseHeaders: MimeType.text(nil).headers.merging(message.headers),
+                data: message
+            )
         }
 
         return PathHandlerResponse(
-            statusCode: statusCode,
-            responseHeaders: mimeType.headers.merging(bytes.headers),
-            data: bytes
+            statusCode: 200,
+            responseHeaders: file.mimeType.headers.merging(file.bytes.headers),
+            data: file.bytes
         )
     }
 }

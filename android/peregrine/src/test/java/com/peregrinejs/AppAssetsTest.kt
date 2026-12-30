@@ -1,11 +1,13 @@
 package com.peregrinejs
 
 import android.net.Uri
+import com.peregrinejs.ext.uri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /** Loading the web app from `src/test/assets/www/`, next to a file that must not be served. */
 @RunWith(RobolectricTestRunner::class)
@@ -96,6 +98,35 @@ class AppAssetsTest {
         assertNotFound("https://app/no-index/")
         assertNotFound("https://app/no-index")
         assertNotFound("https://app/index.html/")
+    }
+
+    @Test
+    fun `serves the app for pages without a file`() {
+        val headers = mapOf("Upgrade-Insecure-Requests" to "1")
+        val app = TestApp()
+
+        for ((path, text) in mapOf(
+            "settings" to "index",
+            "settings/" to "index",
+            "users/jane.doe?query#hash" to "index",
+            "no-index/" to "index",
+            "..%2Fsecret.txt" to "index",
+            "nested/with%20space.txt" to "text",
+            "nested/" to "nested index",
+        )) {
+            val response = app.request("https://app/$path", headers = headers)
+
+            assertEquals(path, 200, response?.statusCode)
+            assertEquals(path, text, response?.text)
+        }
+
+        assertEquals("text/html", app.request("https://app/song.mp3", headers = headers)?.mimeType)
+
+        val appWithoutIndex = TestApp(RuntimeEnvironment.getApplication().assets.uri("www/no-index"))
+
+        for (path in listOf("", "index.html", "settings")) {
+            assertEquals(path, 404, appWithoutIndex.request("https://app/$path", headers = headers)?.statusCode)
+        }
     }
 
     @Test

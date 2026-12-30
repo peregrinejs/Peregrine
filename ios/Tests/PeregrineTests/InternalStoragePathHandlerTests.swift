@@ -80,6 +80,23 @@ final class InternalStoragePathHandlerTests: XCTestCase {
         assertNotFound("../www-private/secret.txt")
     }
 
+    func testSendsTypeAndLength() throws {
+        try folder.link("www/link.css", to: "www/index.html")
+        let handler = InternalStoragePathHandler(directory: folder.served)
+
+        for (path, type, length) in [
+            ("index.html", "text/html; charset=utf-8", "5"),
+            ("link.css", "text/css; charset=utf-8", "5"),
+            ("missing.png", "text/plain; charset=utf-8", "9")
+        ] {
+            XCTAssertEqual(
+                handler.handle(path: path).responseHeaders.fields,
+                ["Content-Type": type, "Content-Length": length],
+                path
+            )
+        }
+    }
+
     func testSymlinks() throws {
         try folder.link("www/inside.txt", to: "www/index.html")
         try folder.link("www/outside.txt", to: "secret.txt")

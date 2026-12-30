@@ -224,6 +224,48 @@ class WebViewTest {
     }
 
     @Test
+    fun showsAppOnRoutes() {
+        fun awaitApp(url: String) =
+            await("location.href === '$url' && document.title === '' && document.body?.innerText === 'index'")
+
+        val route = "https://app/users/jane.doe?query#hash"
+
+        run("history.pushState(null, '', '$route'); document.title = 'old'")
+        evaluate("setTimeout(() => location.reload())")
+        awaitApp(route)
+
+        evaluate("setTimeout(() => location.href = '/settings')")
+        awaitApp("https://app/settings")
+        evaluate("setTimeout(() => history.back())")
+        awaitApp(route)
+        evaluate("setTimeout(() => history.forward())")
+        awaitApp("https://app/settings")
+    }
+
+    @Test
+    fun showsAppOnlyForPages() {
+        assertEquals(
+            "404 failed failed index",
+            run(
+                """
+                const load = (tag, properties) => new Promise(resolve => {
+                    const element = Object.assign(document.createElement(tag), properties);
+                    element.onload = () => resolve(element.contentDocument?.body.innerText ?? 'loaded');
+                    element.onerror = () => resolve('failed');
+                    document.body.append(element);
+                });
+                return [
+                    (await fetch('/missing', { headers: { Accept: 'text/html' } })).status,
+                    await load('script', { src: '/missing' }),
+                    await load('img', { src: '/missing' }),
+                    await load('iframe', { src: '/missing' }),
+                ].join(' ');
+                """
+            )
+        )
+    }
+
+    @Test
     fun streamsWebAssembly() {
         assertEquals(
             "[object WebAssembly.Module]",
