@@ -21,7 +21,7 @@ export interface StringClientConfig extends ClientConfig {
 }
 
 export default class StringClient<
-  T extends RemoteInterface,
+  T extends RemoteInterface<T> = RemoteInterface,
 > implements Client<T> {
   private readonly _config: StringClientConfig
 

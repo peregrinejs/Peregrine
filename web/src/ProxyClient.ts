@@ -7,7 +7,7 @@ import getPropertyNames from './lib/getPropertyNames'
 import isNonNull from './lib/isNonNull'
 import StringClient from './StringClient'
 
-class ProxyClient<T extends RemoteInterface> extends StringClient<T> {
+class ProxyClient<T extends RemoteInterface<T>> extends StringClient<T> {
   /** @internal */
   readonly _proxyCache: Map<string, any> = new Map()
 }
@@ -64,7 +64,7 @@ export default new Proxy(ProxyClient, {
   construct: (target, args: ConstructorParameters<typeof ProxyClient>) =>
     createProxy(new target(...args)),
 }) as {
-  new <T extends RemoteInterface>(
+  new <T extends RemoteInterface<T> = RemoteInterface>(
     ...args: ConstructorParameters<typeof ProxyClient>
   ): DottedToNested<T, Endpoint> & ProxyClient<T>
 }

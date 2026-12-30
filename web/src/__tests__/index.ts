@@ -70,6 +70,40 @@ it('should export the documented types', () => {
   expectTypeOf(client.count$).toExtend<AsyncIterable<number>>()
 })
 
+it('should accept an interface declared with the interface keyword', () => {
+  interface DeclaredInterface {
+    'greet': (name: string) => Promise<string>
+    'device.battery$': AsyncIterable<number>
+  }
+
+  const client = new ProxyClient<DeclaredInterface>()
+  expectTypeOf(client.greet).toEqualTypeOf<(name: string) => Promise<string>>()
+  expectTypeOf(client.device.battery$).toExtend<AsyncIterable<number>>()
+
+  const stringClient = new StringClient<DeclaredInterface>()
+  expectTypeOf(stringClient.get('greet')).toEqualTypeOf<
+    (name: string) => Promise<string>
+  >()
+  expectTypeOf(stringClient.get('device.battery$')).toExtend<
+    AsyncIterable<number>
+  >()
+})
+
+it('should reject a member that is not a function or an observable', () => {
+  interface DeclaredInterface {
+    greet: (name: string) => Promise<string>
+    name: string
+  }
+
+  expectTypeOf<DeclaredInterface>().not.toExtend<
+    RemoteInterface<DeclaredInterface>
+  >()
+  // @ts-expect-error: `name` is not a function or an observable
+  expectTypeOf(new ProxyClient<DeclaredInterface>()).not.toBeAny()
+  // @ts-expect-error: `name` is not a function or an observable
+  expectTypeOf(new StringClient<DeclaredInterface>()).not.toBeAny()
+})
+
 it.each([
   ['Android', createAndroidWindow, { message: 'No', code: 'DENIED' }, 'DENIED'],
   ['Android', createAndroidWindow, { message: 'No' }, null],

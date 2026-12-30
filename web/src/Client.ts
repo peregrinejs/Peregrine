@@ -1,7 +1,7 @@
 import type RemoteFunctions from './RemoteFunctions'
 import type RemoteInterface from './RemoteInterface'
 
-export default interface Client<T extends RemoteInterface> {
+export default interface Client<T extends RemoteInterface<T>> {
   /**
    * Get a remote interface endpoint by name.
    *
