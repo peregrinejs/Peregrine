@@ -35,6 +35,7 @@ final class FileServerTests: XCTestCase {
         to url: String,
         is statusCode: Int,
         _ text: String,
+        headers: [String: String] = [:],
         line: UInt = #line
     ) throws {
         let server = FileServer(
@@ -42,10 +43,9 @@ final class FileServerTests: XCTestCase {
         )
         let recorder = ResponseRecorder()
 
-        server.respond(
-            to: URLRequest(url: try XCTUnwrap(URL(string: url), line: line)),
-            usingHandler: recorder
-        )
+        var request = URLRequest(url: try XCTUnwrap(URL(string: url), line: line))
+        request.allHTTPHeaderFields = headers
+        server.respond(to: request, usingHandler: recorder)
 
         XCTAssertEqual(recorder.response?.statusCode, statusCode, url, line: line)
         XCTAssertEqual(recorder.body, Data(text.utf8), url, line: line)
@@ -83,6 +83,24 @@ final class FileServerTests: XCTestCase {
 
         for path in ["missing.txt", "missing/", "no-index/", "no-index", "index.html/"] {
             try assertResponse(to: "app:///\(path)", is: 404, "Not Found")
+        }
+    }
+
+    func testServesAppForPagesWithoutFile() throws {
+        let headers = ["Upgrade-Insecure-Requests": "1"]
+        try folder.write("nested index", to: "www/nested/index.html")
+        try folder.write("text", to: "www/no-index/a.txt")
+
+        for path in ["settings", "settings/", "users/jane.doe?query#hash", "no-index/"] {
+            try assertResponse(to: "app:///\(path)", is: 200, "index", headers: headers)
+        }
+        try assertResponse(to: "app:///no-index/a.txt", is: 200, "text", headers: headers)
+        try assertResponse(to: "app:///nested/", is: 200, "nested index", headers: headers)
+
+        try folder.remove("www/index.html")
+
+        for path in ["", "index.html", "settings"] {
+            try assertResponse(to: "app:///\(path)", is: 404, "Not Found", headers: headers)
         }
     }
 

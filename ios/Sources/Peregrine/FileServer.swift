@@ -58,33 +58,7 @@ internal final class FileServer: Server, ServerProtocol {
             let file = fileURL.resolved(inside: configuration.baseURL),
             let bytes = try? Data(contentsOf: file, options: .mappedIfSafe)
         else {
-            let indexURL = fileURL.appendingPathComponent("index.html")
-
-            if indexURL.resolved(inside: configuration.baseURL) != nil {
-                respondWithMessage(
-                    to: request,
-                    message: FileServer.addSlashPage,
-                    mimeType: .text("text/html"),
-                    statusCode: 404,
-                    usingHandler: handler
-                )
-
-                return
-            }
-
-            log(
-                """
-                File not found at '\(fileURL.absoluteString)'. Server will \
-                respond with 404 Not Found.
-                """,
-                level: .warn
-            )
-
-            respondWithNotFound(
-                to: request,
-                message: "Not Found",
-                usingHandler: handler
-            )
+            respondWithoutFile(to: request, fileURL: fileURL, usingHandler: handler)
 
             return
         }
@@ -109,5 +83,47 @@ internal final class FileServer: Server, ServerProtocol {
         )! // swiftlint:disable:this force_unwrapping
 
         handler.respond(with: httpResponse, body: response.data)
+    }
+
+    private func respondWithoutFile(
+        to request: URLRequest,
+        fileURL: URL,
+        usingHandler handler: ServerResponseHandler
+    ) {
+        let indexURL = fileURL.appendingPathComponent("index.html")
+
+        if indexURL.resolved(inside: configuration.baseURL) != nil {
+            respondWithMessage(
+                to: request,
+                message: FileServer.addSlashPage,
+                mimeType: .text("text/html"),
+                statusCode: 404,
+                usingHandler: handler
+            )
+
+            return
+        }
+
+        let appURL = configuration.baseURL.appendingPathComponent("index.html")
+
+        if request.isNavigation, fileURL != appURL {
+            respondWithFile(to: request, fileURL: appURL, usingHandler: handler)
+
+            return
+        }
+
+        log(
+            """
+            File not found at '\(fileURL.absoluteString)'. Server will \
+            respond with 404 Not Found.
+            """,
+            level: .warn
+        )
+
+        respondWithNotFound(
+            to: request,
+            message: "Not Found",
+            usingHandler: handler
+        )
     }
 }

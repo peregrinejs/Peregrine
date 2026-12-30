@@ -36,6 +36,10 @@ internal final class TemporaryFolder {
         )
     }
 
+    internal func remove(_ path: String) throws {
+        try FileManager.default.removeItem(at: root.appendingPathComponent(path))
+    }
+
     internal func remove() throws {
         try FileManager.default.removeItem(at: root)
     }
