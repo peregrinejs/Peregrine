@@ -106,6 +106,36 @@ final class FileServerTests: XCTestCase {
         }
     }
 
+    func testSendsHeaders() throws {
+        try folder.write("text", to: "www/a.txt")
+        let server = FileServer(
+            configuration: FileServer.Configuration(scheme: "app", baseURL: folder.served)
+        )
+        let page = ["Upgrade-Insecure-Requests": "1"]
+
+        for (path, headers, type, length) in [
+            ("a.txt", [:], "text/plain; charset=utf-8", "4"),
+            ("missing.png", [:], "text/plain; charset=utf-8", "9"),
+            ("song.mp3", page, "text/html; charset=utf-8", "5")
+        ] {
+            var request = URLRequest(url: try XCTUnwrap(URL(string: "app:///\(path)")))
+            request.allHTTPHeaderFields = headers
+            let recorder = ResponseRecorder()
+            server.respond(to: request, usingHandler: recorder)
+
+            XCTAssertEqual(
+                recorder.response?.allHeaderFields as? [String: String],
+                [
+                    "Cache-Control": "no-cache",
+                    "Content-Length": length,
+                    "Content-Type": type,
+                    "Server": "Peregrine"
+                ],
+                path
+            )
+        }
+    }
+
     func testDoesNotServeFilesOutsideFolder() throws {
         try folder.link("www/link.txt", to: "secret.txt")
 

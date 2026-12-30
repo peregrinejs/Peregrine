@@ -120,6 +120,8 @@ class AppAssetsTest {
             assertEquals(path, text, response?.text)
         }
 
+        assertEquals("text/html", app.request("https://app/song.mp3", headers = headers)?.mimeType)
+
         val appWithoutIndex = TestApp(RuntimeEnvironment.getApplication().assets.uri("www/no-index"))
 
         for (path in listOf("", "index.html", "settings")) {
