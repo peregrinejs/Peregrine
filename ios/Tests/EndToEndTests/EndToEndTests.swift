@@ -55,6 +55,7 @@ final class EndToEndTests: XCTestCase {
         """, to: "subscribed.html")
         try write("<title>A page without a client</title>", to: "empty.html")
         try write("A file that is not shown", to: "download.zip")
+        try write("A file that is not shown either", to: "contact.vcf")
         try showFrame()
     }
 
@@ -382,7 +383,7 @@ extension EndToEndTests {
             await wait();
             for (const navigate of [
                 () => { location.href = 'empty.html'; stop(); },
-                () => { location.href = 'download.zip'; },
+                () => { location.href = 'contact.vcf'; },
             ]) {
                 navigate();
                 await wait();
