@@ -25,6 +25,8 @@ Configure a `WebFrame` and display it with a `WebFrameFragment`. This example lo
 ```kotlin
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.peregrinejs.Event
 import com.peregrinejs.WebFrame
 import com.peregrinejs.WebFrameFragment
@@ -32,12 +34,15 @@ import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-class MainActivity : AppCompatActivity() {
-    private val count = MutableStateFlow(0)
+class CounterViewModel : ViewModel() {
+    val count = MutableStateFlow(0)
+}
 
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val count = ViewModelProvider(this)[CounterViewModel::class.java].count
         val configuration = WebFrame.Configuration(
             baseUrl = assets.uri("www"),
             functions = mapOf(
