@@ -98,9 +98,9 @@ class WebFrame(context: Context, configuration: Configuration) {
         configurations.value = frame.configuration
     }
 
-    internal fun show(container: ViewGroup, fileChooser: FileChooser) {
-        this.fileChooser = fileChooser
-        webView.show(container)
+    internal fun show(fragment: WebFrameFragment) {
+        fileChooser = fragment.fileChooser
+        webView.show(fragment.requireView() as ViewGroup)
     }
 
     internal fun hide() {

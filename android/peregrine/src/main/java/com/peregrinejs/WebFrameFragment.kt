@@ -46,7 +46,7 @@ class WebFrameFragment() : Fragment() {
     internal val viewModel
         get() = ViewModelProvider(this)[WebFrameViewModel::class.java]
 
-    private val fileChooser = FileChooser(this)
+    internal val fileChooser = FileChooser(this)
 
     constructor(frame: WebFrame) : this() {
         this.frame = frame
@@ -66,7 +66,7 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        viewModel.frame.show(view as ViewGroup, fileChooser)
+        viewModel.frame.show(this)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
