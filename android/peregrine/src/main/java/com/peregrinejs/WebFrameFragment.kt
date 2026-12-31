@@ -1,6 +1,7 @@
 package com.peregrinejs
 
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.peregrinejs.ext.isOnTop
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -19,7 +21,7 @@ import kotlinx.coroutines.launch
  *
  * This fragment can either be constructed with or without the Web Frame (see
  * primary and secondary constructors). If constructing without the Web Frame,
- * set the [frame] property before [onViewCreated] is called.
+ * set the [frame] property.
  *
  * The fragment and Web Frame are "bound" in that the Web Frame is shown
  * in [onViewCreated] and starts loading the [WebFrame.Configuration.baseUrl]
@@ -29,16 +31,12 @@ import kotlinx.coroutines.launch
  * matching its parent.
  */
 class WebFrameFragment() : Fragment() {
-    /**
-     * The Web Frame bound to this fragment.
-     *
-     * This must be initialized before [onViewCreated] is called.
-     */
+    /** The Web Frame bound to this fragment. */
     var frame: WebFrame
         get() = checkNotNull(_frame) { "The fragment has no frame yet." }
         set(value) {
             _frame = value
-            if (isAdded) viewModel.serve(value)
+            if (isAdded) serve(value)
         }
 
     private var _frame: WebFrame? = null
@@ -48,13 +46,15 @@ class WebFrameFragment() : Fragment() {
 
     internal val fileChooser = FileChooser(this)
 
+    private var backButton: Job? = null
+
     constructor(frame: WebFrame) : this() {
         this.frame = frame
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        _frame?.let(viewModel::serve)
+        _frame?.let(::serve)
     }
 
     override fun onCreateView(
@@ -66,39 +66,76 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        viewModel.session.show(this)
+        viewModel.session?.let(::show)
         super.onViewCreated(view, savedInstanceState)
-        handleBackButton(view)
     }
 
     override fun onStart() {
-        if (!viewModel.session.isLoaded) {
-            viewModel.session.loadBaseURL()
+        val session = viewModel.session
+
+        if (session == null) {
+            Log.w("Peregrine", "WebFrameFragment shows nothing until its frame is set")
+        } else if (_frame == null) {
+            Log.w("Peregrine", "WebFrameFragment was made again and still has the frame of the old activity")
         }
 
+        session?.load()
         super.onStart()
     }
 
     override fun onDestroyView() {
         fileChooser.cancel()
-        viewModel.session.hide()
+        viewModel.session?.hide()
         super.onDestroyView()
     }
 
-    private fun handleBackButton(view: View) {
+    private fun serve(frame: WebFrame) {
+        val shown = viewModel.session
+
+        viewModel.serve(frame)
+
+        if (viewModel.session !== shown) {
+            fileChooser.cancel()
+            viewModel.session?.let(::show)
+        }
+    }
+
+    private fun show(session: WebFrameSession) {
+        val view = view ?: return
+
+        session.show(this)
+        backButton?.cancel()
+        backButton = handleBackButton(session, view)
+
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            session.load()
+        }
+    }
+
+    private fun WebFrameSession.load() {
+        if (!isLoaded) {
+            loadBaseURL()
+        }
+    }
+
+    private fun handleBackButton(session: WebFrameSession, view: View): Job {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val session = viewModel.session
         val callback = WebFrameBackCallback(session, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                try {
-                    combine(session.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
-                        .collect { callback.isEnabled = it }
-                } finally {
-                    callback.isEnabled = false
+
+        return viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    try {
+                        combine(session.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
+                            .collect { callback.isEnabled = it }
+                    } finally {
+                        callback.isEnabled = false
+                    }
                 }
+            } finally {
+                callback.remove()
             }
         }
     }

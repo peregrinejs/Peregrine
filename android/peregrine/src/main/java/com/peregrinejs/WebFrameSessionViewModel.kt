@@ -3,23 +3,22 @@ package com.peregrinejs
 import androidx.lifecycle.ViewModel
 
 internal class WebFrameSessionViewModel : ViewModel() {
-    lateinit var session: WebFrameSession
+    var session: WebFrameSession? = null
         private set
 
     fun serve(frame: WebFrame) {
-        if (::session.isInitialized) {
-            if (session.configuration.baseUrl == frame.configuration.baseUrl) {
-                session.frame = frame
-                return
-            }
+        val session = session
 
-            session.close()
+        if (session != null && session.configuration.baseUrl == frame.configuration.baseUrl) {
+            session.frame = frame
+            return
         }
 
-        session = WebFrameSession(frame)
+        session?.close()
+        this.session = WebFrameSession(frame)
     }
 
     override fun onCleared() {
-        if (::session.isInitialized) session.close()
+        session?.close()
     }
 }

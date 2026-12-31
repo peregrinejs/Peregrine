@@ -2,6 +2,7 @@ package com.peregrinejs
 
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
+import com.peregrinejs.ext.uri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -74,6 +75,20 @@ class PathHandlersTest {
         val app = TestApp(pathHandlers = mapOf("/photos/" to EchoPathHandler("photos")))
 
         assertEquals("photos: a", app.request("https://peregrine/__user__/photos/a/")?.text)
+    }
+
+    @Test
+    fun `the handlers of the frame that a new activity sets are used`() {
+        val app = TestApp(pathHandlers = mapOf("/photos/" to EchoPathHandler("old")))
+
+        TestActivity.createFrame = { context ->
+            val baseUrl = context.assets.uri("www")
+
+            WebFrame(context, WebFrame.Configuration(baseUrl, pathHandlers = mapOf("/photos/" to EchoPathHandler("new"))))
+        }
+        app.controller.recreate()
+
+        assertEquals("new: a", app.request("https://peregrine/__user__/photos/a")?.text)
     }
 
     private fun assertNotFound(app: TestApp, url: String, message: String) {

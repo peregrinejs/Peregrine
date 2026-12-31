@@ -72,7 +72,7 @@ class WebViewTest {
             val fragment = WebFrameFragment(createFrame(activity))
 
             activity.supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
-            session = fragment.viewModel.session
+            session = fragment.viewModel.session!!
         }
 
         awaitFirstPage()
@@ -724,7 +724,7 @@ class WebViewTest {
             val second = WebFrameFragment(createFrame(activity))
 
             activity.supportFragmentManager.beginTransaction().add(android.R.id.content, second, "second").commitNow()
-            session = second.viewModel.session
+            session = second.viewModel.session!!
         }
         awaitFirstPage()
         awaitBackButton(taken = false)
@@ -739,6 +739,23 @@ class WebViewTest {
         removeFragment("second")
         pressBack()
         await("location.pathname === '/'")
+    }
+
+    @Test
+    fun showsFrameThatIsSetLater() {
+        scenario.onActivity { activity ->
+            val later = WebFrameFragment()
+
+            activity.supportFragmentManager.beginTransaction().add(android.R.id.content, later, "later").commitNow()
+            later.frame = createFrame(activity)
+            session = later.viewModel.session!!
+        }
+        awaitFirstPage()
+
+        openRoute("/settings")
+        pressBack()
+        await("location.pathname === '/'")
+        awaitBackButton(taken = false)
     }
 
     @Test
