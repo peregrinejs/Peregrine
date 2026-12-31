@@ -52,6 +52,12 @@ it.each([
   ['an empty text', '', '""'],
   ['a number', 5, '5'],
   ['a boolean', false, 'false'],
+  ['half of a surrogate pair', '😀a😀'.slice(0, 4), '"😀a�"'],
+  [
+    'half of a surrogate pair in an object',
+    { a: ['😀'.slice(1)] },
+    '{"a":["�"]}',
+  ],
   ['null', null, 'null'],
   ['an object', { name: 'héllo' }, '{"name":"héllo"}'],
   ['a date', new Date(0), '"1970-01-01T00:00:00.000Z"'],

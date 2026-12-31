@@ -217,9 +217,18 @@ export default class iOSTransport implements Transport {
       return { contentType: 'application/octet-stream', body: buffer }
     }
 
-    const json = JSON.stringify(data) as string | undefined
+    const json = JSON.stringify(data, (_, value: unknown) =>
+      typeof value === 'string' ? this.replaceLoneSurrogates(value) : value,
+    ) as string | undefined
 
     return { contentType: 'application/json', body: json ?? null }
+  }
+
+  private replaceLoneSurrogates(text: string): string {
+    return text.replace(
+      /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g,
+      (match) => (match.length === 2 ? match : '�'),
+    )
   }
 
   private getDataFromFetchResponse(response: Response): Promise<Data> {
