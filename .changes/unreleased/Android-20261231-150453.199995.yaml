@@ -1,0 +1,8 @@
+body: |-
+    A `WebFrameFragment` without a frame now shows an empty view and waits for one. Before, it closed the app with "lateinit property frame has not been initialized", for example when Android restored the fragment in a new process and the app added the fragment only the first time.
+      - You can set `frame` at any time, and the page appears. Until then, a warning in the log says that the frame is missing.
+      - A frame with another `baseUrl` now shows its page at once, also while the fragment shows the old page.
+      - A fragment that was made again and gets no new frame logs a warning, because its page still calls the functions of the old activity.
+time: 2026-12-31T15:04:53.199995-07:00
+custom:
+    Platforms: Android

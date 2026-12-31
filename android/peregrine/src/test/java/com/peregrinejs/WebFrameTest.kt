@@ -5,6 +5,7 @@ import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Bundle
 import android.view.ViewGroup
 import android.os.Looper
 import androidx.fragment.app.FragmentActivity
@@ -24,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLog
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
@@ -313,7 +315,7 @@ class WebFrameTest {
         app.controller.recreate()
 
         assertNotSame(old, app.controller.get().frame)
-        assertSame(app.controller.get().frame, app.fragment.viewModel.session.frame)
+        assertSame(app.controller.get().frame, app.fragment.viewModel.session!!.frame)
     }
 
     @Test
@@ -368,6 +370,90 @@ class WebFrameTest {
         app.idle()
 
         assertEquals(listOf("""{"type":"response","id":"1","status":"success","data":"New"}"""), client.received)
+    }
+
+    private fun warnings() = ShadowLog.getLogsForTag("Peregrine").map { it.msg }
+
+    @Test
+    fun `shows the page when the fragment gets its frame later`() {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val fragment = WebFrameFragment()
+        activity.supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
+
+        assertEquals(0, (fragment.view as ViewGroup).childCount)
+        assertEquals(listOf("WebFrameFragment shows nothing until its frame is set"), warnings())
+
+        fragment.frame = WebFrame(activity, configuration())
+
+        val webView = fragment.viewModel.session!!.webView
+        assertSame(fragment.view, webView.parent)
+        assertEquals("https://app/", shadowOf(webView).lastLoadedUrl)
+    }
+
+    @Test
+    fun `shows the page when the app sets the frame from a coroutine`() {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val fragment = WebFrameFragment()
+        activity.supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
+
+        activity.lifecycleScope.launch {
+            fragment.frame = WebFrame(activity, configuration())
+
+            assertEquals(1, (fragment.view as ViewGroup).childCount)
+        }
+
+        assertEquals(1, (fragment.view as ViewGroup).childCount)
+    }
+
+    @Test
+    fun `waits for its frame when the fragment is restored in a new process`() {
+        val old = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        old.get().supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, WebFrameFragment(WebFrame(old.get(), configuration())))
+            .commitNow()
+        val state = Bundle()
+        old.saveInstanceState(state)
+
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup(state).get()
+        val fragment = activity.supportFragmentManager.fragments.single() as WebFrameFragment
+
+        assertEquals(0, (fragment.view as ViewGroup).childCount)
+
+        fragment.frame = WebFrame(activity, configuration())
+
+        assertSame(fragment.view, fragment.viewModel.session!!.webView.parent)
+    }
+
+    @Test
+    fun `shows a new page at once for a frame with another base URL`() {
+        val app = TestApp()
+        val oldView = app.webView
+        app.showPage()
+        app.idle()
+
+        app.fragment.frame = WebFrame(app.controller.get(), configuration(baseUrl = Uri.parse("https://example.com/")))
+
+        assertNull(oldView.parent)
+        assertSame(app.fragment.view, app.webView.parent)
+        assertEquals("https://example.com/", app.shadowWebView.lastLoadedUrl)
+    }
+
+    @Test
+    fun `warns when a fragment that was made again gets no new frame`() {
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        controller.get().supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, WebFrameFragment(WebFrame(controller.get(), configuration())))
+            .commitNow()
+        assertEquals(emptyList<String>(), warnings())
+
+        controller.recreate()
+
+        val fragment = controller.get().supportFragmentManager.fragments.single()
+        assertEquals(1, (fragment.view as ViewGroup).childCount)
+        assertEquals(
+            listOf("WebFrameFragment was made again and still has the frame of the old activity"),
+            warnings()
+        )
     }
 
     private fun configuration(

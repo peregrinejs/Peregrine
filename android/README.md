@@ -63,6 +63,8 @@ class MainActivity : AppCompatActivity() {
 }
 ```
 
+Set a frame every time the activity is made, as the example does. A fragment without a frame shows an empty view until you set one, which you can do at any time. A fragment that Android made again and that got no new frame logs a warning: its page still calls the functions of the old activity.
+
 - **`baseUrl`**: use `assets.uri(...)` to load the web app bundled into your app. Use a remote URL only for development, such as a local dev server. It requires the `INTERNET` permission.
 - **`functions`**: each function receives a `Call`. Read the input with `call.request.text`, `call.request.json<T>()` or `call.request.data`, then finish with `call.respond(...)` or `call.fail(message, code)`.
 - **`observables`**: each observable is a `Flow<Event>`. Names must end with a dollar sign (`$`). Use a `StateFlow` to start each loop with the latest value.
