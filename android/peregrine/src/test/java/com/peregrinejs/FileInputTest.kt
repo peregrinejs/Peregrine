@@ -149,11 +149,11 @@ class FileInputTest {
     @Test
     fun `lets go of the fragment when its view goes away`() {
         val manager = app.controller.get().supportFragmentManager
-        val frame = app.fragment.viewModel.frame
+        val page = app.fragment.viewModel.page
 
         manager.beginTransaction().detach(manager.fragments.single()).commitNow()
 
-        assertNull(frame.fileChooser)
+        assertNull(page.fileChooser)
     }
 
     @Test

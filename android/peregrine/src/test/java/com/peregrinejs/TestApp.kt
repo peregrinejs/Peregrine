@@ -66,7 +66,7 @@ internal class TestApp(
     val fragment: WebFrameFragment
         get() = controller.get().supportFragmentManager.findFragmentById(android.R.id.content) as WebFrameFragment
     val webView: android.webkit.WebView
-        get() = fragment.viewModel.frame.webView
+        get() = fragment.viewModel.page.webView
     val shadowWebView: ShadowMessagingWebView
         get() = Shadow.extract(webView)
 

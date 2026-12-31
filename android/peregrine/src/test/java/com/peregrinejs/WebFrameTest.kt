@@ -312,11 +312,8 @@ class WebFrameTest {
 
         app.controller.recreate()
 
-        val frame = app.fragment.viewModel.frame
-
-        assertNotSame(old.context, frame.context)
-        assertSame(app.controller.get(), frame.context)
-        assertSame(app.controller.get().frame.configuration, frame.configuration)
+        assertNotSame(old, app.controller.get().frame)
+        assertSame(app.controller.get().frame, app.fragment.viewModel.page.frame)
     }
 
     @Test

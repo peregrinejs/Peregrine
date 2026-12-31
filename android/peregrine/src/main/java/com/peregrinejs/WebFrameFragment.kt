@@ -44,7 +44,7 @@ class WebFrameFragment() : Fragment() {
     private var _frame: WebFrame? = null
 
     internal val viewModel
-        get() = ViewModelProvider(this)[WebFrameViewModel::class.java]
+        get() = ViewModelProvider(this)[PageViewModel::class.java]
 
     internal val fileChooser = FileChooser(this)
 
@@ -66,14 +66,14 @@ class WebFrameFragment() : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        viewModel.frame.show(this)
+        viewModel.page.show(this)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
 
     override fun onStart() {
-        if (!viewModel.frame.isLoaded) {
-            viewModel.frame.loadBaseURL()
+        if (!viewModel.page.isLoaded) {
+            viewModel.page.loadBaseURL()
         }
 
         super.onStart()
@@ -81,20 +81,20 @@ class WebFrameFragment() : Fragment() {
 
     override fun onDestroyView() {
         fileChooser.cancel()
-        viewModel.frame.hide()
+        viewModel.page.hide()
         super.onDestroyView()
     }
 
     private fun handleBackButton(view: View) {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val frame = viewModel.frame
-        val callback = WebFrameBackCallback(frame, dispatcher)
+        val page = viewModel.page
+        val callback = WebFrameBackCallback(page, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
-                    combine(frame.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
+                    combine(page.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
                         .collect { callback.isEnabled = it }
                 } finally {
                     callback.isEnabled = false

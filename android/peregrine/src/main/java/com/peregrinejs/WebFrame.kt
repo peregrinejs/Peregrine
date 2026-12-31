@@ -3,17 +3,10 @@ package com.peregrinejs
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.net.Uri
-import android.view.ViewGroup
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 
-class WebFrame(context: Context, configuration: Configuration) {
+class WebFrame(val context: Context, val configuration: Configuration) {
     class Configuration(
         /**
          * The URL to the web app.
@@ -57,74 +50,17 @@ class WebFrame(context: Context, configuration: Configuration) {
          */
         internal val allowedOrigin: String = appUrl.origin
 
-        internal val assetLoader = WebViewAssetLoader.Builder().apply {
+        internal val assetLoaderBuilder = WebViewAssetLoader.Builder().apply {
             setDomain(peregrineUrl.authority!!)
 
             for ((path, handler) in pathHandlers.toList().sortedByDescending { (path) -> path.length }) {
                 addPathHandler(path, handler)
             }
-        }.build()
+        }
     }
-
-    var context = context
-        private set
-
-    internal val configurations = MutableStateFlow(configuration)
-
-    val configuration: Configuration
-        get() = configurations.value
-
-    private val lazyWebView = lazy { WebView(this) }
 
     internal val isDebuggable: Boolean
         get() = 0 != context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
 
-    internal val isLoaded: Boolean
-        get() = webView.url != null
-
-    internal val canGoBack = MutableStateFlow(false)
-
-    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    internal var fileChooser: FileChooser? = null
-
-    internal val webView by lazyWebView
-
-    internal val assetLoader
-        get() = configuration.assetLoader
-
-    internal fun adopt(frame: WebFrame) {
-        context = frame.context
-        configurations.value = frame.configuration
-    }
-
-    internal fun show(fragment: WebFrameFragment) {
-        fileChooser = fragment.fileChooser
-        webView.show(fragment.requireView() as ViewGroup)
-    }
-
-    internal fun hide() {
-        fileChooser = null
-        webView.hide()
-    }
-
-    internal fun close() {
-        canGoBack.value = false
-        scope.cancel()
-
-        if (!lazyWebView.isInitialized()) return
-
-        webView.hide()
-        webView.destroy()
-    }
-
-    internal fun loadBaseURL() {
-        val url = configuration.appUrl.toString()
-
-        webView.loadUrl(url)
-    }
-
-    internal fun post(action: () -> Unit) {
-        scope.launch(Dispatchers.Main) { action() }
-    }
+    internal val assetLoader = configuration.assetLoaderBuilder.build()
 }

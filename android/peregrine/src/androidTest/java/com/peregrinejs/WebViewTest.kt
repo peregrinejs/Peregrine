@@ -49,7 +49,7 @@ import kotlin.concurrent.thread
 @RunWith(AndroidJUnit4::class)
 class WebViewTest {
     private lateinit var scenario: ActivityScenario<FragmentActivity>
-    private lateinit var frame: WebFrame
+    private lateinit var page: Page
     private val openedUrls = LinkedBlockingQueue<String>()
     private val calls = LinkedBlockingQueue<Call>()
     private val imageRequests = AtomicInteger()
@@ -72,7 +72,7 @@ class WebViewTest {
             val fragment = WebFrameFragment(createFrame(activity))
 
             activity.supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
-            frame = fragment.viewModel.frame
+            page = fragment.viewModel.page
         }
 
         awaitFirstPage()
@@ -654,7 +654,7 @@ class WebViewTest {
         awaitTrue("Dialog is closed") { !dialog.isShowing }
         assertEquals("/settings", run("return location.pathname"))
 
-        awaitTrue("Page has focus") { frame.webView.hasWindowFocus() }
+        awaitTrue("Page has focus") { page.webView.hasWindowFocus() }
         pressBackKey()
         await("location.pathname === '/'")
         awaitBackButton(taken = false)
@@ -719,12 +719,12 @@ class WebViewTest {
     @Test
     fun backButtonGoesToWebAppOnTop() {
         openRoute("/settings")
-        val firstFrame = frame
+        val firstPage = page
         scenario.onActivity { activity ->
             val second = WebFrameFragment(createFrame(activity))
 
             activity.supportFragmentManager.beginTransaction().add(android.R.id.content, second, "second").commitNow()
-            frame = second.viewModel.frame
+            page = second.viewModel.page
         }
         awaitFirstPage()
         awaitBackButton(taken = false)
@@ -734,7 +734,7 @@ class WebViewTest {
         await("location.pathname === '/'")
         awaitBackButton(taken = false)
 
-        frame = firstFrame
+        page = firstPage
         assertEquals("/settings", run("return location.pathname"))
         removeFragment("second")
         pressBack()
@@ -852,7 +852,7 @@ class WebViewTest {
     /** The web view skips pages that the user did not touch when it goes back. */
     private fun tapPage() {
         run("window.isTapped = false; addEventListener('touchend', () => { isTapped = true }, { once: true })")
-        tap(frame.webView.width / 2f, frame.webView.height * 0.9f)
+        tap(page.webView.width / 2f, page.webView.height * 0.9f)
     }
 
     /** Taps until the page sets `isTapped`. */
@@ -866,7 +866,7 @@ class WebViewTest {
                 val time = SystemClock.uptimeMillis()
                 for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
                     val event = MotionEvent.obtain(time, time, action, x, y, 0)
-                    frame.webView.dispatchTouchEvent(event)
+                    page.webView.dispatchTouchEvent(event)
                     event.recycle()
                 }
             }
@@ -925,7 +925,7 @@ class WebViewTest {
     /** Returns null if there is no result in time, such as when the page is replaced meanwhile. */
     private fun evaluate(expression: String, timeoutSeconds: Long): String? {
         val result = LinkedBlockingQueue<String>()
-        scenario.onActivity { frame.webView.evaluateJavascript(expression, result::add) }
+        scenario.onActivity { page.webView.evaluateJavascript(expression, result::add) }
 
         return result.poll(timeoutSeconds, TimeUnit.SECONDS)
     }

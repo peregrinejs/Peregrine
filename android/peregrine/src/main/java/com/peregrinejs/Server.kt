@@ -5,7 +5,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.peregrinejs.ext.*
 
-internal class Server(private val frame: WebFrame) {
+internal class Server(private val page: Page) {
     companion object {
         private val DEFAULT_HEADERS = mapOf(
             "Cache-Control" to "no-cache",
@@ -13,8 +13,8 @@ internal class Server(private val frame: WebFrame) {
         )
     }
 
-    private val appHandler = AppPathHandler(frame.context.applicationContext, frame.configuration.baseUrl)
-    private val rpcHandler = RPCPathHandler(frame)
+    private val appHandler = AppPathHandler(page.context.applicationContext, page.configuration.baseUrl)
+    private val rpcHandler = RPCPathHandler(page)
 
     fun handle(request: WebResourceRequest): WebResourceResponse? {
         if (request.isForMainFrame) rpcHandler.pageRequested()
@@ -22,8 +22,8 @@ internal class Server(private val frame: WebFrame) {
         val url = request.url
 
         return when (url.origin) {
-            frame.configuration.appUrl.origin -> handleAppRequest(request)
-            frame.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
+            page.configuration.appUrl.origin -> handleAppRequest(request)
+            page.configuration.peregrineUrl.origin -> handlePeregrineRequest(request)
             else -> null
         }?.also {
             it.responseHeaders = headersOf(DEFAULT_HEADERS, it.responseHeaders)
@@ -37,7 +37,7 @@ internal class Server(private val frame: WebFrame) {
         val url = request.url
 
         return when {
-            !frame.configuration.local || !(frame.configuration.appUrl contains url) -> null
+            !page.configuration.local || !(page.configuration.appUrl contains url) -> null
             request.isNavigation -> appHandler.handleNavigation(url.normalizedPath)
             else -> appHandler.handle(url.normalizedPath)
         }
@@ -52,7 +52,7 @@ internal class Server(private val frame: WebFrame) {
             PEREGRINE_USER_DIRECTIVE -> handleUserDirective(url)
             else -> WebResourceResponses.NotFound("Unknown namespace: $namespace")
         }.also {
-            val origin = mapOf("Access-Control-Allow-Origin" to frame.configuration.allowedOrigin)
+            val origin = mapOf("Access-Control-Allow-Origin" to page.configuration.allowedOrigin)
             it.responseHeaders = headersOf(origin, it.responseHeaders)
         }
     }
@@ -61,24 +61,24 @@ internal class Server(private val frame: WebFrame) {
         val origin = headersOf(request.requestHeaders)["Origin"]
 
         // CORS only hides the response from other origins. Requests without CORS have no origin.
-        return if (origin == frame.configuration.allowedOrigin)
+        return if (origin == page.configuration.allowedOrigin)
             rpcHandler.handle(request.url.normalizedPath)
         else
             WebResourceResponses.BadRequest()
     }
 
     private fun handleUserDirective(url: Uri): WebResourceResponse {
-        if (frame.configuration.pathHandlers.isEmpty()) return WebResourceResponses.NotFound("No path handlers registered.")
+        if (page.configuration.pathHandlers.isEmpty()) return WebResourceResponses.NotFound("No path handlers registered.")
 
         val segments = url.pathSegments
         val path = "/${segments.drop(1).joinToString("/")}"
         val handlerPath = "$path/"
-        val directivePath = if (handlerPath in frame.configuration.pathHandlers) handlerPath else path
+        val directivePath = if (handlerPath in page.configuration.pathHandlers) handlerPath else path
         val directiveUrl = url.buildUpon()
             .path(directivePath)
             .build()
 
-        return frame.assetLoader.shouldInterceptRequest(directiveUrl)
+        return page.frame.assetLoader.shouldInterceptRequest(directiveUrl)
             ?: WebResourceResponses.NotFound("No path handler found for URL: $url.")
     }
 

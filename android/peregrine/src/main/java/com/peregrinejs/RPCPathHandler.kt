@@ -4,13 +4,13 @@ import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
 
-internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.PathHandler {
+internal class RPCPathHandler(private val page: Page) : WebViewAssetLoader.PathHandler {
     private var connections = emptyList<RPCConnection>()
     private var connectionsToEnd = emptyList<RPCConnection>()
 
     fun pageRequested() {
         // The new page may connect before the web view reports that it is shown.
-        frame.post { connectionsToEnd = connections }
+        page.post { connectionsToEnd = connections }
     }
 
     fun pageShown() {
@@ -30,12 +30,12 @@ internal class RPCPathHandler(private val frame: WebFrame) : WebViewAssetLoader.
     private fun handleConnect(id: String?): WebResourceResponse {
         if (id == null) return WebResourceResponses.BadRequest()
 
-        for (observableName in frame.configuration.observables.keys) {
+        for (observableName in page.configuration.observables.keys) {
             require(observableName.endsWith('$')) { "Observable names must end with a dollar sign ($)" }
         }
 
-        frame.post {
-            connections = connections.filter { it.isActive } + RPCConnection(frame, id)
+        page.post {
+            connections = connections.filter { it.isActive } + RPCConnection(page, id)
         }
 
         return WebResourceResponses.OK()
