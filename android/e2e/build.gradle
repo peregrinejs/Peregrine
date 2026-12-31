@@ -37,7 +37,11 @@ androidComponents {
     }
 }
 
-if (!isWebPackageBuilt) {
+if (isWebPackageBuilt) {
+    tasks.named('check') {
+        dependsOn 'compileDebugAndroidTestKotlin'
+    }
+} else {
     tasks.named('connectedCheck') {
         doFirst {
             logger.warn('Skipping the end-to-end tests, because the web package is not built. ' +
