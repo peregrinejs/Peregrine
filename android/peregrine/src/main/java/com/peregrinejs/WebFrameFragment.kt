@@ -11,9 +11,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.peregrinejs.ext.isOnTop
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -37,27 +35,25 @@ class WebFrameFragment() : Fragment() {
      * This must be initialized before [onViewCreated] is called.
      */
     var frame: WebFrame
-        get() = checkNotNull(frames.value) { "The fragment has no frame yet." }
+        get() = checkNotNull(_frame) { "The fragment has no frame yet." }
         set(value) {
-            frames.value = value
+            _frame = value
+            if (isAdded) viewModel.serve(value)
         }
 
-    private val frames = MutableStateFlow<WebFrame?>(null)
+    private var _frame: WebFrame? = null
 
     internal val viewModel by lazy { ViewModelProvider(this)[WebFrameViewModel::class.java] }
 
     private val fileChooser = FileChooser(this)
 
-    init {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.CREATED) {
-                frames.filterNotNull().collect(viewModel::serve)
-            }
-        }
-    }
-
     constructor(frame: WebFrame) : this() {
         this.frame = frame
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        _frame?.let(viewModel::serve)
     }
 
     override fun onCreateView(

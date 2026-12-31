@@ -5,8 +5,13 @@ import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.net.Uri
+import android.view.ViewGroup
+import android.os.Looper
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import com.peregrinejs.ext.uri
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -14,6 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Robolectric
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -311,6 +317,43 @@ class WebFrameTest {
         assertTrue(shadowView.wasDestroyCalled())
         assertNotSame(view, app.webView)
         assertEquals("https://example.com/", app.shadowWebView.lastLoadedUrl)
+    }
+
+    @Test
+    fun `shows a fragment that the app adds from a coroutine`() {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val frame = WebFrame(activity, configuration())
+        val later = WebFrameFragment()
+
+        activity.lifecycleScope.launch {
+            activity.supportFragmentManager.beginTransaction()
+                .add(android.R.id.content, WebFrameFragment(frame), "first")
+                .commitNow()
+            later.frame = frame
+            activity.supportFragmentManager.beginTransaction().add(android.R.id.content, later, "later").commitNow()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        for (fragment in activity.supportFragmentManager.fragments) {
+            assertEquals(fragment.tag, 1, (fragment.view as ViewGroup).childCount)
+        }
+        assertEquals(2, activity.supportFragmentManager.fragments.size)
+    }
+
+    @Test
+    fun `calls the functions of a frame that the app sets from a coroutine`() {
+        val app = TestApp(functions = mapOf("greet" to { call -> call.respond("Old") }))
+        val client = app.connect()
+        val activity = app.controller.get()
+        val frame = WebFrame(activity, configuration(functions = mapOf("greet" to { call -> call.respond("New") })))
+
+        activity.lifecycleScope.launch {
+            app.fragment.frame = frame
+            client.send("""{"type":"invoke","id":"1","function":"greet"}""")
+        }
+        app.idle()
+
+        assertEquals(listOf("""{"type":"response","id":"1","status":"success","data":"New"}"""), client.received)
     }
 
     private fun configuration(
