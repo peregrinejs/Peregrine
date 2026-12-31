@@ -1,0 +1,8 @@
+body: |-
+    **Breaking:** The page is now kept when its view is made again. Before, showing a frame again loaded the page anew, and on Android so did rotation and a switch to dark mode.
+      - Android: `WebFrameFragment` keeps the page for as long as the fragment exists. When the activity is made again, set a new `WebFrame` as before: the page stays, calls the functions of the new frame, and its loops carry on with the observables of the new frame. A frame with another `baseUrl` loads a new page.
+      - Android: the layout of `WebFrameFragment` no longer contains the web view. The fragment adds it, still with the id `R.id.webview`.
+      - iOS: the page lives as long as your app keeps the `WebFrame`, also while no view shows it. To end the page, let go of the frame.
+time: 2026-12-29T14:38:57.646418-07:00
+custom:
+    Platforms: iOS, Android

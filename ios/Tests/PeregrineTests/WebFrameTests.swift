@@ -270,16 +270,66 @@ final class WebFrameTests: XCTestCase {
         waitForPage { shown.reload() }
     }
 
-    func testViewCanBeShownAgain() {
+    private func evaluate(_ script: String, in frame: WebFrame) -> String? {
+        let done = expectation(description: "Script evaluated")
+        var result: String?
+        frame.webView.evaluateJavaScript(script) { value, _ in
+            result = value as? String
+            done.fulfill()
+        }
+        wait(for: [done], timeout: timeout)
+        return result
+    }
+
+    func testKeepsPageWhenViewIsShownAgain() {
         let frame = makeFrame()
+        let loadedAgain = expectation(description: "Page loaded again")
+        loadedAgain.isInverted = true
 
         waitForPage { show(frame.view) }
         let shown = webView(in: window)
+        _ = evaluate("window.kept = 'kept'", in: frame)
         removeView()
-        waitForPage { show(frame.view) }
+        pageCalled = loadedAgain
+        show(frame.view)
+        wait(for: [loadedAgain], timeout: 1)
 
         XCTAssertNotNil(shown)
         XCTAssertTrue(webView(in: window) === shown)
+        XCTAssertEqual(evaluate("kept", in: frame), "kept")
+        XCTAssertEqual(evaluate("document.visibilityState", in: frame), "visible")
+    }
+
+    func testRunsPageWhileNoViewShowsIt() {
+        let frame = makeFrame()
+        waitForPage { show(frame.view) }
+        removeView()
+
+        waitForPage {
+            frame.webView.evaluateJavaScript("invoke('slow').then(() => invoke('page')); null")
+        }
+        waitForPage { slowCall?.respond(with: "Late") }
+
+        XCTAssertEqual(evaluate("document.visibilityState", in: frame), "hidden")
+    }
+
+    func testGivesPageToViewThatShowedItLast() {
+        let frame = makeFrame()
+        let other = UIWindow(frame: window.frame)
+
+        waitForPage { show(frame.view) }
+        let shown = webView(in: window)
+        other.rootViewController = UIHostingController(rootView: frame.view)
+        other.makeKeyAndVisible()
+        other.layoutIfNeeded()
+
+        XCTAssertNotNil(shown)
+        XCTAssertTrue(webView(in: other) === shown)
+        XCTAssertNil(webView(in: window))
+
+        removeView()
+        XCTAssertTrue(webView(in: other) === shown)
+        other.isHidden = true
     }
 
     func testPageCanStopLoading() throws {

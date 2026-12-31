@@ -35,6 +35,10 @@ public final class WebFrame: Frame {
         return webViewUIDelegate
     }
 
+    internal var isLoaded: Bool {
+        webView.url != nil
+    }
+
     private var _webView: WKWebView?
     private var _webViewNavigationDelegate: WebFrameNavigationDelegate?
     private var _webViewUIDelegate: WebFrameUIDelegate?

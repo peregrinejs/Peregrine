@@ -1,5 +1,6 @@
 package com.peregrinejs.e2e
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
@@ -36,35 +37,39 @@ class EndToEndTest {
     fun launch() {
         scenario = ActivityScenario.launch(FragmentActivity::class.java)
         scenario.onActivity { activity ->
-            val configuration = WebFrame.Configuration(
-                baseUrl = activity.assets.uri("www"),
-                functions = mapOf(
-                    "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
-                    "fail" to { call -> call.fail("It is broken", "BROKEN") },
-                    "throwError" to { _ -> error("It is broken") },
-                    "respondAndThrow" to { call ->
-                        call.respond("First")
-                        error("Too late")
-                    },
-                    "send" to { call ->
-                        for (number in 1..3) events.tryEmit(Event(number))
-                        call.respond()
-                    },
-                    "sendSoon" to { call ->
-                        call.respond()
-                        Handler(Looper.getMainLooper()).postDelayed({ events.tryEmit(Event(1)) }, 200)
-                    },
-                ),
-                observables = mapOf("event$" to events),
-                pathHandlers = mapOf("/assets/" to WebViewAssetLoader.AssetsPathHandler(activity)),
-            )
-
             activity.supportFragmentManager.beginTransaction()
-                .add(android.R.id.content, WebFrameFragment(WebFrame(activity, configuration)))
+                .add(android.R.id.content, WebFrameFragment(createFrame(activity)))
                 .commitNow()
         }
 
         awaitPage()
+    }
+
+    private fun createFrame(activity: Activity): WebFrame {
+        val configuration = WebFrame.Configuration(
+            baseUrl = activity.assets.uri("www"),
+            functions = mapOf(
+                "greet" to { call -> call.respond("Hello, ${call.request.text}!") },
+                "fail" to { call -> call.fail("It is broken", "BROKEN") },
+                "throwError" to { _ -> error("It is broken") },
+                "respondAndThrow" to { call ->
+                    call.respond("First")
+                    error("Too late")
+                },
+                "send" to { call ->
+                    for (number in 1..3) events.tryEmit(Event(number))
+                    call.respond()
+                },
+                "sendSoon" to { call ->
+                    call.respond()
+                    Handler(Looper.getMainLooper()).postDelayed({ events.tryEmit(Event(1)) }, 200)
+                },
+            ),
+            observables = mapOf("event$" to events),
+            pathHandlers = mapOf("/assets/" to WebViewAssetLoader.AssetsPathHandler(activity)),
+        )
+
+        return WebFrame(activity, configuration)
     }
 
     @After
@@ -269,6 +274,38 @@ class EndToEndTest {
             )
         )
         assertEquals(1, events.subscriptionCount.value)
+    }
+
+    @Test
+    fun loopKeepsGettingEventsInNewActivity() {
+        assertEquals(
+            "0",
+            run("window.loop = client.event$[Symbol.asyncIterator](); return (await loop.next()).value")
+        )
+
+        showInNewActivity()
+
+        assertEquals(
+            "1,2,3 Hello, again!",
+            run(
+                """
+                await client.send();
+                const events = [];
+                while (events.length < 3) events.push((await loop.next()).value);
+                return events.join() + ' ' + await client.greet('again');
+                """
+            )
+        )
+        assertEquals(1, events.subscriptionCount.value)
+    }
+
+    private fun showInNewActivity() {
+        scenario.recreate()
+        scenario.onActivity { activity ->
+            val fragment = activity.supportFragmentManager.fragments.single() as WebFrameFragment
+
+            fragment.frame = createFrame(activity)
+        }
     }
 
     private fun readEventsWhileSending() = run(

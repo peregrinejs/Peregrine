@@ -4,8 +4,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.peregrinejs.ext.isOnTop
@@ -19,7 +21,7 @@ import kotlinx.coroutines.launch
  * primary and secondary constructors). If constructing without the Web Frame,
  * set the [frame] property before [onViewCreated] is called.
  *
- * The fragment and Web Frame are "bound" in that the Web Frame is initialized
+ * The fragment and Web Frame are "bound" in that the Web Frame is shown
  * in [onViewCreated] and starts loading the [WebFrame.Configuration.baseUrl]
  * in [onStart].
  *
@@ -32,12 +34,27 @@ class WebFrameFragment() : Fragment() {
      *
      * This must be initialized before [onViewCreated] is called.
      */
-    lateinit var frame: WebFrame
+    var frame: WebFrame
+        get() = checkNotNull(_frame) { "The fragment has no frame yet." }
+        set(value) {
+            _frame = value
+            if (isAdded) viewModel.serve(value)
+        }
 
-    private val fileChooser = FileChooser(this)
+    private var _frame: WebFrame? = null
+
+    internal val viewModel
+        get() = ViewModelProvider(this)[WebFrameSessionViewModel::class.java]
+
+    internal val fileChooser = FileChooser(this)
 
     constructor(frame: WebFrame) : this() {
         this.frame = frame
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        _frame?.let(viewModel::serve)
     }
 
     override fun onCreateView(
@@ -45,20 +62,18 @@ class WebFrameFragment() : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        return inflater.inflate(R.layout.fragment, container, false)
+        return FrameLayout(inflater.context)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        frame.scope = viewLifecycleOwner.lifecycleScope
-        frame.fileChooser = fileChooser
-        frame.webView = view.findViewById(R.id.webview)
+        viewModel.session.show(this)
         super.onViewCreated(view, savedInstanceState)
         handleBackButton(view)
     }
 
     override fun onStart() {
-        if (!frame.isLoaded) {
-            frame.loadBaseURL()
+        if (!viewModel.session.isLoaded) {
+            viewModel.session.loadBaseURL()
         }
 
         super.onStart()
@@ -66,19 +81,20 @@ class WebFrameFragment() : Fragment() {
 
     override fun onDestroyView() {
         fileChooser.cancel()
-        if (frame.fileChooser === fileChooser) frame.fileChooser = null
+        viewModel.session.hide()
         super.onDestroyView()
     }
 
     private fun handleBackButton(view: View) {
         val dispatcher = requireActivity().onBackPressedDispatcher
-        val callback = WebFrameBackCallback(frame, dispatcher)
+        val session = viewModel.session
+        val callback = WebFrameBackCallback(session, dispatcher)
 
         dispatcher.addCallback(viewLifecycleOwner, callback)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
-                    combine(frame.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
+                    combine(session.canGoBack, view.isOnTop()) { canGoBack, isOnTop -> canGoBack && isOnTop }
                         .collect { callback.isEnabled = it }
                 } finally {
                     callback.isEnabled = false

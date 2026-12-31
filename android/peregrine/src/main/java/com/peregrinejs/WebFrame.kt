@@ -1,13 +1,10 @@
 package com.peregrinejs
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.net.Uri
-import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
-import kotlinx.coroutines.flow.MutableStateFlow
 
 class WebFrame(val context: Context, val configuration: Configuration) {
     class Configuration(
@@ -62,51 +59,8 @@ class WebFrame(val context: Context, val configuration: Configuration) {
         }
     }
 
-    private lateinit var _webView: WebView
-    private val _webViewClient = WebViewClient(this)
-    private val _webChromeClient = WebChromeClient(this)
-
     internal val isDebuggable: Boolean
         get() = 0 != context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
 
-    internal val isLoaded: Boolean
-        get() = webView.url != null
-
-    internal val canGoBack = MutableStateFlow(false)
-
-    internal lateinit var scope: LifecycleCoroutineScope
-
-    internal var fileChooser: FileChooser? = null
-
-    internal var webView: WebView
-        get() = _webView
-        @SuppressLint("SetJavaScriptEnabled")
-        set(value) {
-            if (isDebuggable) {
-                android.webkit.WebView.setWebContentsDebuggingEnabled(true)
-            }
-
-            _webView = value.apply {
-                webViewClient = _webViewClient
-                webChromeClient = _webChromeClient
-
-                settings.apply {
-                    allowContentAccess = false
-                    allowFileAccess = false
-                    databaseEnabled = true
-                    domStorageEnabled = true
-                    javaScriptCanOpenWindowsAutomatically = true
-                    javaScriptEnabled = true
-                    mediaPlaybackRequiresUserGesture = false
-                }
-            }
-        }
-
     internal val assetLoader = configuration.assetLoaderBuilder.build()
-
-    internal fun loadBaseURL() {
-        val url = configuration.appUrl.toString()
-
-        webView.loadUrl(url)
-    }
 }
