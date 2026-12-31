@@ -43,7 +43,8 @@ class WebFrameFragment() : Fragment() {
 
     private var _frame: WebFrame? = null
 
-    internal val viewModel by lazy { ViewModelProvider(this)[WebFrameViewModel::class.java] }
+    internal val viewModel
+        get() = ViewModelProvider(this)[WebFrameViewModel::class.java]
 
     private val fileChooser = FileChooser(this)
 

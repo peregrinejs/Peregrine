@@ -209,6 +209,23 @@ class WebFrameTest {
     }
 
     @Test
+    fun `loads the page anew when a removed fragment is added again`() {
+        val app = TestApp()
+        val fragment = app.fragment
+        val manager = app.controller.get().supportFragmentManager
+        val shadowView = app.shadowWebView
+
+        manager.beginTransaction().remove(fragment).commitNow()
+        manager.beginTransaction().add(android.R.id.content, fragment).commitNow()
+        app.idle()
+
+        assertTrue(shadowView.wasDestroyCalled())
+        assertFalse(app.shadowWebView.wasDestroyCalled())
+        assertSame(fragment.view, app.webView.parent)
+        assertEquals("https://app/", app.shadowWebView.lastLoadedUrl)
+    }
+
+    @Test
     fun `calls the functions of the frame that the new activity sets`() {
         val calls = mutableListOf<Call>()
         val app = TestApp(functions = mapOf("greet" to { call -> calls += call }))
