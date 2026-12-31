@@ -72,6 +72,10 @@ dependencies {
     androidTestImplementation 'androidx.test:runner:1.5.2'
 }
 
+tasks.named('check') {
+    dependsOn 'compileDebugAndroidTestKotlin'
+}
+
 afterEvaluate {
     publishing {
         publications {
