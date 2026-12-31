@@ -9,10 +9,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
@@ -55,6 +57,15 @@ class RpcTest {
         @Serializable
         @SerialName("circle")
         data class Circle(val radius: Int) : Shape()
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Serializable
+    @JsonClassDiscriminator("kind")
+    sealed class Animal {
+        @Serializable
+        @SerialName("dog")
+        data class Dog(val legs: Int) : Animal()
     }
 
     private fun request(json: String) = Request("1", "read", Json.parseToJsonElement(json))
@@ -331,6 +342,7 @@ class RpcTest {
         assertEquals(mapOf(5 to "a"), request("""{"5":"a"}""").json<Map<Int, String>>())
         assertEquals(Person("Ada", 36), request("""{"name":"Ada","age":36}""").json<Person>())
         assertEquals(Shape.Circle(5), request("""{"type":"circle","radius":5}""").json<Shape>())
+        assertEquals(Animal.Dog(4), request("""{"kind":"dog","legs":4}""").json<Animal>())
     }
 
     @Test
