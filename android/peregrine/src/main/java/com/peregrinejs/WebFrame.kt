@@ -3,6 +3,7 @@ package com.peregrinejs
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.view.ViewGroup
 import androidx.webkit.WebViewAssetLoader
 import com.peregrinejs.ext.*
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +96,16 @@ class WebFrame(context: Context, configuration: Configuration) {
     internal fun adopt(frame: WebFrame) {
         context = frame.context
         configurations.value = frame.configuration
+    }
+
+    internal fun show(container: ViewGroup, fileChooser: FileChooser) {
+        this.fileChooser = fileChooser
+        webView.show(container)
+    }
+
+    internal fun hide() {
+        fileChooser = null
+        webView.hide()
     }
 
     internal fun close() {
