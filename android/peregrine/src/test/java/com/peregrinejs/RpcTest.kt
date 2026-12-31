@@ -53,6 +53,9 @@ class RpcTest {
     data class Settings(val name: String?, val volume: Int = 5, val levels: List<Int?> = listOf(1, null))
 
     @Serializable
+    data class Theme(val dark: Boolean)
+
+    @Serializable
     sealed class Shape {
         @Serializable
         @SerialName("circle")
@@ -310,26 +313,44 @@ class RpcTest {
     }
 
     @Test
-    fun `reading JSON does not read text as a number`() {
-        val reads = listOf<() -> Any?>(
-            { request(""""5"""").json<Int>() },
-            { request(""""5"""").json<Long>() },
-            { request(""""5.5"""").json<Float>() },
-            { request(""""5.5"""").json<Double>() },
-            { request(""""5"""").json<Int?>() },
-            { request(""""5"""").json<UInt>() },
-            { request("""["5"]""").json<List<Int>>() },
-            { request("""{"a":"5"}""").json<Map<String, Int>>() },
-            { request("""{"name":"Ada","age":"36"}""").json<Person>() },
-            { request("""{"name":null,"levels":["5"]}""").json<Settings>() },
-            { request("""[{"name":null,"volume":"5"}]""").json<List<Settings>>() },
-            { request("""{"type":"circle","radius":"5"}""").json<Shape>() },
+    fun `reading JSON does not read text as a number or boolean`() {
+        val number = "Expected a number but found text."
+        val boolean = "Expected a boolean but found text."
+        val reads = listOf<Pair<String, () -> Any?>>(
+            number to { request(""""5"""").json<Int>() },
+            number to { request(""""5"""").json<Long>() },
+            number to { request(""""5.5"""").json<Float>() },
+            number to { request(""""5.5"""").json<Double>() },
+            number to { request(""""5"""").json<Int?>() },
+            number to { request(""""5"""").json<UInt>() },
+            number to { request("""["5"]""").json<List<Int>>() },
+            number to { request("""{"a":"5"}""").json<Map<String, Int>>() },
+            number to { request("""{"name":"Ada","age":"36"}""").json<Person>() },
+            number to { request("""{"name":null,"levels":["5"]}""").json<Settings>() },
+            number to { request("""[{"name":null,"volume":"5"}]""").json<List<Settings>>() },
+            number to { request("""{"type":"circle","radius":"5"}""").json<Shape>() },
+            boolean to { request(""""true"""").json<Boolean>() },
+            boolean to { request("""{"dark":"true"}""").json<Theme>() },
         )
 
-        for ((index, read) in reads.withIndex()) {
-            val error = assertThrows("$index", SerializationException::class.java) { read() }
+        for ((message, read) in reads) {
+            assertEquals(message, assertThrows(SerializationException::class.java) { read() }.message)
+        }
+    }
 
-            assertEquals("Expected a number but found text.", error.message)
+    @Test
+    fun `reading JSON of a sealed class fails without its type`() {
+        val reads = mapOf(
+            """{"radius":5}""" to "Expected an object with the field 'type'.",
+            """"circle"""" to "Expected an object with the field 'type'.",
+            """{"type":{}}""" to "Expected an object with the field 'type'.",
+            """{"type":"star"}""" to "Unknown type 'star'.",
+        )
+
+        for ((json, message) in reads) {
+            val error = assertThrows(SerializationException::class.java) { request(json).json<Shape>() }
+
+            assertEquals(message, error.message)
         }
     }
 
@@ -339,6 +360,8 @@ class RpcTest {
         assertEquals(5.5, request("5.5").json<Double>(), 0.0)
         assertEquals(5u, request("5").json<UInt>())
         assertEquals("5", request(""""5"""").json<String>())
+        assertEquals(true, request("true").json<Boolean>())
+        assertEquals(Theme(true), request("""{"dark":true}""").json<Theme>())
         assertEquals(mapOf(5 to "a"), request("""{"5":"a"}""").json<Map<Int, String>>())
         assertEquals(Person("Ada", 36), request("""{"name":"Ada","age":36}""").json<Person>())
         assertEquals(Shape.Circle(5), request("""{"type":"circle","radius":5}""").json<Shape>())

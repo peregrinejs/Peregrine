@@ -59,7 +59,7 @@ final class PeregrineTests: XCTestCase {
         Request(json: Data(json.utf8))
     }
 
-    func testJSONDoesNotReadTextAsNumber() {
+    func testJSONDoesNotReadTextAsNumberOrBoolean() {
         let person = #"{"name":"Ada","age":"36"}"#
 
         XCTAssertThrowsError(try request(#""5""#).json(Int.self))
@@ -72,12 +72,15 @@ final class PeregrineTests: XCTestCase {
         XCTAssertThrowsError(try request(#"{"a":"5"}"#).json([String: Int].self))
         XCTAssertThrowsError(try request(person).json(Person.self))
         XCTAssertThrowsError(try request("[\(person)]").json([Person].self))
+        XCTAssertThrowsError(try request(#""true""#).json(Bool.self))
+        XCTAssertThrowsError(try request(#"{"dark":"true"}"#).json([String: Bool].self))
     }
 
     func testJSONReadsNumbersTextAndKeysThatAreNumbers() throws {
         XCTAssertEqual(try request("5").json(Int.self), 5)
         XCTAssertEqual(try request("5.5").json(Double.self), 5.5)
         XCTAssertEqual(try request("5").json(UInt.self), 5)
+        XCTAssertEqual(try request("true").json(Bool.self), true)
         XCTAssertEqual(try request(#""5""#).json(String.self), "5")
         XCTAssertEqual(try request(#"{"5":"a"}"#).json([Int: String].self), [5: "a"])
         XCTAssertEqual(

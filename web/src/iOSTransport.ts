@@ -7,6 +7,7 @@ import type Transport from './Transport'
 import ErrorMessages from './ErrorMessages'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
+import stringifyWellFormed from './lib/stringifyWellFormed'
 import wait from './lib/wait'
 import { toRemoteError } from './RemoteError'
 
@@ -217,11 +218,7 @@ export default class iOSTransport implements Transport {
       return { contentType: 'application/octet-stream', body: buffer }
     }
 
-    const json = JSON.stringify(data, (_, value: unknown) =>
-      typeof value === 'string'
-        ? value.replace(/[\uD800-\uDFFF]/gu, '�')
-        : value,
-    ) as string | undefined
+    const json = stringifyWellFormed(data)
 
     return { contentType: 'application/json', body: json ?? null }
   }

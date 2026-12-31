@@ -8,10 +8,11 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.internal.AbstractPolymorphicSerializer
 import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonDecoder
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
-/** Reads JSON like [strategy], but does not read text as a number. */
+/** Reads JSON like [strategy], but does not read text as a number or boolean. */
 @PublishedApi
 internal class StrictDeserializationStrategy<T>(
     private val strategy: DeserializationStrategy<T>,
@@ -26,7 +27,8 @@ internal class StrictDeserializationStrategy<T>(
         val discriminator = descriptor.annotations.filterIsInstance<JsonClassDiscriminator>().firstOrNull()?.discriminator
             ?: decoder.json.configuration.classDiscriminator
         val element = decoder.decodeJsonElement()
-        val type = element.jsonObject[discriminator]?.jsonPrimitive?.content
+        val type = ((element as? JsonObject)?.get(discriminator) as? JsonPrimitive)?.contentOrNull
+            ?: throw SerializationException("Expected an object with the field '$discriminator'.")
         val actual = strategy.findPolymorphicSerializerOrNull(decoder, type)
             ?: throw SerializationException("Unknown type '$type'.")
 

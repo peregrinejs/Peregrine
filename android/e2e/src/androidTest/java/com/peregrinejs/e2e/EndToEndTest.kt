@@ -112,7 +112,7 @@ class EndToEndTest {
     @Test
     fun functionReadsValueAsText() {
         assertEquals(
-            """["{\"a\":1}","5","true",null,"{\"a\":[1,2]}","1970-01-01T00:00:00.000Z"]""",
+            """["{\"a\":1}","5","true",null,"{\"a\":[1,2]}","1970-01-01T00:00:00.000Z","a�"]""",
             run(
                 """
                 return JSON.stringify([
@@ -122,6 +122,7 @@ class EndToEndTest {
                     await client.text(),
                     await client.text({ a: [1, 2] }),
                     await client.text(new Date(0)),
+                    await client.text('a😀'.slice(0, 2)),
                 ]);
                 """
             )

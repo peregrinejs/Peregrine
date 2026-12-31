@@ -11,7 +11,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Reads JSON like [decoder], but does not read text as a number. */
+/** Reads JSON like [decoder], but does not read text as a number or boolean. */
 @OptIn(ExperimentalSerializationApi::class)
 internal class StrictJsonDecoder(private val decoder: JsonDecoder) : JsonDecoder by decoder {
     private companion object {
@@ -23,12 +23,16 @@ internal class StrictJsonDecoder(private val decoder: JsonDecoder) : JsonDecoder
         )
     }
 
-    override fun decodeByte() = number(decoder::decodeByte)
-    override fun decodeShort() = number(decoder::decodeShort)
-    override fun decodeInt() = number(decoder::decodeInt)
-    override fun decodeLong() = number(decoder::decodeLong)
-    override fun decodeFloat() = number(decoder::decodeFloat)
-    override fun decodeDouble() = number(decoder::decodeDouble)
+    override fun decodeBoolean() = notText("a boolean", decoder::decodeBoolean)
+    override fun decodeByte() = notText("a number", decoder::decodeByte)
+    override fun decodeShort() = notText("a number", decoder::decodeShort)
+    override fun decodeInt() = notText("a number", decoder::decodeInt)
+    override fun decodeLong() = notText("a number", decoder::decodeLong)
+    override fun decodeFloat() = notText("a number", decoder::decodeFloat)
+    override fun decodeDouble() = notText("a number", decoder::decodeDouble)
+
+    override fun decodeBooleanElement(descriptor: SerialDescriptor, index: Int) =
+        decodeSerializableElement(descriptor, index, Boolean.serializer())
 
     override fun decodeByteElement(descriptor: SerialDescriptor, index: Int) =
         decodeSerializableElement(descriptor, index, Byte.serializer())
@@ -53,7 +57,7 @@ internal class StrictJsonDecoder(private val decoder: JsonDecoder) : JsonDecoder
 
     override fun decodeInline(descriptor: SerialDescriptor): Decoder =
         if (descriptor in unsignedNumbers) {
-            number { decoder.decodeInline(descriptor) }
+            notText("a number") { decoder.decodeInline(descriptor) }
         } else {
             strict(decoder.decodeInline(descriptor))
         }
@@ -88,11 +92,11 @@ internal class StrictJsonDecoder(private val decoder: JsonDecoder) : JsonDecoder
         previousValue,
     )
 
-    private fun <T> number(decode: () -> T): T {
+    private fun <T> notText(expected: String, decode: () -> T): T {
         val element = decoder.decodeJsonElement()
 
         if (element is JsonPrimitive && element.isString) {
-            throw SerializationException("Expected a number but found text.")
+            throw SerializationException("Expected $expected but found text.")
         }
 
         return decode()

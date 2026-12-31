@@ -6,6 +6,7 @@ body: |-
       - On iOS, `text` of a `Date` is its ISO 8601 text, without quotes around it.
       - On iOS, `data` holds the JSON that your web app passed, so text has quotes around it there. Read text with `text`. Bytes are unchanged.
       - On iOS, `type` is `.json` for every value except bytes.
+      - On Android, half of an emoji or of another surrogate pair in text now arrives as `�`, as on iOS.
 time: 2026-12-30T15:00:40.156446-07:00
 custom:
     Platforms: iOS, Android, web
