@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.serializer
 
 class Request internal constructor(
     internal val id: String,
@@ -39,6 +39,8 @@ class Request internal constructor(
         }
 
     inline fun <reified T> json(): T {
-        return PeregrineJson.decodeFromJsonElement(data)
+        val strategy = StrictDeserializationStrategy(PeregrineJson.serializersModule.serializer<T>())
+
+        return PeregrineJson.decodeFromJsonElement(strategy, data)
     }
 }

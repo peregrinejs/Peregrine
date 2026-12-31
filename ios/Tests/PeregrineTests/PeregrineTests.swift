@@ -7,6 +7,11 @@ private struct Settings: Codable, Equatable {
     var levels: [Int?] = [1, nil]
 }
 
+private struct Person: Codable, Equatable {
+    let name: String
+    let age: Int?
+}
+
 private struct Trip: Codable, Equatable {
     struct Stop: Codable, Equatable {
         let city: String
@@ -48,6 +53,37 @@ final class PeregrineTests: XCTestCase {
         XCTAssertEqual(try Request(json: Data(#""5""#.utf8)).json(String.self), "5")
         XCTAssertEqual(try Request(json: Data("5".utf8)).json(Int.self), 5)
         XCTAssertNil(try Request(json: Data("null".utf8)).json(Int?.self))
+    }
+
+    private func request(_ json: String) -> Request {
+        Request(json: Data(json.utf8))
+    }
+
+    func testJSONDoesNotReadTextAsNumber() {
+        let person = #"{"name":"Ada","age":"36"}"#
+
+        XCTAssertThrowsError(try request(#""5""#).json(Int.self))
+        XCTAssertThrowsError(try request(#""5""#).json(Int64.self))
+        XCTAssertThrowsError(try request(#""5.5""#).json(Float.self))
+        XCTAssertThrowsError(try request(#""5.5""#).json(Double.self))
+        XCTAssertThrowsError(try request(#""5""#).json(Int?.self))
+        XCTAssertThrowsError(try request(#""5""#).json(UInt.self))
+        XCTAssertThrowsError(try request(#"["5"]"#).json([Int].self))
+        XCTAssertThrowsError(try request(#"{"a":"5"}"#).json([String: Int].self))
+        XCTAssertThrowsError(try request(person).json(Person.self))
+        XCTAssertThrowsError(try request("[\(person)]").json([Person].self))
+    }
+
+    func testJSONReadsNumbersTextAndKeysThatAreNumbers() throws {
+        XCTAssertEqual(try request("5").json(Int.self), 5)
+        XCTAssertEqual(try request("5.5").json(Double.self), 5.5)
+        XCTAssertEqual(try request("5").json(UInt.self), 5)
+        XCTAssertEqual(try request(#""5""#).json(String.self), "5")
+        XCTAssertEqual(try request(#"{"5":"a"}"#).json([Int: String].self), [5: "a"])
+        XCTAssertEqual(
+            try request(#"{"name":"Ada","age":36}"#).json(Person.self),
+            Person(name: "Ada", age: 36)
+        )
     }
 
     func testJSONReadsMissingValueAsNil() throws {

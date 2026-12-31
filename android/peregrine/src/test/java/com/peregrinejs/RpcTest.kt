@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -47,6 +49,15 @@ class RpcTest {
 
     @Serializable
     data class Settings(val name: String?, val volume: Int = 5, val levels: List<Int?> = listOf(1, null))
+
+    @Serializable
+    sealed class Shape {
+        @Serializable
+        @SerialName("circle")
+        data class Circle(val radius: Int) : Shape()
+    }
+
+    private fun request(json: String) = Request("1", "read", Json.parseToJsonElement(json))
 
     private fun assertMessages(expected: List<String>, actual: List<String>) {
         val parse = { message: String -> Json.decodeFromString(JsonElement.serializer(), message) }
@@ -285,6 +296,41 @@ class RpcTest {
         )
 
         assertEquals(Trip("Alps", listOf(Stop("Bern"))), received)
+    }
+
+    @Test
+    fun `reading JSON does not read text as a number`() {
+        val reads = listOf<() -> Any?>(
+            { request(""""5"""").json<Int>() },
+            { request(""""5"""").json<Long>() },
+            { request(""""5.5"""").json<Float>() },
+            { request(""""5.5"""").json<Double>() },
+            { request(""""5"""").json<Int?>() },
+            { request(""""5"""").json<UInt>() },
+            { request("""["5"]""").json<List<Int>>() },
+            { request("""{"a":"5"}""").json<Map<String, Int>>() },
+            { request("""{"name":"Ada","age":"36"}""").json<Person>() },
+            { request("""{"name":null,"levels":["5"]}""").json<Settings>() },
+            { request("""[{"name":null,"volume":"5"}]""").json<List<Settings>>() },
+            { request("""{"type":"circle","radius":"5"}""").json<Shape>() },
+        )
+
+        for ((index, read) in reads.withIndex()) {
+            val error = assertThrows("$index", SerializationException::class.java) { read() }
+
+            assertEquals("Expected a number but found text.", error.message)
+        }
+    }
+
+    @Test
+    fun `reading JSON reads numbers, text and keys that are numbers`() {
+        assertEquals(5, request("5").json<Int>())
+        assertEquals(5.5, request("5.5").json<Double>(), 0.0)
+        assertEquals(5u, request("5").json<UInt>())
+        assertEquals("5", request(""""5"""").json<String>())
+        assertEquals(mapOf(5 to "a"), request("""{"5":"a"}""").json<Map<Int, String>>())
+        assertEquals(Person("Ada", 36), request("""{"name":"Ada","age":36}""").json<Person>())
+        assertEquals(Shape.Circle(5), request("""{"type":"circle","radius":5}""").json<Shape>())
     }
 
     @Test
