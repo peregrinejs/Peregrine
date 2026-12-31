@@ -8,18 +8,18 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import kotlin.math.roundToInt
 
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-internal class WebView(page: Page) :
-    android.webkit.WebView(MutableContextWrapper(page.context.applicationContext)) {
+internal class WebView(session: WebFrameSession) :
+    android.webkit.WebView(MutableContextWrapper(session.context.applicationContext)) {
     private val viewContext = context as MutableContextWrapper
 
     init {
-        if (page.frame.isDebuggable) {
+        if (session.frame.isDebuggable) {
             setWebContentsDebuggingEnabled(true)
         }
 
         id = R.id.webview
-        webViewClient = WebViewClient(page)
-        webChromeClient = WebChromeClient(page)
+        webViewClient = WebViewClient(session)
+        webChromeClient = WebChromeClient(session)
 
         settings.apply {
             allowContentAccess = false

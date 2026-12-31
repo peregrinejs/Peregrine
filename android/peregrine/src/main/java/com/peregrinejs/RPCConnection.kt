@@ -15,14 +15,14 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 
-internal class RPCConnection(private val page: Page, id: String) {
-    // As a child of the page's job, this keeps the connection alive until one of them ends.
-    private val job = SupervisorJob(page.scope.coroutineContext.job)
+internal class RPCConnection(private val session: WebFrameSession, id: String) {
+    // As a child of the session's job, this keeps the connection alive until one of them ends.
+    private val job = SupervisorJob(session.scope.coroutineContext.job)
     private val subscriptions = mutableMapOf<String, Job>()
     private val channel = MessageChannelConnection(
-        webView = page.webView,
+        webView = session.webView,
         id = id,
-        url = page.configuration.appUrl,
+        url = session.configuration.appUrl,
         didReceiveMessage = ::receiveWebMessage
     )
 
@@ -36,8 +36,8 @@ internal class RPCConnection(private val page: Page, id: String) {
     fun end() = job.cancel()
 
     private fun subscribe(id: String, name: String) {
-        subscriptions[id] = (page.scope + job).launch {
-            page.frames
+        subscriptions[id] = (session.scope + job).launch {
+            session.frames
                 .map { it.configuration.observables[name] }
                 .distinctUntilChanged()
                 .collectLatest { observable ->
@@ -72,7 +72,7 @@ internal class RPCConnection(private val page: Page, id: String) {
 
     private fun send(message: Message) {
         val json = PeregrineJson.encodeToString(message.serialize())
-        page.post { if (isActive) channel.send(json) }
+        session.post { if (isActive) channel.send(json) }
     }
 
     private fun receiveWebMessage(message: String?) {
@@ -101,7 +101,7 @@ internal class RPCConnection(private val page: Page, id: String) {
             return
         }
 
-        val function = page.configuration.functions[request.function]
+        val function = session.configuration.functions[request.function]
 
         val call = Call(request, didRespond = ::send)
 
@@ -111,7 +111,7 @@ internal class RPCConnection(private val page: Page, id: String) {
                 "PEREGRINE_UNKNOWN_FUNCTION"
             )
         } else {
-            page.scope.launch {
+            session.scope.launch {
                 try {
                     function(call)
                 } catch (e: Throwable) {

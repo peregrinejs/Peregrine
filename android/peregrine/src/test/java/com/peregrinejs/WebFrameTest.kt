@@ -313,7 +313,7 @@ class WebFrameTest {
         app.controller.recreate()
 
         assertNotSame(old, app.controller.get().frame)
-        assertSame(app.controller.get().frame, app.fragment.viewModel.page.frame)
+        assertSame(app.controller.get().frame, app.fragment.viewModel.session.frame)
     }
 
     @Test

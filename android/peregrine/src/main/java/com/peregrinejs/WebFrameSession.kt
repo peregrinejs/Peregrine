@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** The running web app of a [WebFrameFragment], with the [WebFrame] that the app set last. */
-internal class Page(frame: WebFrame) {
+internal class WebFrameSession(frame: WebFrame) {
     val frames = MutableStateFlow(frame)
 
     var frame: WebFrame
