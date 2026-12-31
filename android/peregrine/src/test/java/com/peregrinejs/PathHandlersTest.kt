@@ -1,10 +1,12 @@
 package com.peregrinejs
 
+import android.net.Uri
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -47,6 +49,30 @@ class PathHandlersTest {
         assertEquals("photos: a.txt", text("photos/a.txt?query#hash"))
         assertEquals("photos: wörld 100%.txt", text("photos/w%C3%B6rld%20100%25.txt"))
         assertEquals("files: a.txt", text("my%20files/new/a.txt"))
+    }
+
+    @Test
+    fun `a name can have any characters`() {
+        val names = listOf("a+b", "a b", "100%", "a%20b", "ünï", "a.b", "a\$b", "(a)", "[a]", "{1}", "a*", "a?", "a|b", "^a", "a\\b")
+        val app = TestApp(pathHandlers = names.associate { "/$it/" to EchoPathHandler(it) })
+
+        for (name in names) {
+            val url = "https://peregrine/__user__/${Uri.encode(name)}"
+
+            assertEquals("$name: x.txt", app.request("$url/x.txt")?.text)
+            assertEquals("$name: ", app.request(url)?.text)
+        }
+        assertEquals(404, app.request("https://peregrine/__user__/axb/x.txt")?.statusCode)
+        assertEquals(404, app.request("https://peregrine/__user__/a%20b%20/x.txt")?.statusCode)
+    }
+
+    @Test
+    fun `a name starts and ends with a slash`() {
+        for (name in listOf("photos", "/photos", "photos/", "")) {
+            assertThrows(name, IllegalArgumentException::class.java) {
+                WebFrame.Configuration(Uri.EMPTY, pathHandlers = mapOf(name to EchoPathHandler(name)))
+            }
+        }
     }
 
     @Test
@@ -147,6 +173,12 @@ class PathHandlersTest {
             "..%2Fsecret.txt",
             "%2e%2e/secret.txt",
             "%252e%252e%252fsecret.txt",
+            "..%5Csecret.txt",
+            "..\\secret.txt",
+            "..%2Fsecret.txt%00.txt",
+            "..%2Fsecret.txt%",
+            "%FF%2F..%2F..%2Fsecret.txt",
+            "a.txt%2F..%2F..%2Fsecret.txt",
         )) {
             assertNull(path, app.request("https://peregrine/__user__/photos/$path")?.text)
         }

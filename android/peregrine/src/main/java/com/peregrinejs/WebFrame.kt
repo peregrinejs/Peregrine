@@ -50,17 +50,15 @@ class WebFrame(val context: Context, val configuration: Configuration) {
          */
         internal val allowedOrigin: String = appUrl.origin
 
-        internal val assetLoaderBuilder = WebViewAssetLoader.Builder().apply {
-            setDomain(peregrineUrl.authority!!)
-
-            for ((path, handler) in pathHandlers.toList().sortedByDescending { (path) -> path.length }) {
-                addPathHandler(path, handler)
+        init {
+            for (path in pathHandlers.keys) {
+                require(path.startsWith('/') && path.endsWith('/')) {
+                    "Path handler names must start and end with a slash (/): $path"
+                }
             }
         }
     }
 
     internal val isDebuggable: Boolean
         get() = 0 != context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
-
-    internal val assetLoader = configuration.assetLoaderBuilder.build()
 }

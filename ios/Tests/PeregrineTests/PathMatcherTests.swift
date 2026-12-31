@@ -48,6 +48,24 @@ final class PathMatcherTests: XCTestCase {
         XCTAssertNil(try path(givenTo: "my photos/new", for: "my%20photos"))
     }
 
+    func testMatchesNamesWithAnyCharacters() throws {
+        let names = [
+            "a+b", "a b", "100%", "a%20b", "ünï", "a.b", "a$b", "(a)", "[a]", "{1}", "a*", "a?",
+            "a|b", "^a", "a\\b"
+        ]
+
+        for name in names {
+            let encoded = try XCTUnwrap(
+                name.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+            )
+
+            XCTAssertEqual(try path(givenTo: name, for: "\(encoded)/x.txt"), "x.txt", name)
+            XCTAssertEqual(try path(givenTo: name, for: encoded), "", name)
+        }
+        XCTAssertNil(try path(givenTo: "a.b", for: "axb/x.txt"))
+        XCTAssertNil(try path(givenTo: "a b", for: "a%20b%20/x.txt"))
+    }
+
     func testMatchesEverythingWithEmptyName() throws {
         XCTAssertEqual(try path(givenTo: "", for: "photos/a.txt"), "photos/a.txt")
         XCTAssertEqual(try path(givenTo: "/", for: "photos/a.txt"), "photos/a.txt")

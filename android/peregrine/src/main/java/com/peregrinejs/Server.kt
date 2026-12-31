@@ -68,17 +68,15 @@ internal class Server(private val session: WebFrameSession) {
     }
 
     private fun handleUserDirective(url: Uri): WebResourceResponse {
-        if (session.configuration.pathHandlers.isEmpty()) return WebResourceResponses.NotFound("No path handlers registered.")
+        val handlers = session.configuration.pathHandlers
+        if (handlers.isEmpty()) return WebResourceResponses.NotFound("No path handlers registered.")
 
-        val segments = url.pathSegments
-        val path = "/${segments.drop(1).joinToString("/")}"
-        val handlerPath = "$path/"
-        val directivePath = if (handlerPath in session.configuration.pathHandlers) handlerPath else path
-        val directiveUrl = url.buildUpon()
-            .path(directivePath)
-            .build()
+        val path = "/${url.pathSegments.drop(1).joinToString("/")}/"
 
-        return session.frame.assetLoader.shouldInterceptRequest(directiveUrl)
+        return handlers.keys
+            .filter { path.startsWith(it) }
+            .sortedByDescending { it.length }
+            .firstNotNullOfOrNull { handlers.getValue(it).handle(path.removePrefix(it).removeSuffix("/")) }
             ?: WebResourceResponses.NotFound("No path handler found for URL: $url.")
     }
 
