@@ -12,7 +12,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Reads JSON like [strategy], but does not read text as a number or boolean. */
 @PublishedApi
 internal class StrictDeserializationStrategy<T>(
     private val strategy: DeserializationStrategy<T>,
