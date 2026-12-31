@@ -87,8 +87,8 @@ internal final class RPCServer: Server, ServerProtocol {
         }
 
         switch operation {
-        case let .invoke(function, body):
-            invoke(function: function, with: body) { response in
+        case let .invoke(function, functionRequest):
+            invoke(function: function, with: functionRequest) { response in
                 self.respond(
                     to: request,
                     with: response,
@@ -179,10 +179,10 @@ internal final class RPCServer: Server, ServerProtocol {
 
     private func invoke(
         function functionKey: String,
-        with body: Data?,
+        with request: Request,
         didReceive: @escaping (Response) -> Void
     ) {
-        let call = Call(request: Request(data: body)) { response in
+        let call = Call(request: request) { response in
             didReceive(response)
         }
 

@@ -1,0 +1,12 @@
+body: |-
+    **Breaking:** A native function now reads the value that your web app passed, the same on iOS and Android: text stays text and a number stays a number, as with `JSON.parse(JSON.stringify(value))`. Before, `json(_:)` on iOS could not read text or a missing value, and both platforms could read text such as `'5'` as a number.
+      - Text is no longer read as a number, also in fields, lists and map values. Pass a number instead: `client.setVolume(Number(input.value))`. On Android, `json<Int>()` of text now fails with "Expected a number but found text."
+      - On iOS, text is no longer read as JSON. If your web app passes `JSON.stringify(value)` and the function reads it with `json(_:)`, pass the value itself now: `client.save(value)`.
+      - On iOS, `json(String.self)` reads text, and `json(_:)` with an optional type reads a missing value as `nil`.
+      - On iOS, `text` of a `Date` is its ISO 8601 text, without quotes around it.
+      - On iOS, `data` holds the JSON that your web app passed, so text has quotes around it there. Read text with `text`. Bytes are unchanged.
+      - On iOS, `type` is `.json` for every value except bytes.
+      - On Android, half of an emoji or of another surrogate pair in text now arrives as `�`, as on iOS.
+time: 2026-12-30T15:00:40.156446-07:00
+custom:
+    Platforms: iOS, Android, web

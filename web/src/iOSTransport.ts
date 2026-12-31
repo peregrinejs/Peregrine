@@ -7,6 +7,7 @@ import type Transport from './Transport'
 import ErrorMessages from './ErrorMessages'
 import assert from './lib/assert'
 import generateId from './lib/generateId'
+import stringifyWellFormed from './lib/stringifyWellFormed'
 import wait from './lib/wait'
 import { toRemoteError } from './RemoteError'
 
@@ -160,12 +161,13 @@ export default class iOSTransport implements Transport {
     invokeURL: URL,
   ): Promise<void> {
     try {
+      const { contentType, body } = this.getFetchBodyFromData(request.data)
       const response = await this.context.fetch(invokeURL.href, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/octet-stream',
+          'Content-Type': contentType,
         },
-        body: this.convertDataToArrayBuffer(request.data),
+        body,
       })
 
       if (response.ok) {
@@ -197,29 +199,28 @@ export default class iOSTransport implements Transport {
     }
   }
 
-  private convertDataToArrayBuffer(data: Data): ArrayBuffer {
+  private getFetchBodyFromData(data: Data): {
+    contentType: string
+    body: ArrayBuffer | string | null
+  } {
     if (data instanceof ArrayBuffer) {
-      return data
+      return { contentType: 'application/octet-stream', body: data }
     }
 
     if (ArrayBuffer.isView(data)) {
       // Copy only the bytes in the view, which may be part of a larger buffer.
-      return new Uint8Array(
+      const { buffer } = new Uint8Array(
         data.buffer,
         data.byteOffset,
         data.byteLength,
-      ).slice().buffer
+      ).slice()
+
+      return { contentType: 'application/octet-stream', body: buffer }
     }
 
-    const encoder = new TextEncoder()
-    const buffer =
-      typeof data === 'string'
-        ? encoder.encode(data).buffer
-        : typeof data === 'object'
-          ? encoder.encode(JSON.stringify(data)).buffer
-          : data
+    const json = stringifyWellFormed(data)
 
-    return buffer
+    return { contentType: 'application/json', body: json ?? null }
   }
 
   private getDataFromFetchResponse(response: Response): Promise<Data> {

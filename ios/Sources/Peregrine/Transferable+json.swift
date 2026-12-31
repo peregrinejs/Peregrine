@@ -5,6 +5,6 @@ extension Transferable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601WithOptionalFraction
 
-        return try decoder.decode(type, from: data)
+        return try decoder.decode(type, from: data.isEmpty ? Data("null".utf8) : data)
     }
 }

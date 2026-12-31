@@ -7,6 +7,11 @@ private struct Settings: Codable, Equatable {
     var levels: [Int?] = [1, nil]
 }
 
+private struct Person: Codable, Equatable {
+    let name: String
+    let age: Int?
+}
+
 private struct Trip: Codable, Equatable {
     struct Stop: Codable, Equatable {
         let city: String
@@ -26,6 +31,76 @@ final class PeregrineTests: XCTestCase {
         let data = Data([0x61, 0xFF, 0x62])
 
         XCTAssertEqual(Request(data: data).text, "a\u{FFFD}b")
+    }
+
+    func testTextOfJSONStringIsItsContent() {
+        XCTAssertEqual(Request(json: Data(#""h\u00e9llo \"you\"""#.utf8)).text, #"héllo "you""#)
+        XCTAssertEqual(Request(json: Data(#""""#.utf8)).text, "")
+    }
+
+    func testTextOfOtherJSONIsItsJSON() {
+        XCTAssertEqual(Request(json: Data("5".utf8)).text, "5")
+        XCTAssertEqual(Request(json: Data(#"{"a":"b"}"#.utf8)).text, #"{"a":"b"}"#)
+        XCTAssertNil(Request(json: nil).text)
+    }
+
+    func testDataOfJSONIsTheJSON() {
+        XCTAssertEqual(Request(json: Data(#""héllo""#.utf8)).data, Data(#""héllo""#.utf8))
+        XCTAssertEqual(Request(json: nil).data, Data())
+    }
+
+    func testJSONReadsValueThatIsNotObject() throws {
+        XCTAssertEqual(try Request(json: Data(#""5""#.utf8)).json(String.self), "5")
+        XCTAssertEqual(try Request(json: Data("5".utf8)).json(Int.self), 5)
+        XCTAssertNil(try Request(json: Data("null".utf8)).json(Int?.self))
+    }
+
+    private func request(_ json: String) -> Request {
+        Request(json: Data(json.utf8))
+    }
+
+    func testJSONDoesNotReadTextAsNumberOrBoolean() {
+        let person = #"{"name":"Ada","age":"36"}"#
+
+        XCTAssertThrowsError(try request(#""5""#).json(Int.self))
+        XCTAssertThrowsError(try request(#""5""#).json(Int64.self))
+        XCTAssertThrowsError(try request(#""5.5""#).json(Float.self))
+        XCTAssertThrowsError(try request(#""5.5""#).json(Double.self))
+        XCTAssertThrowsError(try request(#""5""#).json(Int?.self))
+        XCTAssertThrowsError(try request(#""5""#).json(UInt.self))
+        XCTAssertThrowsError(try request(#"["5"]"#).json([Int].self))
+        XCTAssertThrowsError(try request(#"{"a":"5"}"#).json([String: Int].self))
+        XCTAssertThrowsError(try request(person).json(Person.self))
+        XCTAssertThrowsError(try request("[\(person)]").json([Person].self))
+        XCTAssertThrowsError(try request(#""true""#).json(Bool.self))
+        XCTAssertThrowsError(try request(#"{"dark":"true"}"#).json([String: Bool].self))
+    }
+
+    func testJSONReadsNumbersTextAndKeysThatAreNumbers() throws {
+        XCTAssertEqual(try request("5").json(Int.self), 5)
+        XCTAssertEqual(try request("5.5").json(Double.self), 5.5)
+        XCTAssertEqual(try request("5").json(UInt.self), 5)
+        XCTAssertEqual(try request("true").json(Bool.self), true)
+        XCTAssertEqual(try request(#""5""#).json(String.self), "5")
+        XCTAssertEqual(try request(#"{"5":"a"}"#).json([Int: String].self), [5: "a"])
+        XCTAssertEqual(
+            try request(#"{"name":"Ada","age":36}"#).json(Person.self),
+            Person(name: "Ada", age: 36)
+        )
+    }
+
+    func testJSONReadsMissingValueAsNil() throws {
+        XCTAssertNil(try Request(json: nil).json(Int?.self))
+        XCTAssertThrowsError(try Request(json: nil).json(Int.self))
+    }
+
+    func testRequestIsJSONOnlyWithItsContentType() throws {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "peregrine:///")))
+        request.httpBody = Data(#""hi""#.utf8)
+        XCTAssertEqual(Request(request).text, #""hi""#)
+
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        XCTAssertEqual(Request(request).text, "hi")
     }
 
     private func assertJSON(_ data: Data?, _ expected: String, line: UInt = #line) throws {

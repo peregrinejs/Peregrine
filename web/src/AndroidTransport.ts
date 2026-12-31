@@ -6,6 +6,7 @@ import assert from './lib/assert'
 import Deferred from './lib/Deferred'
 import generateId from './lib/generateId'
 import log from './lib/log'
+import stringifyWellFormed from './lib/stringifyWellFormed'
 import { toRemoteError } from './RemoteError'
 
 export interface AndroidTransportConfig {
@@ -89,7 +90,7 @@ export default class AndroidTransport implements Transport {
       )
     }
 
-    const json = JSON.stringify(message)
+    const json = stringifyWellFormed(message) as string
 
     // A port can arrive before its attempt is over. Messages then still wait,
     // so that they keep their order.

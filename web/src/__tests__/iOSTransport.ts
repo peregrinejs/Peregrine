@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
+import type Data from '../Data'
 import type { IncomingMessage } from '../Transport'
 
 import ErrorMessages from '../ErrorMessages'
@@ -46,16 +47,30 @@ afterEach(() => {
 })
 
 it.each([
-  ['text', 'héllo', 'héllo'],
-  ['JSON', { name: 'héllo' }, '{"name":"héllo"}'],
-])('should call a function with %s', async (_, data, expectedBody) => {
+  ['text', 'héllo', '"héllo"'],
+  ['text that is JSON', '{"a":1}', '"{\\"a\\":1}"'],
+  ['an empty text', '', '""'],
+  ['a number', 5, '5'],
+  ['a boolean', false, 'false'],
+  ['half of a surrogate pair', '😀a😀'.slice(0, 4), '"😀a�"'],
+  [
+    'half of a surrogate pair in an object',
+    { a: ['😀'.slice(1)] },
+    '{"a":["�"]}',
+  ],
+  ['null', null, 'null'],
+  ['an object', { name: 'héllo' }, '{"name":"héllo"}'],
+  ['a date', new Date(0), '"1970-01-01T00:00:00.000Z"'],
+  ['no value', undefined, ''],
+])('should call a function with %s as JSON', async (_, data, expectedBody) => {
   const { transport, fetch } = createTransport()
-  transport.send({ ...request, data })
+  transport.send({ ...request, data: data as Data })
   expect(fetch).toHaveBeenCalledTimes(1)
 
   const [url, init] = fetch.mock.calls[0]
   expect(url).toBe('peregrine:///__rpc__/invoke/echo')
   expect(init?.method).toBe('POST')
+  expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
   expect(await new Response(init?.body).text()).toBe(expectedBody)
 })
 
@@ -115,7 +130,9 @@ it.each([
   const { transport, fetch } = createTransport()
   transport.send({ ...request, data })
 
-  const body = await new Response(fetch.mock.calls[0][1]?.body).arrayBuffer()
+  const init = fetch.mock.calls[0][1]
+  const body = await new Response(init?.body).arrayBuffer()
+  expect(init?.headers).toEqual({ 'Content-Type': 'application/octet-stream' })
   expect([...new Uint8Array(body)]).toEqual(expectedBytes)
 })
 

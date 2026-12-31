@@ -1,15 +1,31 @@
 import Foundation
 
 public struct Request: Transferable {
-    public let type: TransferableType = .data
+    public let type: TransferableType
     public let data: Data
-    private let hasData: Bool
 
     /// `nil` if the call has no data.
-    public var text: String? { hasData ? data.text : nil }
+    public let text: String?
 
     internal init(data: Data?) {
+        type = .data
         self.data = data ?? Data()
-        hasData = data != nil
+        text = data?.text
+    }
+
+    internal init(json: Data?) {
+        let string = try? JSONDecoder().decode(String.self, from: json ?? Data())
+
+        type = .json
+        data = json ?? Data()
+        text = string ?? json?.text
+    }
+
+    internal init(_ request: URLRequest) {
+        if request.value(forHTTPHeaderField: "Content-Type") == "application/json" {
+            self.init(json: request.httpBody)
+        } else {
+            self.init(data: request.httpBody)
+        }
     }
 }

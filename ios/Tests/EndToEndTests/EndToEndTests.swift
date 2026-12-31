@@ -13,6 +13,14 @@ final class EndToEndTests: XCTestCase {
     private let timeout: TimeInterval = 300
     private let events = CurrentValueSubject<Event?, Never>(Event(0))
     private var subscribers = 0
+    private let valueReaders: [String: RemoteFunction] = [
+        "text": { try $0.respond(with: $0.request.text) },
+        "readString": { try $0.respond(with: $0.request.json(String.self)) },
+        "readNumber": { try $0.respond(with: $0.request.json(Double.self)) },
+        "readBool": { try $0.respond(with: $0.request.json(Bool.self)) },
+        "readOptional": { try $0.respond(with: $0.request.json(String?.self)) },
+        "readNested": { try $0.respond(with: $0.request.json([String: [Int]].self)) }
+    ]
     private let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
     private var webView: WKWebView! // swiftlint:disable:this implicitly_unwrapped_optional
@@ -94,7 +102,7 @@ final class EndToEndTests: XCTestCase {
                             events.send(Event(1))
                         }
                     }
-                ],
+                ].merging(valueReaders) { $1 },
                 observables: [
                     "event$": events.handleEvents(
                         receiveSubscription: { [weak self] _ in self?.subscribers += 1 },
@@ -178,6 +186,39 @@ final class EndToEndTests: XCTestCase {
         XCTAssertEqual(
             run("return await client.fail().catch(({ code, message }) => `${code}: ${message}`)"),
             "BROKEN: It is broken"
+        )
+    }
+
+    func testFunctionReadsValueAsJSON() {
+        XCTAssertEqual(
+            run("""
+            return JSON.stringify([
+                await client.readString('5'),
+                await client.readNumber(5),
+                await client.readBool(false),
+                await client.readOptional(null),
+                await client.readOptional(),
+                await client.readNested({ a: [1, 2] }),
+            ]);
+            """),
+            #"["5",5,false,null,null,{"a":[1,2]}]"#
+        )
+    }
+
+    func testFunctionReadsValueAsText() {
+        XCTAssertEqual(
+            run("""
+            return JSON.stringify([
+                await client.text('{"a":1}'),
+                await client.text(5),
+                await client.text(true),
+                await client.text(),
+                await client.text({ a: [1, 2] }),
+                await client.text(new Date(0)),
+                await client.text('a😀'.slice(0, 2)),
+            ]);
+            """),
+            #"["{\"a\":1}","5","true",null,"{\"a\":[1,2]}","1970-01-01T00:00:00.000Z","a�"]"#
         )
     }
 

@@ -176,6 +176,16 @@ it('should send requests as JSON', async () => {
   expect(JSON.parse(port.postMessage.mock.calls[0][0])).toEqual(request)
 })
 
+it('should send half of a surrogate pair as a replacement character', async () => {
+  const { transport, port } = await connect()
+  transport.send({ ...request, data: { a: ['a😀'.slice(0, 2)] } })
+  await wait(0)
+  expect(JSON.parse(port.postMessage.mock.calls[0][0])).toEqual({
+    ...request,
+    data: { a: ['a�'] },
+  })
+})
+
 it.each([
   ['an ArrayBuffer', new ArrayBuffer(1)],
   ['a typed array', new Uint8Array([1, 2])],
