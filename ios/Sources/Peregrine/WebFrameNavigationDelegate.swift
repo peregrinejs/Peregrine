@@ -79,7 +79,7 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
         }
 
         // WebKit fails the running native calls of the page once a navigation
-        // starts, even if the page then stays. A download never becomes a page.
+        // starts, even if the page then stays.
         if navigationAction.shouldPerformDownload {
             ignore(requestURL, decisionHandler: decisionHandler)
             return
