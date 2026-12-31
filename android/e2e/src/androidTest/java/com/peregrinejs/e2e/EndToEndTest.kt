@@ -60,6 +60,12 @@ class EndToEndTest {
                     for (number in 1..3) events.tryEmit(Event(number))
                     call.respond()
                 },
+                "greetLater" to { call ->
+                    Handler(Looper.getMainLooper()).postDelayed(
+                        { call.respond("Hello, ${call.request.text}!") },
+                        1000
+                    )
+                },
                 "sendSoon" to { call ->
                     call.respond()
                     Handler(Looper.getMainLooper()).postDelayed({ events.tryEmit(Event(1)) }, 200)
@@ -306,6 +312,36 @@ class EndToEndTest {
 
             fragment.frame = createFrame(activity)
         }
+    }
+
+    @Test
+    fun linkToDownloadKeepsCallsAndLoops() {
+        assertEquals(
+            "Hello, click!,Hello, link!,Hello, click!,Hello, link!,,0,1,2,3",
+            run(
+                """
+                const loop = client.event$[Symbol.asyncIterator]();
+                const events = [(await loop.next()).value];
+                const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+                const results = [];
+                for (const download of ['', 'page.html']) {
+                    const link = document.createElement('a');
+                    link.href = download ? 'empty.html' : 'download.zip';
+                    if (download) link.download = download;
+                    document.body.append(link);
+                    const call = client.greetLater('link');
+                    await wait();
+                    link.click();
+                    await wait();
+                    results.push(await client.greet('click'), await call);
+                }
+                await client.send();
+                while (events.length < 4) events.push((await loop.next()).value);
+                return [...results, document.title, ...events].join();
+                """
+            )
+        )
+        assertEquals(1, events.subscriptionCount.value)
     }
 
     private fun readEventsWhileSending() = run(

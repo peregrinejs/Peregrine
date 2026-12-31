@@ -55,6 +55,7 @@ final class EndToEndTests: XCTestCase {
         """, to: "subscribed.html")
         try write("<title>A page without a client</title>", to: "empty.html")
         try write("A file that is not shown", to: "download.zip")
+        try write("A file that is not shown either", to: "contact.vcf")
         try showFrame()
     }
 
@@ -88,6 +89,7 @@ final class EndToEndTests: XCTestCase {
                         for number in 1...3 { events.send(Event(number)) }
                         call.respond()
                     },
+                    "greetLater": Self.greetLater,
                     "sendSoon": { [events] call in
                         call.respond()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -114,6 +116,12 @@ final class EndToEndTests: XCTestCase {
         self.window = window
         window.isHidden = false
         window.layoutIfNeeded()
+    }
+
+    private static func greetLater(_ call: Call) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            call.respond(with: "Hello, \(call.request.text ?? "")!")
+        }
     }
 
     private func findWebView(in view: UIView) -> WKWebView? {
@@ -375,7 +383,7 @@ extension EndToEndTests {
             await wait();
             for (const navigate of [
                 () => { location.href = 'empty.html'; stop(); },
-                () => { location.href = 'download.zip'; },
+                () => { location.href = 'contact.vcf'; },
             ]) {
                 navigate();
                 await wait();
@@ -390,5 +398,32 @@ extension EndToEndTests {
             "still here"
         )
         waitForSubscribers(1)
+    }
+
+    func testLinkToDownloadKeepsCallsAndLoops() {
+        XCTAssertEqual(
+            run("""
+            const loop = client.event$[Symbol.asyncIterator]();
+            const events = [(await loop.next()).value];
+            const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+            const results = [];
+            for (const download of ['', 'page.html']) {
+                const link = document.createElement('a');
+                link.href = download ? 'empty.html' : 'download.zip';
+                if (download) link.download = download;
+                document.body.append(link);
+                const call = client.greetLater('link');
+                await wait();
+                link.click();
+                await wait();
+                results.push(await client.greet('click'), await call);
+            }
+            await client.send();
+            while (events.length < 4) events.push((await loop.next()).value);
+            return [...results, document.title, ...events].join();
+            """),
+            "Hello, click!,Hello, link!,Hello, click!,Hello, link!,,0,1,2,3"
+        )
+        XCTAssertEqual(subscribers, 1)
     }
 }

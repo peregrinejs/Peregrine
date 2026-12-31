@@ -78,9 +78,20 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
             return
         }
 
+        // WebKit fails the running native calls of the page once a navigation
+        // starts, even if the page then stays.
+        if navigationAction.shouldPerformDownload {
+            ignore(requestURL, decisionHandler: decisionHandler)
+            return
+        }
+
         // Allow navigation to the base URL
         if requestScheme == appURL.scheme, requestURL.origin == appURL.origin {
-            decisionHandler(.allow)
+            if let file = _frame.appServer?.file(at: requestURL), !file.isPage {
+                ignore(requestURL, decisionHandler: decisionHandler)
+            } else {
+                decisionHandler(.allow)
+            }
             return
         }
         // Allow navigation if the target frame is not the WebView
@@ -100,5 +111,19 @@ internal class WebFrameNavigationDelegate: NSObject, WKNavigationDelegate {
 
             decisionHandler(.cancel)
         }
+    }
+
+    private func ignore(
+        _ url: URL,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        log(
+            """
+            Did not follow the link to '\(url.absoluteString)', because it is a \
+            download and not a page.
+            """,
+            level: .warn
+        )
+        decisionHandler(.cancel)
     }
 }
