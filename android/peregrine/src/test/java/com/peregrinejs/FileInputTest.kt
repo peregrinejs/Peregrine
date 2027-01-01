@@ -1,21 +1,31 @@
 package com.peregrinejs
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ProviderInfo
 import android.net.Uri
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.webkit.WebChromeClient.FileChooserParams
+import androidx.core.content.FileProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class FileInputTest {
@@ -23,6 +33,40 @@ class FileInputTest {
     private val file = Uri.parse("content://files/1")
     private val otherFile = Uri.parse("content://files/2")
     private val answers = mutableListOf<List<Uri>?>()
+    private val context = RuntimeEnvironment.getApplication()
+    private val captures = File(context.cacheDir, "peregrine/captures")
+    private val permissionRequest = "android.content.pm.action.REQUEST_PERMISSIONS"
+
+    @Before
+    fun forgetCacheFolder() {
+        // Robolectric gives each test its own cache folder, and FileProvider remembers the first one.
+        val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+        (cache.get(null) as MutableMap<*, *>).clear()
+    }
+
+    private val Intent.picker: Intent
+        get() = if (action == Intent.ACTION_CHOOSER) getParcelableExtra(Intent.EXTRA_INTENT)!! else this
+
+    private val Intent.cameras: List<Intent>
+        get() = getParcelableArrayExtra(Intent.EXTRA_INITIAL_INTENTS).orEmpty().map { it as Intent }
+
+    private val Intent.capture: Uri
+        get() = getParcelableExtra(MediaStore.EXTRA_OUTPUT)!!
+
+    private val Uri.file: File
+        get() = File(captures, pathSegments.drop(1).joinToString("/"))
+
+    private fun declareCamera() {
+        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).requestedPermissions =
+            arrayOf(Manifest.permission.CAMERA)
+    }
+
+    private fun answerPermission(result: Int) {
+        val request = shadowOf(app.controller.get()).lastRequestedPermission
+
+        assertArrayEquals(arrayOf(Manifest.permission.CAMERA), request.requestedPermissions)
+        app.controller.get().onRequestPermissionsResult(request.requestCode, request.requestedPermissions, intArrayOf(result))
+    }
 
     private fun tap(
         mode: Int = FileChooserParams.MODE_OPEN,
@@ -45,27 +89,28 @@ class FileInputTest {
 
     @Test
     fun `picks one file`() {
-        val picker = tap()
+        val opened = tap()
+        val picker = opened!!.picker
 
-        assertEquals(Intent.ACTION_GET_CONTENT, picker?.action)
-        assertEquals(setOf(Intent.CATEGORY_OPENABLE), picker?.categories)
-        assertEquals("*/*", picker?.type)
-        assertFalse(picker!!.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, true))
+        assertEquals(Intent.ACTION_GET_CONTENT, picker.action)
+        assertEquals(setOf(Intent.CATEGORY_OPENABLE), picker.categories)
+        assertEquals("*/*", picker.type)
+        assertFalse(picker.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, true))
         assertEquals(emptyList<List<Uri>?>(), answers)
 
-        pick(picker, Activity.RESULT_OK, Intent().setData(file))
+        pick(opened, Activity.RESULT_OK, Intent().setData(file))
 
         assertEquals(listOf(listOf(file)), answers)
     }
 
     @Test
     fun `picks several files for an input with multiple`() {
-        val picker = tap(mode = FileChooserParams.MODE_OPEN_MULTIPLE)
+        val opened = tap(mode = FileChooserParams.MODE_OPEN_MULTIPLE)
 
-        assertTrue(picker!!.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+        assertTrue(opened!!.picker.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
 
         val clip = ClipData.newRawUri(null, file).apply { addItem(ClipData.Item(otherFile)) }
-        pick(picker, Activity.RESULT_OK, Intent().apply { clipData = clip })
+        pick(opened, Activity.RESULT_OK, Intent().apply { clipData = clip })
 
         assertEquals(listOf(listOf(file, otherFile)), answers)
     }
@@ -82,13 +127,13 @@ class FileInputTest {
         )
 
         for ((accept, types) in cases) {
-            val picker = tap(accept = accept)
+            val picker = tap(accept = accept)!!.picker
 
-            assertEquals("$accept", types.singleOrNull() ?: "*/*", picker?.type)
+            assertEquals("$accept", types.singleOrNull() ?: "*/*", picker.type)
             assertArrayEquals(
                 "$accept",
                 types.takeIf { it.size > 1 }?.toTypedArray(),
-                picker?.getStringArrayExtra(Intent.EXTRA_MIME_TYPES),
+                picker.getStringArrayExtra(Intent.EXTRA_MIME_TYPES),
             )
         }
     }
@@ -129,11 +174,228 @@ class FileInputTest {
     }
 
     @Test
-    fun `opens the file picker for an input with capture`() {
-        val picker = tap(accept = listOf("image/*"), isCaptureEnabled = true)
+    fun `refuses files of the app's own providers`() {
+        val provider = ProviderInfo().apply {
+            authority = "com.peregrinejs.test.private"
+            name = "PrivateProvider"
+            packageName = context.packageName
+        }
+        shadowOf(context.packageManager).addOrUpdateProvider(provider)
+        val privateFile = Uri.parse("content://com.peregrinejs.test.private/secret.txt")
+        val oldCapture = Uri.parse("content://${context.packageName}.peregrine.captures/captures/old/photo.jpg")
 
-        assertEquals(Intent.ACTION_GET_CONTENT, picker?.action)
-        assertEquals("image/*", picker?.type)
+        pick(tap(), Activity.RESULT_OK, Intent().setData(privateFile))
+        pick(tap(), Activity.RESULT_OK, Intent().setData(oldCapture))
+        assertEquals(listOf<List<Uri>?>(null, null), answers)
+
+        val clip = ClipData.newRawUri(null, oldCapture).apply { addItem(ClipData.Item(file)) }
+        pick(tap(mode = FileChooserParams.MODE_OPEN_MULTIPLE), Activity.RESULT_OK, Intent().apply { clipData = clip })
+        assertEquals(listOf(null, null, listOf(file)), answers)
+
+        val withUser = Uri.parse("content://0@com.peregrinejs.test.private/secret.txt")
+        pick(tap(), Activity.RESULT_OK, Intent().setData(withUser))
+        assertEquals(listOf(null, null, listOf(file), null), answers)
+    }
+
+    @Test
+    fun `offers the cameras that fit the accepted types`() {
+        val photo = MediaStore.ACTION_IMAGE_CAPTURE
+        val video = MediaStore.ACTION_VIDEO_CAPTURE
+        val cases = listOf(
+            emptyList<String>() to listOf(photo, video),
+            listOf("*/*") to listOf(photo, video),
+            listOf("image/*") to listOf(photo),
+            listOf("video/mp4") to listOf(video),
+            listOf("image/png", "video/*", "text/plain") to listOf(photo, video),
+            listOf("audio/*") to emptyList(),
+            listOf("text/plain") to emptyList(),
+        )
+
+        for ((accept, cameras) in cases) {
+            val opened = tap(accept = accept)!!
+
+            assertEquals("$accept", cameras, opened.cameras.map { it.action })
+            assertEquals("$accept", cameras.isNotEmpty(), opened.action == Intent.ACTION_CHOOSER)
+            assertEquals("$accept", Intent.ACTION_GET_CONTENT, opened.picker.action)
+        }
+    }
+
+    @Test
+    fun `opens the camera at once for an input with capture`() {
+        val photo = MediaStore.ACTION_IMAGE_CAPTURE
+        val cases = listOf(
+            emptyList<String>() to photo,
+            listOf("image/*") to photo,
+            listOf("image/*", "video/*") to photo,
+            listOf("video/*") to MediaStore.ACTION_VIDEO_CAPTURE,
+            listOf("audio/*") to Intent.ACTION_GET_CONTENT,
+        )
+
+        for ((accept, action) in cases) {
+            assertEquals("$accept", action, tap(accept = accept, isCaptureEnabled = true)?.action)
+        }
+    }
+
+    @Test
+    fun `lets the camera write a photo of its own for each request`() {
+        val cameras = tap()!!.cameras + tap()!!.cameras
+        val (photos, videos) = cameras.partition { it.action == MediaStore.ACTION_IMAGE_CAPTURE }
+        val writable = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+        assertEquals(2, photos.map { it.capture }.distinct().size)
+        for (photo in photos) {
+            assertEquals("${context.packageName}.peregrine.captures", photo.capture.authority)
+            assertEquals(writable, photo.flags and writable)
+            assertEquals(photo.capture, photo.clipData?.getItemAt(0)?.uri)
+            assertTrue(photo.capture.file.parentFile!!.isDirectory)
+            assertEquals("jpg", photo.capture.file.extension)
+        }
+        assertEquals(listOf(false, false), videos.map { it.hasExtra(MediaStore.EXTRA_OUTPUT) })
+    }
+
+    @Test
+    fun `gives the page the photo that the camera took`() {
+        val camera = tap(isCaptureEnabled = true)!!
+        camera.capture.file.writeText("photo")
+
+        pick(camera, Activity.RESULT_OK, null)
+
+        assertEquals(listOf(listOf(camera.capture)), answers)
+        assertEquals("photo", camera.capture.file.readText())
+    }
+
+    @Test
+    fun `gives the page the video that the camera kept`() {
+        val camera = tap(accept = listOf("video/*"), isCaptureEnabled = true)!!
+        val video = Uri.parse("content://media/external/video/media/1")
+
+        pick(camera, Activity.RESULT_OK, Intent().setData(video))
+
+        assertEquals(listOf(listOf(video)), answers)
+    }
+
+    @Test
+    fun `answers with nothing when the camera took nothing`() {
+        val cancelled = tap(isCaptureEnabled = true)!!
+        cancelled.capture.file.writeText("photo")
+        pick(cancelled, Activity.RESULT_CANCELED, null)
+
+        val empty = tap(isCaptureEnabled = true)!!
+        pick(empty, Activity.RESULT_OK, null)
+
+        val named = tap(isCaptureEnabled = true)!!
+        pick(named, Activity.RESULT_OK, Intent().setData(named.capture))
+
+        assertEquals(listOf<List<Uri>?>(null, null, null), answers)
+        assertFalse(cancelled.capture.file.exists())
+    }
+
+    @Test
+    fun `deletes the captures that the page did not get`() {
+        val opened = tap()!!
+        val photo = opened.cameras.first().capture.file
+        photo.writeText("photo")
+
+        pick(opened, Activity.RESULT_OK, Intent().setData(file))
+
+        assertEquals(listOf(listOf(file)), answers)
+        assertFalse(photo.exists())
+    }
+
+    @Test
+    fun `opens the file picker when no app can take a photo`() {
+        val chooser = ComponentName("android", "Chooser")
+        shadowOf(context).checkActivities(true)
+        shadowOf(context.packageManager).addActivityIfNotPresent(chooser)
+        shadowOf(context.packageManager).addIntentFilterForActivity(
+            chooser,
+            IntentFilter(Intent.ACTION_CHOOSER).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+        )
+
+        val opened = tap(accept = listOf("image/*"), isCaptureEnabled = true)
+
+        assertEquals(Intent.ACTION_CHOOSER, opened?.action)
+        assertEquals(Intent.ACTION_GET_CONTENT, opened?.picker?.action)
+    }
+
+    @Test
+    fun `asks for the camera only if the app declares the permission and does not have it`() {
+        assertEquals(Intent.ACTION_CHOOSER, tap()?.action)
+        assertNull(shadowOf(app.controller.get()).lastRequestedPermission)
+
+        declareCamera()
+        assertEquals(Intent.ACTION_GET_CONTENT, tap(accept = listOf("text/plain"))?.action)
+        assertNull(shadowOf(app.controller.get()).lastRequestedPermission)
+
+        shadowOf(context).grantPermissions(Manifest.permission.CAMERA)
+        assertEquals(Intent.ACTION_CHOOSER, tap()?.action)
+        assertNull(shadowOf(app.controller.get()).lastRequestedPermission)
+
+        shadowOf(context).denyPermissions(Manifest.permission.CAMERA)
+        assertEquals(permissionRequest, tap()?.action)
+        answerPermission(PackageManager.PERMISSION_GRANTED)
+        val opened = shadowOf(app.controller.get()).nextStartedActivity
+
+        assertEquals(listOf(MediaStore.ACTION_IMAGE_CAPTURE, MediaStore.ACTION_VIDEO_CAPTURE), opened.cameras.map { it.action })
+    }
+
+    @Test
+    fun `opens the file picker without the camera when the user refuses the permission`() {
+        declareCamera()
+
+        assertEquals(permissionRequest, tap()?.action)
+        answerPermission(PackageManager.PERMISSION_DENIED)
+        val opened = shadowOf(app.controller.get()).nextStartedActivity
+
+        assertEquals(Intent.ACTION_GET_CONTENT, opened.action)
+        pick(opened, Activity.RESULT_OK, Intent().setData(file))
+        assertEquals(listOf(listOf(file)), answers)
+    }
+
+    @Test
+    fun `opens the file picker for an input with capture when the user refuses the permission`() {
+        declareCamera()
+
+        assertEquals(permissionRequest, tap(isCaptureEnabled = true)?.action)
+        answerPermission(PackageManager.PERMISSION_DENIED)
+
+        assertEquals(Intent.ACTION_GET_CONTENT, shadowOf(app.controller.get()).nextStartedActivity.action)
+    }
+
+    @Test
+    fun `answers when the view goes away while the user is asked for the camera`() {
+        declareCamera()
+        val manager = app.controller.get().supportFragmentManager
+        val fragment = manager.fragments.single()
+
+        assertEquals(permissionRequest, tap()?.action)
+        manager.beginTransaction().detach(fragment).commitNow()
+        assertEquals(listOf<List<Uri>?>(null), answers)
+
+        manager.beginTransaction().attach(fragment).commitNow()
+        answerPermission(PackageManager.PERMISSION_GRANTED)
+        assertNull(shadowOf(app.controller.get()).nextStartedActivity)
+        assertEquals(listOf<List<Uri>?>(null), answers)
+    }
+
+    @Test
+    fun `deletes the captures of earlier runs of the app when it starts`() {
+        val old = File(captures, "earlier/photo.jpg").apply { parentFile!!.mkdirs() }
+        old.writeText("old")
+        val current = tap(isCaptureEnabled = true)!!.capture.file
+        current.writeText("new")
+
+        Robolectric.buildContentProvider(CaptureProvider::class.java).create(
+            ProviderInfo().apply {
+                authority = "${context.packageName}.peregrine.captures"
+                grantUriPermissions = true
+            }
+        )
+
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (old.exists() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertFalse(old.parentFile!!.exists())
+        assertEquals("new", current.readText())
     }
 
     @Test
@@ -170,9 +432,9 @@ class FileInputTest {
 
     @Test
     fun `answers when no app can pick files`() {
-        shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
+        shadowOf(context).checkActivities(true)
 
-        assertNull(tap())
+        assertNull(tap(accept = listOf("text/plain")))
 
         assertEquals(listOf<List<Uri>?>(null), answers)
     }
