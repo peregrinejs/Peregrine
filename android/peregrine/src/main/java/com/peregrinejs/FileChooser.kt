@@ -130,8 +130,12 @@ private fun ActivityResult.picked(context: Context): List<Uri> {
     return uris.filterNotNull().filter { it.scheme == ContentResolver.SCHEME_CONTENT && !context.provides(it) }
 }
 
-private fun Context.provides(uri: Uri): Boolean =
-    packageManager.resolveContentProvider(uri.authority.orEmpty(), 0)?.packageName == packageName
+private fun Context.provides(uri: Uri): Boolean {
+    // The system opens `0@authority` as `authority`: the number names the user of the device.
+    val authority = uri.authority.orEmpty().substringAfterLast('@')
+
+    return packageManager.resolveContentProvider(authority, 0)?.packageName == packageName
+}
 
 private val Context.mustAskForCamera: Boolean
     get() {

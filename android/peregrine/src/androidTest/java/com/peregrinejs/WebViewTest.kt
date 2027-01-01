@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Process
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
@@ -580,6 +581,11 @@ class WebViewTest {
         }
         await("events.length === 2")
         assertEquals("cancel ", run("return events[1]"))
+
+        val withUser = photo!!.buildUpon().encodedAuthority("${Process.myUserHandle().hashCode()}@${photo!!.authority}").build()
+        tapFileInput { Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(withUser)) }
+        await("events.length === 3")
+        assertEquals("cancel ", run("return events[2]"))
     }
 
     @Test

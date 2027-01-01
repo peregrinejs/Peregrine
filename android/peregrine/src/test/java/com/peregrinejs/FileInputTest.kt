@@ -191,6 +191,10 @@ class FileInputTest {
         val clip = ClipData.newRawUri(null, oldCapture).apply { addItem(ClipData.Item(file)) }
         pick(tap(mode = FileChooserParams.MODE_OPEN_MULTIPLE), Activity.RESULT_OK, Intent().apply { clipData = clip })
         assertEquals(listOf(null, null, listOf(file)), answers)
+
+        val withUser = Uri.parse("content://0@com.peregrinejs.test.private/secret.txt")
+        pick(tap(), Activity.RESULT_OK, Intent().setData(withUser))
+        assertEquals(listOf(null, null, listOf(file), null), answers)
     }
 
     @Test
@@ -242,6 +246,7 @@ class FileInputTest {
         for (photo in photos) {
             assertEquals("${context.packageName}.peregrine.captures", photo.capture.authority)
             assertEquals(writable, photo.flags and writable)
+            assertEquals(photo.capture, photo.clipData?.getItemAt(0)?.uri)
             assertTrue(photo.capture.file.parentFile!!.isDirectory)
             assertEquals("jpg", photo.capture.file.extension)
         }
